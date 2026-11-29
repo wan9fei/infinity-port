@@ -1,0 +1,18 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:trader_llama_spawn_egg",
+        "name": {
+            "text": "击杀 %min% 只行商羊驼"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:killed（本局开始后计数）"
+            }
+        ]
+    },
+    "statType": "minecraft:killed",
+    "statName": "minecraft:trader_llama",
+    "min": 1,
+    "relative": true
+}

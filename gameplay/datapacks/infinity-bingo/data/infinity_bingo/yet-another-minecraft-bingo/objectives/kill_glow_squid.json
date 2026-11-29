@@ -1,0 +1,18 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:glow_squid_spawn_egg",
+        "name": {
+            "text": "击杀 %min% 只发光鱿鱼"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:killed（本局开始后计数）"
+            }
+        ]
+    },
+    "statType": "minecraft:killed",
+    "statName": "minecraft:glow_squid",
+    "min": 1,
+    "relative": true
+}

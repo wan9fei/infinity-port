@@ -1,0 +1,15 @@
+{
+    "type": "advancement",
+    "display": {
+        "item": "minecraft:scaffolding",
+        "name": {
+            "text": "抵达 skygrid 维度"
+        },
+        "lore": [
+            {
+                "text": "进入 infinity:dim_927632079（/infinity goto skygrid）"
+            }
+        ]
+    },
+    "advancement": "infinity_bingo:visit_skygrid"
+}

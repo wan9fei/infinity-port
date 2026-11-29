@@ -1,0 +1,25 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:creeper_head",
+        "name": {
+            "text": "获得任意一种生物头颅（6 选 1）"
+        },
+        "lore": [
+            {
+                "text": "任意一种生物头颅（6 种：爬行者/龙/猪灵/骷髅/凋灵骷髅/僵尸；任意 1 种即完成）"
+            },
+            {
+                "text": "候选 6 种，任意 1 种即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:creeper_head",
+        "minecraft:dragon_head",
+        "minecraft:piglin_head",
+        "minecraft:skeleton_skull",
+        "minecraft:wither_skeleton_skull",
+        "minecraft:zombie_head"
+    ]
+}

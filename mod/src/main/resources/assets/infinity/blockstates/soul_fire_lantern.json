@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "hanging=false": {
+      "model": "infinity:block/soul_fire_lantern"
+    },
+    "hanging=true": {
+      "model": "infinity:block/soul_fire_lantern_hanging"
+    }
+  }
+}

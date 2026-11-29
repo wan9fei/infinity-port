@@ -1,0 +1,27 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_chain",
+        "name": {
+            "text": "集齐铜链的全部 8 种形态"
+        },
+        "lore": [
+            {
+                "text": "4 种锈蚀（普通/斑驳/风化/氧化）× 是否涂蜡"
+            },
+            {
+                "text": "8 件全部集齐即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_chain",
+        "minecraft:exposed_copper_chain",
+        "minecraft:weathered_copper_chain",
+        "minecraft:oxidized_copper_chain",
+        "minecraft:waxed_copper_chain",
+        "minecraft:waxed_exposed_copper_chain",
+        "minecraft:waxed_weathered_copper_chain",
+        "minecraft:waxed_oxidized_copper_chain"
+    ]
+}

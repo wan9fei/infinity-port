@@ -1,0 +1,15 @@
+{
+    "criteria": {
+        "in_skygrid": {
+            "trigger": "minecraft:location",
+            "conditions": {
+                "player": {
+                    "type": "minecraft:location_check",
+                    "predicate": {
+                        "dimension": "infinity:dim_927632079"
+                    }
+                }
+            }
+        }
+    }
+}

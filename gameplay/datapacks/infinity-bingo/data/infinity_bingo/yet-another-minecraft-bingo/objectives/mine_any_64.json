@@ -1,0 +1,16 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:iron_pickaxe",
+        "name": {
+            "text": "挖掘任意方块 64 个"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:mined 求和 ≥ 64（任意方块都算）"
+            }
+        ]
+    },
+    "statType": "minecraft:mined",
+    "min": 64
+}

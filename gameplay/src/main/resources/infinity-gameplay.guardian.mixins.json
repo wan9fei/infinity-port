@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "net.jhjack.gameplay.guardian.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "LivingEntityAddEffectMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

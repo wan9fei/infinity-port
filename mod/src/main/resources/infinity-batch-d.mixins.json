@@ -1,0 +1,17 @@
+{
+    "minVersion": "0.8",
+    "compatibilityLevel": "JAVA_25",
+    "client": [
+        "G14BlockQuadMixin",
+        "G14ClientStateMixin",
+        "G14FogMixin",
+        "G14LightmapMixin",
+        "G14SkyMixin"
+    ],
+    "required": true,
+    "package": "net.jhjack.infinity.mixin.batchd",
+    "mixins": [],
+    "injectors": {
+        "defaultRequire": 1
+    }
+}

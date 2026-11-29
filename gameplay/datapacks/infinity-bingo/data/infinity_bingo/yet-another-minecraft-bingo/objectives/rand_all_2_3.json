@@ -1,0 +1,17 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:bundle",
+        "name": {
+            "text": "集齐随机 %min% 种物品"
+        },
+        "lore": [
+            {
+                "text": "从 1304 个生存可获得物品里随机抽取 %min% 种，全部集齐；后续物品优先选与第一个物品同 tag 的相似物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:flint"
+    ]
+}

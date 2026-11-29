@@ -1,0 +1,27 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:chiseled_copper",
+        "name": {
+            "text": "集齐雕纹铜块的全部 8 种形态"
+        },
+        "lore": [
+            {
+                "text": "4 种锈蚀（普通/斑驳/风化/氧化）× 是否涂蜡"
+            },
+            {
+                "text": "8 件全部集齐即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:chiseled_copper",
+        "minecraft:exposed_chiseled_copper",
+        "minecraft:weathered_chiseled_copper",
+        "minecraft:oxidized_chiseled_copper",
+        "minecraft:waxed_chiseled_copper",
+        "minecraft:waxed_exposed_chiseled_copper",
+        "minecraft:waxed_weathered_chiseled_copper",
+        "minecraft:waxed_oxidized_chiseled_copper"
+    ]
+}

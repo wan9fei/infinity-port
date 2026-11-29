@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:oak_log",
+        "name": {
+            "text": "收集 4~16 个橡木原木"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 4~16 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:oak_log",
+    "count": {
+        "type": "random",
+        "min": 4,
+        "max": 16
+    }
+}

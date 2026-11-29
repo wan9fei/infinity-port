@@ -1,0 +1,27 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:cut_copper_stairs",
+        "name": {
+            "text": "集齐切制铜楼梯的全部 8 种形态"
+        },
+        "lore": [
+            {
+                "text": "4 种锈蚀（普通/斑驳/风化/氧化）× 是否涂蜡"
+            },
+            {
+                "text": "8 件全部集齐即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:cut_copper_stairs",
+        "minecraft:exposed_cut_copper_stairs",
+        "minecraft:weathered_cut_copper_stairs",
+        "minecraft:oxidized_cut_copper_stairs",
+        "minecraft:waxed_cut_copper_stairs",
+        "minecraft:waxed_exposed_cut_copper_stairs",
+        "minecraft:waxed_weathered_cut_copper_stairs",
+        "minecraft:waxed_oxidized_cut_copper_stairs"
+    ]
+}

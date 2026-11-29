@@ -1,0 +1,417 @@
+{
+ "_meta": {
+  "source": "20w14inf Biomes.register(int,String,Biome) vs 26.3 Biomes.register(String)",
+  "count": 81,
+  "mapped": 81,
+  "unmapped": 0,
+  "note": "20w14 的 biomeIds 是这些 old_id；26.3 用 new_key。between/shapes/busy 由模组数据包提供。"
+ },
+ "entries": [
+  {
+   "old_id": 0,
+   "old_name": "ocean",
+   "new_key": "minecraft:ocean"
+  },
+  {
+   "old_id": 1,
+   "old_name": "plains",
+   "new_key": "minecraft:plains"
+  },
+  {
+   "old_id": 2,
+   "old_name": "desert",
+   "new_key": "minecraft:desert"
+  },
+  {
+   "old_id": 3,
+   "old_name": "mountains",
+   "new_key": "minecraft:windswept_hills"
+  },
+  {
+   "old_id": 4,
+   "old_name": "forest",
+   "new_key": "minecraft:forest"
+  },
+  {
+   "old_id": 5,
+   "old_name": "taiga",
+   "new_key": "minecraft:taiga"
+  },
+  {
+   "old_id": 6,
+   "old_name": "swamp",
+   "new_key": "minecraft:swamp"
+  },
+  {
+   "old_id": 7,
+   "old_name": "river",
+   "new_key": "minecraft:river"
+  },
+  {
+   "old_id": 8,
+   "old_name": "nether_wastes",
+   "new_key": "minecraft:nether_wastes"
+  },
+  {
+   "old_id": 9,
+   "old_name": "the_end",
+   "new_key": "minecraft:the_end"
+  },
+  {
+   "old_id": 10,
+   "old_name": "frozen_ocean",
+   "new_key": "minecraft:frozen_ocean"
+  },
+  {
+   "old_id": 11,
+   "old_name": "frozen_river",
+   "new_key": "minecraft:frozen_river"
+  },
+  {
+   "old_id": 12,
+   "old_name": "snowy_tundra",
+   "new_key": "minecraft:snowy_plains"
+  },
+  {
+   "old_id": 13,
+   "old_name": "snowy_mountains",
+   "new_key": "minecraft:snowy_plains"
+  },
+  {
+   "old_id": 14,
+   "old_name": "mushroom_fields",
+   "new_key": "minecraft:mushroom_fields"
+  },
+  {
+   "old_id": 15,
+   "old_name": "mushroom_field_shore",
+   "new_key": "minecraft:mushroom_fields"
+  },
+  {
+   "old_id": 16,
+   "old_name": "beach",
+   "new_key": "minecraft:beach"
+  },
+  {
+   "old_id": 17,
+   "old_name": "desert_hills",
+   "new_key": "minecraft:desert"
+  },
+  {
+   "old_id": 18,
+   "old_name": "wooded_hills",
+   "new_key": "minecraft:forest"
+  },
+  {
+   "old_id": 19,
+   "old_name": "taiga_hills",
+   "new_key": "minecraft:taiga"
+  },
+  {
+   "old_id": 20,
+   "old_name": "mountain_edge",
+   "new_key": "minecraft:windswept_hills"
+  },
+  {
+   "old_id": 21,
+   "old_name": "jungle",
+   "new_key": "minecraft:jungle"
+  },
+  {
+   "old_id": 22,
+   "old_name": "jungle_hills",
+   "new_key": "minecraft:jungle"
+  },
+  {
+   "old_id": 23,
+   "old_name": "jungle_edge",
+   "new_key": "minecraft:sparse_jungle"
+  },
+  {
+   "old_id": 24,
+   "old_name": "deep_ocean",
+   "new_key": "minecraft:deep_ocean"
+  },
+  {
+   "old_id": 25,
+   "old_name": "stone_shore",
+   "new_key": "minecraft:stony_shore"
+  },
+  {
+   "old_id": 26,
+   "old_name": "snowy_beach",
+   "new_key": "minecraft:snowy_beach"
+  },
+  {
+   "old_id": 27,
+   "old_name": "birch_forest",
+   "new_key": "minecraft:birch_forest"
+  },
+  {
+   "old_id": 28,
+   "old_name": "birch_forest_hills",
+   "new_key": "minecraft:birch_forest"
+  },
+  {
+   "old_id": 29,
+   "old_name": "dark_forest",
+   "new_key": "minecraft:dark_forest"
+  },
+  {
+   "old_id": 30,
+   "old_name": "snowy_taiga",
+   "new_key": "minecraft:snowy_taiga"
+  },
+  {
+   "old_id": 31,
+   "old_name": "snowy_taiga_hills",
+   "new_key": "minecraft:snowy_taiga"
+  },
+  {
+   "old_id": 32,
+   "old_name": "giant_tree_taiga",
+   "new_key": "minecraft:old_growth_pine_taiga"
+  },
+  {
+   "old_id": 33,
+   "old_name": "giant_tree_taiga_hills",
+   "new_key": "minecraft:old_growth_pine_taiga"
+  },
+  {
+   "old_id": 34,
+   "old_name": "wooded_mountains",
+   "new_key": "minecraft:windswept_forest"
+  },
+  {
+   "old_id": 35,
+   "old_name": "savanna",
+   "new_key": "minecraft:savanna"
+  },
+  {
+   "old_id": 36,
+   "old_name": "savanna_plateau",
+   "new_key": "minecraft:savanna_plateau"
+  },
+  {
+   "old_id": 37,
+   "old_name": "badlands",
+   "new_key": "minecraft:badlands"
+  },
+  {
+   "old_id": 38,
+   "old_name": "wooded_badlands_plateau",
+   "new_key": "minecraft:wooded_badlands"
+  },
+  {
+   "old_id": 39,
+   "old_name": "badlands_plateau",
+   "new_key": "minecraft:badlands"
+  },
+  {
+   "old_id": 40,
+   "old_name": "small_end_islands",
+   "new_key": "minecraft:small_end_islands"
+  },
+  {
+   "old_id": 41,
+   "old_name": "end_midlands",
+   "new_key": "minecraft:end_midlands"
+  },
+  {
+   "old_id": 42,
+   "old_name": "end_highlands",
+   "new_key": "minecraft:end_highlands"
+  },
+  {
+   "old_id": 43,
+   "old_name": "end_barrens",
+   "new_key": "minecraft:end_barrens"
+  },
+  {
+   "old_id": 44,
+   "old_name": "warm_ocean",
+   "new_key": "minecraft:warm_ocean"
+  },
+  {
+   "old_id": 45,
+   "old_name": "lukewarm_ocean",
+   "new_key": "minecraft:lukewarm_ocean"
+  },
+  {
+   "old_id": 46,
+   "old_name": "cold_ocean",
+   "new_key": "minecraft:cold_ocean"
+  },
+  {
+   "old_id": 47,
+   "old_name": "deep_warm_ocean",
+   "new_key": "minecraft:deep_lukewarm_ocean"
+  },
+  {
+   "old_id": 48,
+   "old_name": "deep_lukewarm_ocean",
+   "new_key": "minecraft:deep_lukewarm_ocean"
+  },
+  {
+   "old_id": 49,
+   "old_name": "deep_cold_ocean",
+   "new_key": "minecraft:deep_cold_ocean"
+  },
+  {
+   "old_id": 50,
+   "old_name": "deep_frozen_ocean",
+   "new_key": "minecraft:deep_frozen_ocean"
+  },
+  {
+   "old_id": 127,
+   "old_name": "the_void",
+   "new_key": "minecraft:the_void"
+  },
+  {
+   "old_id": 129,
+   "old_name": "sunflower_plains",
+   "new_key": "minecraft:sunflower_plains"
+  },
+  {
+   "old_id": 130,
+   "old_name": "desert_lakes",
+   "new_key": "minecraft:desert"
+  },
+  {
+   "old_id": 131,
+   "old_name": "gravelly_mountains",
+   "new_key": "minecraft:windswept_gravelly_hills"
+  },
+  {
+   "old_id": 132,
+   "old_name": "flower_forest",
+   "new_key": "minecraft:flower_forest"
+  },
+  {
+   "old_id": 133,
+   "old_name": "taiga_mountains",
+   "new_key": "minecraft:taiga"
+  },
+  {
+   "old_id": 134,
+   "old_name": "swamp_hills",
+   "new_key": "minecraft:swamp"
+  },
+  {
+   "old_id": 140,
+   "old_name": "ice_spikes",
+   "new_key": "minecraft:ice_spikes"
+  },
+  {
+   "old_id": 149,
+   "old_name": "modified_jungle",
+   "new_key": "minecraft:jungle"
+  },
+  {
+   "old_id": 151,
+   "old_name": "modified_jungle_edge",
+   "new_key": "minecraft:sparse_jungle"
+  },
+  {
+   "old_id": 155,
+   "old_name": "tall_birch_forest",
+   "new_key": "minecraft:old_growth_birch_forest"
+  },
+  {
+   "old_id": 156,
+   "old_name": "tall_birch_hills",
+   "new_key": "minecraft:old_growth_birch_forest"
+  },
+  {
+   "old_id": 157,
+   "old_name": "dark_forest_hills",
+   "new_key": "minecraft:dark_forest"
+  },
+  {
+   "old_id": 158,
+   "old_name": "snowy_taiga_mountains",
+   "new_key": "minecraft:snowy_taiga"
+  },
+  {
+   "old_id": 160,
+   "old_name": "giant_spruce_taiga",
+   "new_key": "minecraft:old_growth_spruce_taiga"
+  },
+  {
+   "old_id": 161,
+   "old_name": "giant_spruce_taiga_hills",
+   "new_key": "minecraft:old_growth_spruce_taiga"
+  },
+  {
+   "old_id": 162,
+   "old_name": "modified_gravelly_mountains",
+   "new_key": "minecraft:windswept_gravelly_hills"
+  },
+  {
+   "old_id": 163,
+   "old_name": "shattered_savanna",
+   "new_key": "minecraft:windswept_savanna"
+  },
+  {
+   "old_id": 164,
+   "old_name": "shattered_savanna_plateau",
+   "new_key": "minecraft:windswept_savanna"
+  },
+  {
+   "old_id": 165,
+   "old_name": "eroded_badlands",
+   "new_key": "minecraft:eroded_badlands"
+  },
+  {
+   "old_id": 166,
+   "old_name": "modified_wooded_badlands_plateau",
+   "new_key": "minecraft:wooded_badlands"
+  },
+  {
+   "old_id": 167,
+   "old_name": "modified_badlands_plateau",
+   "new_key": "minecraft:badlands"
+  },
+  {
+   "old_id": 168,
+   "old_name": "bamboo_jungle",
+   "new_key": "minecraft:bamboo_jungle"
+  },
+  {
+   "old_id": 169,
+   "old_name": "bamboo_jungle_hills",
+   "new_key": "minecraft:bamboo_jungle"
+  },
+  {
+   "old_id": 170,
+   "old_name": "soul_sand_valley",
+   "new_key": "minecraft:soul_sand_valley"
+  },
+  {
+   "old_id": 171,
+   "old_name": "crimson_forest",
+   "new_key": "minecraft:crimson_forest"
+  },
+  {
+   "old_id": 172,
+   "old_name": "warped_forest",
+   "new_key": "minecraft:warped_forest"
+  },
+  {
+   "old_id": 173,
+   "old_name": "between",
+   "new_key": "infinity:between"
+  },
+  {
+   "old_id": 174,
+   "old_name": "shapes",
+   "new_key": "infinity:shapes"
+  },
+  {
+   "old_id": 175,
+   "old_name": "busy",
+   "new_key": "infinity:busy"
+  }
+ ],
+ "unmapped": []
+}

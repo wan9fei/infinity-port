@@ -1,0 +1,13 @@
+{
+    "pack": {
+        "description": "20w14∞ Bingo 扩展（全方块目标池 + 计分板/公告函数）",
+        "min_format": [
+            121,
+            0
+        ],
+        "max_format": [
+            121,
+            0
+        ]
+    }
+}

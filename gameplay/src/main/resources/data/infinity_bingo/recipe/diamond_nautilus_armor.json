@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "category": "misc",
+    "group": "nautilus_armor",
+    "key": {
+        "X": "minecraft:diamond"
+    },
+    "pattern": [
+        " XX",
+        " XX",
+        "XXX"
+    ],
+    "result": {
+        "count": 1,
+        "id": "minecraft:diamond_nautilus_armor"
+    }
+}

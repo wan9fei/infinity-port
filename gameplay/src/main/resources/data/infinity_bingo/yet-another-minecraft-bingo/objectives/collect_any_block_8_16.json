@@ -1,0 +1,25 @@
+{
+    "type": "some_of",
+    "display": {
+        "item": "minecraft:chest",
+        "name": {
+            "text": "收集任意 8~16 种不同方块（本局 %min% 种）"
+        },
+        "lore": [
+            {
+                "text": "背包里同时持有不同种类的方块物品（共 719 种）"
+            },
+            {
+                "text": "本局随机要求 %min% 种（原范围 8~16，运行期由卡种子决定，按不同物品 id 计数）"
+            }
+        ]
+    },
+    "objectives": [
+        "#infinity_bingo:block_items"
+    ],
+    "min": {
+        "type": "random",
+        "min": 8,
+        "max": 16
+    }
+}

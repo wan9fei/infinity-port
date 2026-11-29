@@ -1,0 +1,27 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_bars",
+        "name": {
+            "text": "集齐铜栏杆的全部 8 种形态"
+        },
+        "lore": [
+            {
+                "text": "4 种锈蚀（普通/斑驳/风化/氧化）× 是否涂蜡"
+            },
+            {
+                "text": "8 件全部集齐即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_bars",
+        "minecraft:exposed_copper_bars",
+        "minecraft:weathered_copper_bars",
+        "minecraft:oxidized_copper_bars",
+        "minecraft:waxed_copper_bars",
+        "minecraft:waxed_exposed_copper_bars",
+        "minecraft:waxed_weathered_copper_bars",
+        "minecraft:waxed_oxidized_copper_bars"
+    ]
+}

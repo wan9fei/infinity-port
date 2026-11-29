@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:dirt",
+        "name": {
+            "text": "收集 8~32 个泥土"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 8~32 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:dirt",
+    "count": {
+        "type": "random",
+        "min": 8,
+        "max": 32
+    }
+}

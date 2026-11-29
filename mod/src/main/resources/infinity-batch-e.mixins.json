@@ -1,0 +1,17 @@
+{
+    "minVersion":  "0.8",
+    "compatibilityLevel":  "JAVA_25",
+    "client":  [
+                   "G25WallBlockTintMixin",
+                   "G25WallEntityTintMixin",
+                   "G25WallIndigoTintMixin"
+               ],
+    "required":  true,
+    "package":  "net.jhjack.infinity.mixin.batche",
+    "mixins":  [
+
+               ],
+    "injectors":  {
+                      "defaultRequire":  1
+                  }
+}

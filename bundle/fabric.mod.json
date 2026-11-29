@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "infinity-all",
+  "version": "0.1.0+mc26.3",
+  "name": "20w14∞ All-in-One (infinity + gameplay + relay + bingo)",
+  "description": "单 jar 整合包：20w14∞ 主模组 + 玩法子模组 + Relay Survival + Yet Another Bingo（含内嵌 infinity-bingo 数据包）。四个模组以嵌套 jar 形式加载，功能与分别安装完全一致。",
+  "authors": ["JHJack"],
+  "license": "MIT",
+  "environment": "*",
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "minecraft": "~26.3",
+    "java": ">=25"
+  },
+  "jars": [
+    {"file": "META-INF/jars/infinity-0.1.1+mc26.3.jar"},
+    {"file": "META-INF/jars/infinity-gameplay-0.9.34.jar"},
+    {"file": "META-INF/jars/relay-survival-1.48.1.jar"},
+    {"file": "META-INF/jars/bingo-2.15.1+mc26.3.jar"}
+  ]
+}
+
+
+

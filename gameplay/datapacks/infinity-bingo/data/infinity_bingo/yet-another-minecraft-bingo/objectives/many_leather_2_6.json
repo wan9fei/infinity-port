@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:leather",
+        "name": {
+            "text": "收集 2~6 个皮革"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 2~6 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:leather",
+    "count": {
+        "type": "random",
+        "min": 2,
+        "max": 6
+    }
+}

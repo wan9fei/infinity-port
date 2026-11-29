@@ -1,0 +1,25 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:elder_guardian_spawn_egg",
+        "name": {
+            "text": "击杀 %min% 只远古守卫者"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:killed（本局开始后计数）"
+            },
+            {
+                "text": "本局需要击杀 %min% 只（卡面数字就是本局实际要求；原范围 1~3 由卡种子决定）"
+            }
+        ]
+    },
+    "statType": "minecraft:killed",
+    "statName": "minecraft:elder_guardian",
+    "min": {
+        "type": "random",
+        "min": 1,
+        "max": 3
+    },
+    "relative": true
+}

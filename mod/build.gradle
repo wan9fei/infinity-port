@@ -1,0 +1,106 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group   = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven {
+        name = 'Fabric'
+        url  = 'https://maven.fabricmc.net/'
+    }
+    // Optional Sodium integration: CaffeineMC's release maven carries sodium-fabric.
+    maven {
+        name = 'CaffeineMC'
+        url  = 'https://maven.caffeinemc.net/releases'
+    }
+    mavenCentral()
+}
+
+dependencies {
+    // Minecraft 26.x ships unobfuscated: no `mappings` block, plain `implementation`.
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Optional, client-only Sodium block-tint bridge (mixin/sodium + infinity.sodium.mixins.json).
+    // Minecraft 26.x and Sodium's published jar are both compiled against the official
+    // `net.minecraft.*` names, so a plain `compileOnly` is enough: no Loom remapping configuration
+    // is involved (this Loom version has no `modCompileOnly`), Sodium is never shipped, and it is
+    // not on the runtime classpath. The mixin config is gated by InfinitySodiumMixinPlugin and
+    // `required: false`, so Sodium remains a soft dependency.
+    compileOnly "net.caffeinemc:sodium-fabric:${project.sodium_version}"
+    // Dev-runtime Sodium only on demand: `gradlew runClient -PinfinitySodium`. Without the property
+    // the dev client keeps the vanilla/Indigo renderer exactly as before, and the dedicated dev
+    // server never gets a client-only mod on its classpath. Runtime verification only; it is not
+    // part of the mod's dependency set.
+    if (project.hasProperty("infinitySodium")) {
+        runtimeOnly "net.caffeinemc:sodium-fabric:${project.sodium_version}"
+    }
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    inputs.property "version", project.version
+    filteringCharset "UTF-8"
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+def targetJavaVersion = Integer.parseInt(project.java_version)
+
+java {
+    sourceCompatibility = targetJavaVersion
+    targetCompatibility = targetJavaVersion
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = targetJavaVersion
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    // Golden-vector file lives outside the mod directory; the tests resolve it relative to CWD
+    // but this property allows an explicit override (see SpecGoldenTest).
+    systemProperty 'infinity.goldenVectors', project.findProperty('goldenVectors') ?: ''
+    systemProperty 'infinity.generatorVectors', project.findProperty('generatorVectors') ?: ''
+    systemProperty 'infinity.blockPools', project.findProperty('blockPools') ?: ''
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+        showStandardStreams false
+    }
+}
+
+jar {
+    inputs.property "archivesName", project.base.archivesName
+}
+
+// Optional client smoke-test plumbing for the G3 gate.
+// `gradlew runClient -PinfinityQuickPlay` boots straight into the local dedicated server.
+// The target address can be overridden with -PinfinityQuickPlayServer=<host:port> (or the
+// ORG_GRADLE_PROJECT_infinityQuickPlayServer environment variable) when the default server port
+// (25565) is already used by another checkout/session; it must match run/server.properties.
+if (project.hasProperty("infinityQuickPlay")) {
+    def quickPlayServer = (project.findProperty("infinityQuickPlayServer") ?: "127.0.0.1:25565").toString()
+    loom {
+        runs {
+            client {
+                runDir "clientrun"
+                programArgs "--username", "InfinityTester",
+                        "--quickPlayMultiplayer", quickPlayServer
+            }
+        }
+    }
+}

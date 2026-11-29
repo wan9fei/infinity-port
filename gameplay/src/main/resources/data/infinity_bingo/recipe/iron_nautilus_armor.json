@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "category": "misc",
+    "group": "nautilus_armor",
+    "key": {
+        "X": "minecraft:iron_ingot"
+    },
+    "pattern": [
+        " XX",
+        " XX",
+        "XXX"
+    ],
+    "result": {
+        "count": 1,
+        "id": "minecraft:iron_nautilus_armor"
+    }
+}

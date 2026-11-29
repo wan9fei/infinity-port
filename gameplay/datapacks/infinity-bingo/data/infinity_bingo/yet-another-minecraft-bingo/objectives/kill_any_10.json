@@ -1,0 +1,16 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:iron_sword",
+        "name": {
+            "text": "击杀任意生物 10 只"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:killed 求和 ≥ 10"
+            }
+        ]
+    },
+    "statType": "minecraft:killed",
+    "min": 10
+}

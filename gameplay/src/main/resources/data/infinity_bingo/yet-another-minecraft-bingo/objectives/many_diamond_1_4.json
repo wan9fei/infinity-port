@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:diamond",
+        "name": {
+            "text": "收集 1~4 个钻石"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 1~4 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:diamond",
+    "count": {
+        "type": "random",
+        "min": 1,
+        "max": 4
+    }
+}

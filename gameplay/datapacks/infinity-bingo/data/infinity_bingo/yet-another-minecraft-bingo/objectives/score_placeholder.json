@@ -1,0 +1,18 @@
+{
+    "type": "scoreboard",
+    "display": {
+        "item": "minecraft:gold_ingot",
+        "name": {
+            "text": "获得 1 点积分"
+        },
+        "lore": [
+            {
+                "text": "记分板 infinity_points 增量 ≥ 1（供数据包/管理员加分）"
+            }
+        ]
+    },
+    "scoreboardName": "infinity_points",
+    "min": 1,
+    "relative": true,
+    "permanent": true
+}

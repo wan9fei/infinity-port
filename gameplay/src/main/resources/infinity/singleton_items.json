@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note": "这些物品的卡面数量强制为 1（ItemCountRandomizer 不做 1~64 随机）",
+  "items": [
+    "minecraft:beacon",
+    "minecraft:conduit",
+    "minecraft:heart_of_the_sea",
+    "minecraft:nether_star",
+    "minecraft:ominous_bottle",
+    "minecraft:ominous_trial_key",
+    "minecraft:recovery_compass",
+    "minecraft:sculk_catalyst",
+    "minecraft:sculk_shrieker",
+    "minecraft:trial_key"
+  ]
+}

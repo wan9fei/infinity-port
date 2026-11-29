@@ -1,0 +1,36 @@
+# NOTICE
+
+## 非官方声明
+
+本项目（"Infinity Port" / 20w14∞ → Minecraft 26.3 移植）是**非官方**粉丝工程，与 Mojang Studios、
+Microsoft、FabricMC 均无隶属或背书关系。
+
+## 商标与游戏资产
+
+- "Minecraft" 及相关名称、标志、游戏资产（纹理、音效、模型、原版数据文件等）的版权与商标归
+  Mojang Studios / Microsoft 所有。
+- 本仓库**不包含** Minecraft 客户端/服务端本体，也不包含从原版 jar 中提取的资产文件；
+  运行本项目需要用户自行合法拥有 Minecraft: Java Edition。
+- 仓库中出现的极少量原版 ID / 数值（方块、物品、群系、结构等注册名与常量）属于互操作所必需的
+  接口性事实数据，不构成对原版作品的再分发。
+
+## 代码来源
+
+- 本仓库的 Java 代码、数据包和文档由项目作者编写（MIT License）。
+- 世界生成、传送门、确定性维度等实现为**依据 20w14∞ 公开行为与公开资料独立复刻**，不包含
+  Mojang 的反编译源码或原版代码拷贝。
+- `docs/research/06-golden-vectors.jsonl`、`09-generator-vectors.jsonl`、`10-block-pools-116.jsonl`
+  为项目自建的测试金值数据，用于验证移植语义与确定性。
+
+## 第三方组件
+
+单 jar 整合包（`bundle/`）可嵌套以下第三方模组（均**未经修改**、原样以独立 jar 加载）：
+
+| 组件 | 许可证 | 来源 |
+| --- | --- | --- |
+| Yet Another Minecraft Bingo | LGPL-3.0-only | https://modrinth.com/mod/yet-another-minecraft-bingo · https://gitlab.com/horrificdev/bingo |
+| relay-survival（接力生存） | MIT | 独立开源仓库（见整合包清单） |
+| Fabric Language Kotlin / HikariCP / sqlite-jdbc（作为 Bingo 的嵌套依赖） | Apache-2.0 | 各自官方仓库 |
+
+详细版本与链接见 [`bundle/THIRD-PARTY-LICENSES.md`](bundle/THIRD-PARTY-LICENSES.md)。
+再分发整合包时请保留该文件并遵守各组件许可证（LGPL 组件需提供对应源码获取方式）。

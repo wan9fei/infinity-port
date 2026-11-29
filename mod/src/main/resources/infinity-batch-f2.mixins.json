@@ -1,0 +1,15 @@
+{
+    "minVersion":  "0.8",
+    "compatibilityLevel":  "JAVA_25",
+    "client":  [
+
+               ],
+    "required":  true,
+    "package":  "net.jhjack.infinity.mixin.batchf2",
+    "mixins":  [
+
+               ],
+    "injectors":  {
+                      "defaultRequire":  1
+                  }
+}

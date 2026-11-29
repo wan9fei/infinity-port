@@ -1,0 +1,27 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_trapdoor",
+        "name": {
+            "text": "集齐铜活板门的全部 8 种形态"
+        },
+        "lore": [
+            {
+                "text": "4 种锈蚀（普通/斑驳/风化/氧化）× 是否涂蜡"
+            },
+            {
+                "text": "8 件全部集齐即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_trapdoor",
+        "minecraft:exposed_copper_trapdoor",
+        "minecraft:weathered_copper_trapdoor",
+        "minecraft:oxidized_copper_trapdoor",
+        "minecraft:waxed_copper_trapdoor",
+        "minecraft:waxed_exposed_copper_trapdoor",
+        "minecraft:waxed_weathered_copper_trapdoor",
+        "minecraft:waxed_oxidized_copper_trapdoor"
+    ]
+}

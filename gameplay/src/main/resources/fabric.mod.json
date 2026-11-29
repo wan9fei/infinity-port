@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "infinity-gameplay",
+  "version": "${version}",
+  "name": "20w14infinite Gameplay (随机维度接力)",
+  "description": "独立子模组（0.9.18）：配合 relay-survival 1.46.0+ 内置的 Bingo 模式，在每次接力者轮换时把队伍送进新的随机 infinity 维度；Bingo 卡池为 1304 个生存可获得物品（方块 + 非方块；10 个稀缺物品数量固定 1；探险家地图/唱片/生物头颅归 one_of（任意 1 个）），infinity_extra_goals 含 144 个自定义目标，卡面难度分布 [1,4,3,2,15]（S/A/B/C/D）；卡面 item 格子的数量由运行期 mixin 随机 1~min(64, 堆叠上限)，all_of/one_of/some_of 的种类集合与数量也由同一 mixin 每卡随机；新增 10 个静态配方（下界合金升级模板 / 铜铁金钻石马铠 / 鹦鹉螺铠 / 9 马铃薯→毒马铃薯）与每局动态配方（精准采集附魔书 / 附魔之瓶）；掉进虚空只受一次伤害并被拉回陆地；非生物伤害免死只在游戏进行中生效（未开局不保底，/kill 永远不保底）；preLaunch 阶段改写 Bingo 客户端配置隐藏标题界面「BINGO!」按钮与默认大厅提示，玩家进服时自动把 Bingo 偏好 hideLobbyPrompt 置 true；落点遵循主模组 SpawnFinder/ArrivalPortal 契约。纯服务端逻辑，不依赖 Sodium。0.9.26：新增 /relay vote 投票跳过当前维度（每队至少 1 票通过，只换维、不结束当前接力者回合；10 秒冷却；relay 原命令仍仅 op）；Bingo 卡面数量改为单格确定性（卡面显示数量==判定阈值，修复第二轮低数量格子实际要 2~4 倍的问题）；新增远古守卫者挖掘疲劳禁用（elderGuardian.disableMiningFatigue 默认开，可配置）。0.9.30：动态配方改用原版配方书——每局动态配方数据包热重载完成后，服务器自动调用 ServerPlayer#awardRecipesByKey 把 infinity_gameplay:dynamic_silk_touch_book / dynamic_experience_bottle 解锁给在线玩家，迟到玩家进服 JOIN 补发、每 40 tick 幂等补发，玩家在原版配方书里即可看到并一键摆放（无需 /recipe give）；不再做任何 REI 显示/同步（REI 若仍安装会自行显示服务端配方，但本模组不再保证/不再同步；玩家以原版配方书为准），不再在聊天栏广播配方材料。详见 docs/0.9.30-vanilla-recipe-book.md。 0.9.33：非生物伤害免死改为按减伤后有效伤害判定并强制落到 healthFloor（修复保护附魔/抗性下卡 2 血、永不死）；每局游戏开始时自动解锁全部可学习配方（等价 /recipe give @a *，迟到 JOIN 补发，另有 /gameplay recipe all；配置 recipeBook.unlockAllOnGameStart/unlockAllForLateJoiners）。详见 docs/0.9.33-*.md。 0.9.34：新增 op 命令 /gameplay defaults（及 defaults dry-run）——一次性把 gamerule（keep_inventory 开、fire_spread_radius_around_player=-1 关火势、其余按 26.3 服务器推荐配置快照）、relay（baseTurnSeconds=300 即 5 分钟、handover 等）、gameplay 配置（relay.soloTurnSeconds=300、recipeBook 全配方解锁等）、Bingo game-options、server.properties 42 个公开 gameplay 键设为 gameplay 需求默认值；写入先备份、幂等、server.properties 需重启，主模组 infinity.properties 由 GameplayPreLaunch 自动注入不覆盖。详见 docs/0.9.34-gameplay-defaults.md。",
+  "authors": [
+    "infinity-port gameplay"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "preLaunch": [
+      "net.jhjack.gameplay.GameplayPreLaunch"
+    ],
+    "main": [
+      "net.jhjack.gameplay.GameplayMod"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "infinity-gameplay.bingo.mixins.json",
+      "environment": "*"
+    },
+    {
+      "config": "infinity-gameplay.recipe.mixins.json",
+      "environment": "*"
+    },
+    {
+      "config": "infinity-gameplay.guardian.mixins.json",
+      "environment": "*"
+    }
+  ],
+  "depends": {
+    "infinity": ">=0.1.1",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "minecraft": "~26.3"
+  },
+  "suggests": {
+    "relay_survival": ">=1.46.0",
+    "yet-another-minecraft-bingo": ">=2.15.1"
+  }
+}

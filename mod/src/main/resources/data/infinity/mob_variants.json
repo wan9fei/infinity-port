@@ -1,0 +1,508 @@
+{
+  "schema": 1,
+  "comment": [
+    "Universal, data-driven mob variant table of the random infinity:dim_<id> dimensions (M35 / docs/research/63).",
+    "Loaded by net.jhjack.infinity.worldgen.RandomMobVariants; a group that cannot be parsed is disabled with one WARN",
+    "and never crashes the server. Strategies:",
+    "  entity_replace - spawn a different EntityType instead (values[].id = entity id)",
+    "  data_variant   - write a Holder from a datapack registry into the entity's DATA_VARIANT_ID accessor",
+    "                   (group.registry = registry id, e.g. minecraft:pig_variant; values[].id = registry entry)",
+    "  baby           - AgeableMob#setBaby(true) (baby happy ghast = ghastling)",
+    "  synced_flag    - write true into a boolean SynchedEntityData accessor (group.field)",
+    "  setter         - invoke one named method with values[].args (boolean / int / enum name / string);",
+    "                   readback = no-arg getters printed by /infinity varianttest as the applied-state proof",
+    "  enabledBy      - optional config/infinity.properties key that opts the group in. A group with",
+    "                   this field is OFF by default (M39: the nautilus -> zombie_nautilus group is off",
+    "                   because zombie_nautilus has no SpawnPlacements and spawned everywhere).",
+    "Values are chosen deterministically per (dimension id, biome oldId, group):",
+    "  slot    = floorMod(Seeds.mix64(0x9E3779B97F4A7C15*(dim+1) + 0xC2B2AE3D27D4EB4F*(oldId+2) + groupSalt), 8)",
+    "  mode      slot 0..2 = BASE (vanilla), 3..4 = ALWAYS, 5..6 = MIXED (per-spawn 50% roll), 7 = BASE",
+    "  climate   (seed >>> 33) mod 16: 0..4 = cold, 5..10 = temperate, 11..15 = warm",
+    "A value with a \"climate\" is only eligible in that bucket, exactly like vanilla's biome tags",
+    "(#minecraft:spawns_cold_variant_farm_animals, #minecraft:spawns_warm_variant_frogs, ...).",
+    "groupSalt = FNV-1a 64 of the group id, so adding/reordering groups never shifts another group's stream.",
+    "Every group documents where vanilla 26.3 gets the same variant (vanilla acquisition)."
+  ],
+  "groups": [
+    {
+      "id": "creeper",
+      "entity": "minecraft:creeper",
+      "strategy": "synced_flag",
+      "field": "DATA_IS_POWERED",
+      "vanilla": "被闪电击中：LightningBolt#thunderHit 直接写 Creeper.DATA_IS_POWERED（26.3 无 setPowered）",
+      "values": [
+        { "id": "powered", "weight": 1 }
+      ]
+    },
+    {
+      "id": "skeleton_horse",
+      "entity": "minecraft:skeleton_horse",
+      "strategy": "setter",
+      "method": "setTrap",
+      "readback": ["isTrap"],
+      "vanilla": "结构/命令 NBT SkeletonTrap:1b；原版骷髅马陷阱（SkeletonTrapGoal 生成骷髅骑士）",
+      "values": [
+        { "id": "trap", "weight": 1, "args": [ true ] }
+      ]
+    },
+    {
+      "id": "zombie_form",
+      "entity": "minecraft:zombie",
+      "strategy": "entity_replace",
+      "vanilla": "尸壳=沙漠自然生成（Husk）；溺尸=海洋/水下（Drowned）；僵尸村民=村庄围城与僵尸感染村民",
+      "values": [
+        { "id": "minecraft:husk", "weight": 3 },
+        { "id": "minecraft:drowned", "weight": 3 },
+        { "id": "minecraft:zombie_villager", "weight": 1 }
+      ]
+    },
+    {
+      "id": "zombie_leader",
+      "entity": "minecraft:zombie",
+      "strategy": "setter",
+      "method": "setCanBreakDoors",
+      "readback": ["canBreakDoors"],
+      "vanilla": "困难难度下 Zombie#finalizeSpawn 的 setCanBreakDoors(random < 难度系数*0.1)",
+      "values": [
+        { "id": "door_breaker", "weight": 1, "args": [ true ] }
+      ]
+    },
+    {
+      "id": "skeleton_form",
+      "entity": "minecraft:skeleton",
+      "strategy": "entity_replace",
+      "vanilla": "流浪者=积雪群系（Stray）；沼骸=沼泽/试炼刷怪笼（Bogged）；焦骸=沙漠骆驼队（Parched，Husk#finalizeSpawn 生成）",
+      "values": [
+        { "id": "minecraft:stray", "weight": 3 },
+        { "id": "minecraft:bogged", "weight": 2 },
+        { "id": "minecraft:parched", "weight": 2 }
+      ]
+    },
+    {
+      "id": "pig",
+      "entity": "minecraft:pig",
+      "strategy": "data_variant",
+      "registry": "minecraft:pig_variant",
+      "vanilla": "pig_variant.spawn_conditions：#minecraft:spawns_cold_variant_farm_animals -> cold，#minecraft:spawns_warm_variant_farm_animals -> warm，其余 temperate(priority 0)",
+      "values": [
+        { "id": "minecraft:cold", "weight": 1, "climate": "cold" },
+        { "id": "minecraft:temperate", "weight": 1, "climate": "temperate" },
+        { "id": "minecraft:warm", "weight": 1, "climate": "warm" }
+      ]
+    },
+    {
+      "id": "cow",
+      "entity": "minecraft:cow",
+      "strategy": "data_variant",
+      "registry": "minecraft:cow_variant",
+      "vanilla": "cow_variant.spawn_conditions：#minecraft:spawns_cold_variant_farm_animals -> cold，#minecraft:spawns_warm_variant_farm_animals -> warm，其余 temperate(priority 0)",
+      "values": [
+        { "id": "minecraft:cold", "weight": 1, "climate": "cold" },
+        { "id": "minecraft:temperate", "weight": 1, "climate": "temperate" },
+        { "id": "minecraft:warm", "weight": 1, "climate": "warm" }
+      ]
+    },
+    {
+      "id": "cow_mooshroom",
+      "entity": "minecraft:cow",
+      "strategy": "entity_replace",
+      "vanilla": "M41-B2：哞菇在 26.3 是独立实体 minecraft:mooshroom（MushroomCow），不是数据变体注册表；原版只在蘑菇岛生成（MushroomCow#checkMushroomSpawnRules 要求 #minecraft:mooshrooms_spawnable_on=菌丝体/草方块），随机维度的随机地表永远不满足。仿苦力怕→闪电苦力怕的既有机制：本组把自然生成的牛按 #cow 组之后的顺序替换成哞菇；替换后的实例会再走一遍 mooshroom 组（棕色哞菇由 MushroomCow.Variant 的 red/brown 带权取值决定，26.3 没有 mooshroom_variant 数据注册表，棕色只是同一个实体类型的 Variant 枚举）",
+      "values": [
+        { "id": "minecraft:mooshroom", "weight": 1 }
+      ]
+    },
+    {
+      "id": "chicken",
+      "entity": "minecraft:chicken",
+      "strategy": "data_variant",
+      "registry": "minecraft:chicken_variant",
+      "vanilla": "chicken_variant.spawn_conditions：#minecraft:spawns_cold_variant_farm_animals -> cold，#minecraft:spawns_warm_variant_farm_animals -> warm，其余 temperate(priority 0)",
+      "values": [
+        { "id": "minecraft:cold", "weight": 1, "climate": "cold" },
+        { "id": "minecraft:temperate", "weight": 1, "climate": "temperate" },
+        { "id": "minecraft:warm", "weight": 1, "climate": "warm" }
+      ]
+    },
+    {
+      "id": "frog",
+      "entity": "minecraft:frog",
+      "strategy": "data_variant",
+      "registry": "minecraft:frog_variant",
+      "vanilla": "frog_variant.spawn_conditions：#minecraft:spawns_cold_variant_frogs -> cold，#minecraft:spawns_warm_variant_frogs -> warm，其余 temperate(priority 0)",
+      "values": [
+        { "id": "minecraft:cold", "weight": 1, "climate": "cold" },
+        { "id": "minecraft:temperate", "weight": 1, "climate": "temperate" },
+        { "id": "minecraft:warm", "weight": 1, "climate": "warm" }
+      ]
+    },
+    {
+      "id": "zombie_nautilus",
+      "entity": "minecraft:zombie_nautilus",
+      "strategy": "data_variant",
+      "registry": "minecraft:zombie_nautilus_variant",
+      "vanilla": "zombie_nautilus_variant.spawn_conditions：#minecraft:spawns_coral_variant_zombie_nautilus -> warm(coral)，其余 temperate(priority 0)；该注册表只有 temperate/warm 两项",
+      "values": [
+        { "id": "minecraft:temperate", "weight": 1, "climate": "temperate" },
+        { "id": "minecraft:warm", "weight": 1, "climate": "warm" }
+      ]
+    },
+    {
+      "id": "happy_ghast",
+      "entity": "minecraft:happy_ghast",
+      "strategy": "baby",
+      "vanilla": "幼年快乐恶魂(ghastling)：在水里孵化脱水恶魂块（DriedGhastBlock）得到",
+      "values": [
+        { "id": "baby", "weight": 1 }
+      ]
+    },
+    {
+      "id": "wolf",
+      "entity": "minecraft:wolf",
+      "strategy": "data_variant",
+      "registry": "minecraft:wolf_variant",
+      "vanilla": "wolf_variant.spawn_conditions 按群系：grove=snowy、snowy_taiga=ashen、old_growth_pine_taiga=black、old_growth_spruce_taiga=chestnut、forest=woods、#is_jungle=rusty、#is_savanna=spotted、#is_badlands=striped，其余 pale(priority 0)",
+      "values": [
+        { "id": "minecraft:pale", "weight": 2 },
+        { "id": "minecraft:ashen", "weight": 1 },
+        { "id": "minecraft:black", "weight": 1 },
+        { "id": "minecraft:chestnut", "weight": 1 },
+        { "id": "minecraft:rusty", "weight": 1 },
+        { "id": "minecraft:snowy", "weight": 1 },
+        { "id": "minecraft:spotted", "weight": 1 },
+        { "id": "minecraft:striped", "weight": 1 },
+        { "id": "minecraft:woods", "weight": 1 }
+      ]
+    },
+    {
+      "id": "cat",
+      "entity": "minecraft:cat",
+      "strategy": "data_variant",
+      "registry": "minecraft:cat_variant",
+      "vanilla": "cat_variant.spawn_conditions：#minecraft:cats_spawn_as_black 结构 -> all_black；其余 10 种 priority 0 随机（沼泽小屋的黑猫、村庄的随机猫）",
+      "values": [
+        { "id": "minecraft:tabby", "weight": 1 },
+        { "id": "minecraft:black", "weight": 1 },
+        { "id": "minecraft:red", "weight": 1 },
+        { "id": "minecraft:siamese", "weight": 1 },
+        { "id": "minecraft:british_shorthair", "weight": 1 },
+        { "id": "minecraft:calico", "weight": 1 },
+        { "id": "minecraft:persian", "weight": 1 },
+        { "id": "minecraft:ragdoll", "weight": 1 },
+        { "id": "minecraft:white", "weight": 1 },
+        { "id": "minecraft:jellie", "weight": 1 },
+        { "id": "minecraft:all_black", "weight": 1 }
+      ]
+    },
+    {
+      "id": "horse",
+      "entity": "minecraft:horse",
+      "strategy": "setter",
+      "method": "setVariantAndMarkings",
+      "readback": ["getVariant", "getMarkings"],
+      "vanilla": "Horse#finalizeSpawn 随机挑 Variant(7 色) 与 Markings(5 种斑纹)；繁殖时随机继承",
+      "values": [
+        { "id": "white", "weight": 1, "args": ["white", "white"] },
+        { "id": "creamy", "weight": 1, "args": ["creamy", "none"] },
+        { "id": "chestnut", "weight": 1, "args": ["chestnut", "white_field"] },
+        { "id": "brown", "weight": 1, "args": ["brown", "white_dots"] },
+        { "id": "black", "weight": 1, "args": ["black", "white"] },
+        { "id": "gray", "weight": 1, "args": ["gray", "black_dots"] },
+        { "id": "dark_brown", "weight": 1, "args": ["dark_brown", "none"] }
+      ]
+    },
+    {
+      "id": "llama",
+      "entity": "minecraft:llama",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "Llama#finalizeSpawn 随机 Variant(creamy/white/brown/gray)，商队羊驼另有 trader 外观",
+      "values": [
+        { "id": "creamy", "weight": 1, "args": ["creamy"] },
+        { "id": "white", "weight": 1, "args": ["white"] },
+        { "id": "brown", "weight": 1, "args": ["brown"] },
+        { "id": "gray", "weight": 1, "args": ["gray"] }
+      ]
+    },
+    {
+      "id": "parrot",
+      "entity": "minecraft:parrot",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "Parrot#finalizeSpawn 随机 Variant(red_blue/blue/green/yellow_blue/gray)",
+      "values": [
+        { "id": "red_blue", "weight": 1, "args": ["red_blue"] },
+        { "id": "blue", "weight": 1, "args": ["blue"] },
+        { "id": "green", "weight": 1, "args": ["green"] },
+        { "id": "yellow_blue", "weight": 1, "args": ["yellow_blue"] },
+        { "id": "gray", "weight": 1, "args": ["gray"] }
+      ]
+    },
+    {
+      "id": "rabbit",
+      "entity": "minecraft:rabbit",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "Rabbit#finalizeSpawn 按群系/随机：雪地=white、沙漠=gold，其余 brown/white_splotched/black/salt；evil(杀手兔) 原版只能通过 NBT RabbitType:99",
+      "values": [
+        { "id": "brown", "weight": 2, "args": ["brown"] },
+        { "id": "white_splotched", "weight": 1, "args": ["white_splotched"] },
+        { "id": "black", "weight": 1, "args": ["black"] },
+        { "id": "salt", "weight": 1, "args": ["salt"] },
+        { "id": "gold", "weight": 1, "args": ["gold"] },
+        { "id": "white", "weight": 1, "args": ["white"] },
+        { "id": "evil", "weight": 1, "args": ["evil"] }
+      ]
+    },
+    {
+      "id": "fox",
+      "entity": "minecraft:fox",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "Fox#finalizeSpawn：积雪群系 -> snow，其余 -> red",
+      "values": [
+        { "id": "red", "weight": 2, "args": ["red"] },
+        { "id": "snow", "weight": 1, "args": ["snow"] }
+      ]
+    },
+    {
+      "id": "mooshroom",
+      "entity": "minecraft:mooshroom",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "蘑菇岛自然生成，红=默认，棕=雷击转换（0.01 概率）/ 红色繁殖时 1/1024 突变",
+      "values": [
+        { "id": "red", "weight": 2, "args": ["red"] },
+        { "id": "brown", "weight": 1, "args": ["brown"] }
+      ]
+    },
+    {
+      "id": "axolotl",
+      "entity": "minecraft:axolotl",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "Axolotl#finalizeSpawn：lucy/wild/gold/cyan 各 1/4，blue 仅繁殖 1/1200 或命令",
+      "values": [
+        { "id": "lucy", "weight": 1, "args": ["lucy"] },
+        { "id": "wild", "weight": 1, "args": ["wild"] },
+        { "id": "gold", "weight": 1, "args": ["gold"] },
+        { "id": "cyan", "weight": 1, "args": ["cyan"] },
+        { "id": "blue", "weight": 1, "args": ["blue"] }
+      ]
+    },
+    {
+      "id": "sheep",
+      "entity": "minecraft:sheep",
+      "strategy": "setter",
+      "method": "setColor",
+      "readback": ["getColor"],
+      "vanilla": "Sheep#finalizeSpawn 随机 16 色羊毛（白色最常见，5% 概率彩色）；也可用染料重新染色",
+      "values": [
+        { "id": "white", "weight": 6, "args": ["white"] },
+        { "id": "black", "weight": 1, "args": ["black"] },
+        { "id": "gray", "weight": 1, "args": ["gray"] },
+        { "id": "light_gray", "weight": 1, "args": ["light_gray"] },
+        { "id": "brown", "weight": 1, "args": ["brown"] },
+        { "id": "red", "weight": 1, "args": ["red"] },
+        { "id": "orange", "weight": 1, "args": ["orange"] },
+        { "id": "yellow", "weight": 1, "args": ["yellow"] },
+        { "id": "lime", "weight": 1, "args": ["lime"] },
+        { "id": "green", "weight": 1, "args": ["green"] },
+        { "id": "cyan", "weight": 1, "args": ["cyan"] },
+        { "id": "light_blue", "weight": 1, "args": ["light_blue"] },
+        { "id": "blue", "weight": 1, "args": ["blue"] },
+        { "id": "purple", "weight": 1, "args": ["purple"] },
+        { "id": "magenta", "weight": 1, "args": ["magenta"] },
+        { "id": "pink", "weight": 1, "args": ["pink"] }
+      ]
+    },
+    {
+      "id": "panda",
+      "entity": "minecraft:panda",
+      "strategy": "setter",
+      "method": "setMainGene",
+      "readback": ["getMainGene"],
+      "vanilla": "Panda#finalizeSpawn 随机主基因与隐性基因（normal/lazy/worried/playful/brown/weak/aggressive）",
+      "values": [
+        { "id": "normal", "weight": 3, "args": ["normal"] },
+        { "id": "lazy", "weight": 1, "args": ["lazy"] },
+        { "id": "worried", "weight": 1, "args": ["worried"] },
+        { "id": "playful", "weight": 1, "args": ["playful"] },
+        { "id": "brown", "weight": 1, "args": ["brown"] },
+        { "id": "weak", "weight": 1, "args": ["weak"] },
+        { "id": "aggressive", "weight": 1, "args": ["aggressive"] }
+      ]
+    },
+    {
+      "id": "slime",
+      "entity": "minecraft:slime",
+      "strategy": "setter",
+      "method": "setSize",
+      "readback": ["getSize"],
+      "vanilla": "Slime#finalizeSpawn：size = 1 << random(3)，即 1/2/4",
+      "values": [
+        { "id": "size_1", "weight": 1, "args": [1, true] },
+        { "id": "size_2", "weight": 1, "args": [2, true] },
+        { "id": "size_4", "weight": 1, "args": [4, true] }
+      ]
+    },
+    {
+      "id": "magma_cube",
+      "entity": "minecraft:magma_cube",
+      "strategy": "setter",
+      "method": "setSize",
+      "readback": ["getSize"],
+      "vanilla": "MagmaCube#finalizeSpawn：size = 1 << random(3)，即 1/2/4",
+      "values": [
+        { "id": "size_1", "weight": 1, "args": [1, true] },
+        { "id": "size_2", "weight": 1, "args": [2, true] },
+        { "id": "size_4", "weight": 1, "args": [4, true] }
+      ]
+    },
+    {
+      "id": "phantom",
+      "entity": "minecraft:phantom",
+      "strategy": "setter",
+      "method": "setPhantomSize",
+      "readback": ["getPhantomSize"],
+      "vanilla": "PhantomSpawner 生成，Phantom#finalizeSpawn 随机大小 1..5（越大血越多、俯冲伤害越高）",
+      "values": [
+        { "id": "size_1", "weight": 1, "args": [1] },
+        { "id": "size_2", "weight": 1, "args": [2] },
+        { "id": "size_3", "weight": 1, "args": [3] },
+        { "id": "size_4", "weight": 1, "args": [4] }
+      ]
+    },
+    {
+      "id": "tropical_fish_pattern",
+      "entity": "minecraft:tropical_fish",
+      "strategy": "setter",
+      "method": "setPattern",
+      "readback": ["getPattern"],
+      "vanilla": "TropicalFish#finalizeSpawn：随机 pattern（12 种，大/小两类）",
+      "values": [
+        { "id": "kob", "weight": 1, "args": ["kob"] },
+        { "id": "sunstreak", "weight": 1, "args": ["sunstreak"] },
+        { "id": "snooper", "weight": 1, "args": ["snooper"] },
+        { "id": "dasher", "weight": 1, "args": ["dasher"] },
+        { "id": "brinely", "weight": 1, "args": ["brinely"] },
+        { "id": "spotty", "weight": 1, "args": ["spotty"] },
+        { "id": "flopper", "weight": 1, "args": ["flopper"] },
+        { "id": "stripey", "weight": 1, "args": ["stripey"] },
+        { "id": "glitter", "weight": 1, "args": ["glitter"] },
+        { "id": "blockfish", "weight": 1, "args": ["blockfish"] },
+        { "id": "betty", "weight": 1, "args": ["betty"] },
+        { "id": "clayfish", "weight": 1, "args": ["clayfish"] }
+      ]
+    },
+    {
+      "id": "tropical_fish_base_color",
+      "entity": "minecraft:tropical_fish",
+      "strategy": "setter",
+      "method": "setBaseColor",
+      "readback": ["getBaseColor"],
+      "vanilla": "TropicalFish#finalizeSpawn：从 16 个染料色里随机抽基色",
+      "values": [
+        { "id": "white", "weight": 1, "args": ["white"] },
+        { "id": "orange", "weight": 1, "args": ["orange"] },
+        { "id": "magenta", "weight": 1, "args": ["magenta"] },
+        { "id": "light_blue", "weight": 1, "args": ["light_blue"] },
+        { "id": "yellow", "weight": 1, "args": ["yellow"] },
+        { "id": "lime", "weight": 1, "args": ["lime"] },
+        { "id": "pink", "weight": 1, "args": ["pink"] },
+        { "id": "gray", "weight": 1, "args": ["gray"] },
+        { "id": "light_gray", "weight": 1, "args": ["light_gray"] },
+        { "id": "cyan", "weight": 1, "args": ["cyan"] },
+        { "id": "purple", "weight": 1, "args": ["purple"] },
+        { "id": "blue", "weight": 1, "args": ["blue"] },
+        { "id": "brown", "weight": 1, "args": ["brown"] },
+        { "id": "green", "weight": 1, "args": ["green"] },
+        { "id": "red", "weight": 1, "args": ["red"] },
+        { "id": "black", "weight": 1, "args": ["black"] }
+      ]
+    },
+    {
+      "id": "tropical_fish_pattern_color",
+      "entity": "minecraft:tropical_fish",
+      "strategy": "setter",
+      "method": "setPatternColor",
+      "readback": ["getPatternColor"],
+      "vanilla": "TropicalFish#finalizeSpawn：从 16 个染料色里随机抽花纹色",
+      "values": [
+        { "id": "white", "weight": 1, "args": ["white"] },
+        { "id": "orange", "weight": 1, "args": ["orange"] },
+        { "id": "magenta", "weight": 1, "args": ["magenta"] },
+        { "id": "light_blue", "weight": 1, "args": ["light_blue"] },
+        { "id": "yellow", "weight": 1, "args": ["yellow"] },
+        { "id": "lime", "weight": 1, "args": ["lime"] },
+        { "id": "pink", "weight": 1, "args": ["pink"] },
+        { "id": "gray", "weight": 1, "args": ["gray"] },
+        { "id": "light_gray", "weight": 1, "args": ["light_gray"] },
+        { "id": "cyan", "weight": 1, "args": ["cyan"] },
+        { "id": "purple", "weight": 1, "args": ["purple"] },
+        { "id": "blue", "weight": 1, "args": ["blue"] },
+        { "id": "brown", "weight": 1, "args": ["brown"] },
+        { "id": "green", "weight": 1, "args": ["green"] },
+        { "id": "red", "weight": 1, "args": ["red"] },
+        { "id": "black", "weight": 1, "args": ["black"] }
+      ]
+    },
+    {
+      "id": "salmon",
+      "entity": "minecraft:salmon",
+      "strategy": "setter",
+      "method": "setVariant",
+      "readback": ["getVariant"],
+      "vanilla": "Salmon#finalizeSpawn 随机 small/medium/large（体型影响尺寸与掉落）",
+      "values": [
+        { "id": "small", "weight": 1, "args": ["small"] },
+        { "id": "medium", "weight": 1, "args": ["medium"] },
+        { "id": "large", "weight": 1, "args": ["large"] }
+      ]
+    },
+    {
+      "id": "camel",
+      "entity": "minecraft:camel",
+      "strategy": "entity_replace",
+      "vanilla": "骆驼尸壳（CamelHusk）= Husk#finalizeSpawn 在沙漠 10% 概率生成并骑乘的亡灵骆驼，另带一具焦骸乘客",
+      "values": [
+        { "id": "minecraft:camel_husk", "weight": 1 }
+      ]
+    },
+    {
+      "id": "hoglin_zoglin",
+      "entity": "minecraft:hoglin",
+      "strategy": "entity_replace",
+      "vanilla": "M41-B2：僵尸疣猪兽 minecraft:zoglin 在 26.3 有刷怪放置（SpawnPlacements: ON_GROUND + Monster#checkAnyLightMonsterSpawnRules，谓词很宽松），零出现的原因是 1.16 的 106 索引基础表不含 zoglin（docs/research/24-random-mobs.md §3.5、64-modern-mobs.md §1.2），现代追加池也不含它——所以放宽 placement 也不会让它出现。本组改走数据变体：hoglin 在基础表 index 100 且普查里确实在随机维度自然生成（census: minecraft:hoglin count 50/9），自然生成的疣猪兽按本组权重替换成僵尸疣猪兽，不碰 RandomSpawnerFactory 的抽签流",
+      "values": [
+        { "id": "minecraft:zoglin", "weight": 1 }
+      ]
+    },
+    {
+      "id": "nautilus",
+      "entity": "minecraft:nautilus",
+      "strategy": "entity_replace",
+      "enabledBy": "randomMobs.zombieNautilusVariant",
+      "vanilla": "鹦鹉螺=海洋 WATER_CREATURE 自然生成；僵尸鹦鹉螺（ZombieNautilus）是它的亡灵对应物",
+      "values": [
+        { "id": "minecraft:zombie_nautilus", "weight": 1 }
+      ]
+    },
+    {
+      "id": "goat",
+      "entity": "minecraft:goat",
+      "strategy": "setter",
+      "method": "setScreamingGoat",
+      "readback": ["isScreamingGoat"],
+      "vanilla": "Goat#finalizeSpawn：2% 概率尖叫山羊（screaming goat，撞击/音效不同）",
+      "values": [
+        { "id": "screaming", "weight": 1, "args": [ true ] }
+      ]
+    }
+  ]
+}

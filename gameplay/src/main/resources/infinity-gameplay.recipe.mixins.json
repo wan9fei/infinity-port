@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.jhjack.gameplay.recipe.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "RecipeManagerMixin",
+    "RecipeManagerRecipesMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

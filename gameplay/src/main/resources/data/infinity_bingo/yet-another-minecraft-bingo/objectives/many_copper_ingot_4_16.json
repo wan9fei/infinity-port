@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:copper_ingot",
+        "name": {
+            "text": "收集 4~16 个铜锭"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 4~16 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:copper_ingot",
+    "count": {
+        "type": "random",
+        "min": 4,
+        "max": 16
+    }
+}

@@ -1,0 +1,24 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:netherite_block",
+        "name": {
+            "text": "集齐下界合金全套（5 件）"
+        },
+        "lore": [
+            {
+                "text": "远古残骸 → 下界合金碎片 → 下界合金锭 → 下界合金块 → 下界合金楼梯"
+            },
+            {
+                "text": "5 件全部集齐即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:ancient_debris",
+        "minecraft:netherite_scrap",
+        "minecraft:netherite_ingot",
+        "minecraft:netherite_block",
+        "infinity:netherite_stairs"
+    ]
+}

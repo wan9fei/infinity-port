@@ -1,0 +1,23 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:netherite_chestplate",
+        "name": {
+            "text": "集齐下界合金护甲（本局 %min% 件）"
+        },
+        "lore": [
+            {
+                "text": "头盔 / 胸甲 / 护腿 / 靴子"
+            },
+            {
+                "text": "本局由卡种子随机抽取 %min% 件（不再固定 4 件；%min% 由 Bingo 替换）"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:netherite_helmet",
+        "minecraft:netherite_chestplate",
+        "minecraft:netherite_leggings",
+        "minecraft:netherite_boots"
+    ]
+}

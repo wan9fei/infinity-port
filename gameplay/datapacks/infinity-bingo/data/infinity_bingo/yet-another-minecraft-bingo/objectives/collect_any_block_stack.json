@@ -1,0 +1,18 @@
+{
+    "type": "some_of",
+    "display": {
+        "item": "minecraft:chest",
+        "name": {
+            "text": "收集 16 种不同方块"
+        },
+        "lore": [
+            {
+                "text": "背包里同时出现 16 种不同的方块物品"
+            }
+        ]
+    },
+    "objectives": [
+        "#infinity_bingo:block_items"
+    ],
+    "min": 16
+}

@@ -1,0 +1,74 @@
+{
+  "configVersion": 8,
+  "mainmod": {
+    "enableBedAndAnchorRespawn": true
+  },
+  "bingo": {
+    "applyFilter": true,
+    "filter": "+infinity_all_items +infinity_extra_goals -unobtainable",
+    "hideLobbyPrompt": true,
+    "hideQuickStartButton": true,
+    "applyCardDifficulty": true,
+    "objectiveTickIntervalTicks": 3,
+    "randomizeItemCount": true,
+    "itemCountMin": 1,
+    "itemCountMax": 64,
+    "randomGoalEscapeProbability": 0.15,
+    "randomizeCompositeGoals": true,
+    "compositeGoalMinKinds": 2,
+    "compositeGoalMaxKinds": 6,
+    "cardGoal": "lines:1",
+    "applyCardGoal": true,
+    "winConditionCards": 1,
+    "applyWinCondition": true,
+    "itemDistribution": [
+      1,
+      4,
+      3,
+      2,
+      15
+    ],
+    "checkIntervalTicks": 100
+  },
+  "deathProtection": {
+    "enabled": true,
+    "healthFloor": 1.0,
+    "extinguishFire": true,
+    "onlyDuringGame": true
+  },
+  "voidRescue": {
+    "enabled": true,
+    "damage": 4.0,
+    "voidDepth": 8,
+    "safeMargin": 8,
+    "checkIntervalTicks": 1,
+    "cooldownTicks": 40
+  },
+  "relay": {
+    "enabled": true,
+    "bingoOnly": true,
+    "hopOnStart": true,
+    "moveSpectators": true,
+    "keepInAssignedDimension": true,
+    "avoidSpecialDimensions": true,
+    "avoidRecentPerTeam": 3,
+    "hopDelayTicks": 10,
+    "hopMinIntervalSeconds": 30,
+    "watchdogHop": true,
+    "freeBingoSpectators": false,
+    "announce": true,
+    "soloTurnTimer": true,
+    "soloTurnSeconds": 300,
+    "voteSkipEnabled": true,
+    "voteSkipVotesPerTeam": 1,
+    "voteSkipCooldownSeconds": 10
+  },
+  "elderGuardian": {
+    "disableMiningFatigue": true,
+    "onlyDuringGame": false
+  },
+  "recipeBook": {
+    "unlockAllOnGameStart": true,
+    "unlockAllForLateJoiners": true
+  }
+}

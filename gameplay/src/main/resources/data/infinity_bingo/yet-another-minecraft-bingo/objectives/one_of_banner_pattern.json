@@ -1,0 +1,29 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:creeper_banner_pattern",
+        "name": {
+            "text": "获得任意一种旗帜图案（10 选 1）"
+        },
+        "lore": [
+            {
+                "text": "任意一种旗帜图案"
+            },
+            {
+                "text": "候选 10 种，任意 1 种即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:bordure_indented_banner_pattern",
+        "minecraft:creeper_banner_pattern",
+        "minecraft:field_masoned_banner_pattern",
+        "minecraft:flow_banner_pattern",
+        "minecraft:flower_banner_pattern",
+        "minecraft:globe_banner_pattern",
+        "minecraft:guster_banner_pattern",
+        "minecraft:mojang_banner_pattern",
+        "minecraft:piglin_banner_pattern",
+        "minecraft:skull_banner_pattern"
+    ]
+}

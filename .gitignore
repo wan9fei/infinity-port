@@ -1,0 +1,44 @@
+# Gradle / IDE
+.gradle/
+build/
+out/
+*.iml
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+
+# 运行目录与日志
+run/
+clientrun/
+logs/
+*.log
+*.log.*
+
+# 构建/发布产物
+dist/
+release/
+checkpoints/
+bundle/work/
+work/
+
+# 临时文件
+*.tmp
+*.tmp-*
+.tmp-*
+*.bak
+*.bak-*
+*.orig
+*.rej
+.DS_Store
+Thumbs.db
+
+# Python 缓存（工具脚本）
+__pycache__/
+*.pyc
+
+# 本地环境
+.env
+.env.local
+*.local.properties

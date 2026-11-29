@@ -1,0 +1,17 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:chest",
+        "name": {
+            "text": "任意一种随机物品（本局候选 %max% 种）"
+        },
+        "lore": [
+            {
+                "text": "从 1304 个生存可获得物品里随机抽取 %max% 个候选，任意 1 个即可；后续候选优先选与第一个物品同 tag 的相似物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:stick"
+    ]
+}

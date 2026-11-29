@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "category": "misc",
+    "group": "nautilus_armor",
+    "key": {
+        "X": "minecraft:gold_ingot"
+    },
+    "pattern": [
+        " XX",
+        " XX",
+        "XXX"
+    ],
+    "result": {
+        "count": 1,
+        "id": "minecraft:golden_nautilus_armor"
+    }
+}

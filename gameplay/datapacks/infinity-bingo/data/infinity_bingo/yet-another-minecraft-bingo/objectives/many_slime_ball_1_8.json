@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:slime_ball",
+        "name": {
+            "text": "收集 1~8 个黏液球"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 1~8 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:slime_ball",
+    "count": {
+        "type": "random",
+        "min": 1,
+        "max": 8
+    }
+}

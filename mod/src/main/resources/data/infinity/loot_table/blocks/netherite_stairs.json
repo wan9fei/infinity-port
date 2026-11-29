@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "infinity:netherite_stairs"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "infinity:blocks/netherite_stairs"
+}

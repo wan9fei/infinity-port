@@ -1,0 +1,19 @@
+{
+    "replace": false,
+    "values": [],
+    "S": [],
+    "A": [],
+    "B": [],
+    "C": [],
+    "D": [
+        "infinity_bingo:mine_any_64",
+        "infinity_bingo:craft_any_16",
+        "infinity_bingo:kill_any_10",
+        "infinity_bingo:visit_skygrid",
+        "infinity_bingo:collect_any_block",
+        "infinity_bingo:collect_any_block_stack",
+        "infinity_bingo:place_any_block_32",
+        "infinity_bingo:score_placeholder"
+    ],
+    "groups": []
+}

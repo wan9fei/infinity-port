@@ -1,0 +1,17 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:goat_horn",
+        "name": {
+            "text": "获得山羊角"
+        },
+        "lore": [
+            {
+                "text": "任意一种山羊角（原版只有 1 个物品 id，吹奏乐器不同）"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:goat_horn"
+    ]
+}

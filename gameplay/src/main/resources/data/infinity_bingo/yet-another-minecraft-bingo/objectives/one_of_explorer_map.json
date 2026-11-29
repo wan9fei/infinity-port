@@ -1,0 +1,28 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:buried_treasure_map",
+        "name": {
+            "text": "获得任意一种探险家地图（9 选 1）"
+        },
+        "lore": [
+            {
+                "text": "任意一张结构探险家地图（藏宝图/远古城市/废弃矿井/试炼密室/神殿/林地府邸…）"
+            },
+            {
+                "text": "候选 9 种，任意 1 种即判定完成"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:abandoned_camp_map",
+        "minecraft:buried_ancient_city_map",
+        "minecraft:buried_mineshaft_map",
+        "minecraft:buried_treasure_map",
+        "minecraft:buried_trial_chambers_map",
+        "minecraft:desert_pyramid_map",
+        "minecraft:jungle_pyramid_map",
+        "minecraft:warm_ocean_ruins_map",
+        "minecraft:woodland_mansion_map"
+    ]
+}

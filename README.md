@@ -1,0 +1,113 @@
+# Infinity Port · 20w14∞ → Minecraft 26.3
+
+> 把 2020 年愚人节快照 **20w14∞ / 20w14infinite** 的「无限维度」概念移植到 **Minecraft 26.3 / Fabric** 的可游玩工程：
+> 每一条书页文本、每一个数字 id、每一次传送门都对应一个**确定性生成**的无限世界；同时提供随机维度探险、Bingo、接力生存等玩法整合。
+
+![随机维度示例](docs/images/m19-plain-256.png)
+
+## 这是什么
+
+本仓库是一个 **Fabric 26.3 模组工程**，包含三部分：
+
+| 目录 | 内容 |
+| --- | --- |
+| [`mod/`](mod/) | 主模组 **infinity 0.1.1+mc26.3**：20w14∞ 语义移植（书→传送门、确定性维度、43 个硬编码彩蛋维度、`/infinity` 命令、随机世界生成、性能守卫等） |
+| [`gameplay/`](gameplay/) | 玩法子模组 **infinity-gameplay 0.9.34**：随机维度 Bingo、单人切换维度计时、奖励箱、配方解锁、`/gameplay defaults` 等（可选集成 relay-survival / Yet Another Bingo） |
+| [`bundle/`](bundle/) | 单 jar 整合包打包脚本：把 `infinity + gameplay + relay-survival + bingo` 以 Fabric 嵌套 jar（JiJ）形式打成一个可分发 jar，并内嵌 `infinity-bingo` 数据包 |
+
+`relay-survival`（接力生存）是**独立开源仓库**，不在本仓库内；本仓库只把它作为可选编译期/运行期依赖。
+
+## 特性概览
+
+- **无限维度 / 确定性世界**：`/infinity goto <文本|数字id>`；书与笔写下地址丢进下界传送门，即可进入对应维度；同一 id 永远生成同一个世界。
+- **20w14∞ 内容移植**：随机维度（surface / caves / floating / void / flat…）、随机方块调色板、随机群系气候、雾色/天空色、结构/矿物/地物随机化；43 个硬编码彩蛋维度按原版语义复刻。
+- **玩法整合**：
+  - 随机维度 + Bingo（配合 [Yet Another Minecraft Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 与 `infinity-bingo` 数据包）；
+  - 接力生存 × 随机维度 × Bingo（配合独立仓库 relay-survival，可单人切换维度计时、每回合换维等）。
+- **工程与运维**：`/infinity` 诊断/清理、逐维度 tick 测量、性能守卫、`/gameplay defaults` 一键服务器默认配置。
+- **测试**：主模组 198 个测试类 / 1,487 项单元测试，gameplay 34 类 / 321 项，全部通过（构建时自动运行）。
+
+## 环境要求
+
+| 依赖 | 版本 |
+| --- | --- |
+| Minecraft | **26.3**（unobfuscated，官方类名） |
+| Java | **25** |
+| Fabric Loader | **0.20.1+** |
+| Fabric API | **0.165.2+26.3** |
+| Yet Another Minecraft Bingo | 2.15.1+mc26.3（仅 Bingo 玩法、且为可选） |
+| relay-survival | 1.48.1（仅接力生存玩法、且为可选；独立仓库） |
+
+## 快速开始（玩家）
+
+1. 安装 Fabric Loader 0.20.1+ 与 Fabric API 0.165.2+26.3（Minecraft 26.3）。
+2. 把构建出的 jar 放进 `mods/`：
+   - 只想要一个文件：使用整合包 `bundle`（同时加载四个模组，见 `bundle/README`）；
+   - 或分别安装 `infinity-0.1.1+mc26.3.jar` / `infinity-gameplay-0.9.34.jar`（玩法需要时再加 relay、Bingo）。
+3. 新建世界（默认生成器即可），拿一本**书与笔**写下地址文本，保存后丢进下界传送门。
+4. 常用命令：`/infinity goto <文本或id>`、`/infinity list`、`/infinity info <id>`。
+
+更完整的玩法说明、配置项与命令见 **[docs/PLAY.md](docs/PLAY.md)**。
+
+## 构建
+
+需要 JDK 25、Git，以及可访问 Maven/Fabric 仓库的网络。仓库使用 Gradle Wrapper，无需预装 Gradle。
+
+### 主模组
+
+```bash
+cd mod
+./gradlew build        # Windows: gradlew.bat build
+```
+
+产物：`mod/build/libs/infinity-0.1.1+mc26.3.jar`。单元测试使用 `docs/research/` 下的金值向量（`06/09/10`）做回归。
+
+### 玩法子模组
+
+`gameplay` 编译期需要主模组 jar、relay-survival 编译期 jar、以及可选的 Bingo jar：
+
+1. 先构建 `mod`（见上），确保 `mod/build/libs/infinity-0.1.1+mc26.3.jar` 存在；
+2. 把 relay-survival 仓库克隆到与本仓库**同级**（目录名 `relay-survival`）并构建，或下载其 release jar 放到 `relay-survival/release/relay-survival-1.48.1.jar`；也可用 `-Prelay_jar_path=<绝对或相对路径>` 覆盖；
+3. 把 Yet Another Minecraft Bingo 2.15.1+mc26.3 的 jar 放到 `gameplay/run/mods/bingo-2.15.1+mc26.3.jar`（缺失时会跳过 Bingo 相关 mixin 源码，仍可构建其余功能）；
+4. 构建：
+
+```bash
+cd gameplay
+./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.48.1.jar
+```
+
+产物：`gameplay/build/libs/infinity-gameplay-0.9.34.jar`。
+
+### 单 jar 整合包
+
+`bundle/build-bundle.ps1` 需要 Windows PowerShell（或可运行 `jar` 工具的环境）与四个输入 jar（主模组/gameplay/relay/Bingo）以及 `gameplay/datapacks/infinity-bingo.zip`：
+
+```powershell
+./bundle/build-bundle.ps1
+```
+
+默认从各 `build/libs/` 与同级 `relay-survival/` 取输入；可用参数覆盖路径。输出在 `bundle/dist/`，命名含 `∞` 字符，详见 [bundle/README.md](bundle/README.md) 与 [docs/BUILD.md](docs/BUILD.md)。
+
+## 仓库结构
+
+```
+infinity-port/
+├── mod/                    # 主模组（Java 源码、资源、单元测试、Gradle 构建）
+├── gameplay/               # 玩法子模组（Java 源码、数据包、单元测试、Gradle 构建）
+├── bundle/                 # 整合包打包脚本与 fabric.mod.json
+├── docs/
+│   ├── PLAY.md             # 玩家指南（安装/玩法/命令/配置）
+│   ├── BUILD.md            # 构建与环境说明
+│   ├── images/             # 截图
+│   └── research/           # 单元测试金值向量（06/09/10）与说明
+├── LICENSE                 # MIT
+├── NOTICE                  # 非官方声明与商标/资产说明
+└── README.md
+```
+
+## 许可证与声明
+
+- 本仓库代码以 **MIT License** 发布，见 [LICENSE](LICENSE)。
+- 本项目是**非官方粉丝移植工程**，与 Mojang / Microsoft 无关。Minecraft 及其资产、商标归 Mojang Studios / Microsoft 所有；仓库不包含 Minecraft 客户端/服务端本体或原版资产。
+- 整合包内可选的第三方模组（Yet Another Minecraft Bingo、relay-survival 等）各自保留其许可证；详见 [bundle/THIRD-PARTY-LICENSES.md](bundle/THIRD-PARTY-LICENSES.md) 与 [NOTICE](NOTICE)。
+- 20w14∞ 的原始创意与设计归 Mojang；本项目的世界生成/传送门等实现为独立代码复刻，不包含原版反编译代码。

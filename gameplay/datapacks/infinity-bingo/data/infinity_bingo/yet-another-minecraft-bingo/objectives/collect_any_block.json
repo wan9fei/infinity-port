@@ -1,0 +1,17 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:grass_block",
+        "name": {
+            "text": "拾取任意方块物品"
+        },
+        "lore": [
+            {
+                "text": "背包里出现任意一个可放置方块（719 种）"
+            }
+        ]
+    },
+    "objectives": [
+        "#infinity_bingo:block_items"
+    ]
+}

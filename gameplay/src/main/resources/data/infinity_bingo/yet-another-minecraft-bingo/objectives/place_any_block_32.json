@@ -1,0 +1,19 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:oak_planks",
+        "name": {
+            "text": "使用/放置物品 32 次"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:used 求和 ≥ 32"
+            },
+            {
+                "text": "注意：该统计把放置方块和使用物品合并计数"
+            }
+        ]
+    },
+    "statType": "minecraft:used",
+    "min": 32
+}

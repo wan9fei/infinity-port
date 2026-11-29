@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:raw_copper",
+        "name": {
+            "text": "收集 4~16 个粗铜"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 4~16 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:raw_copper",
+    "count": {
+        "type": "random",
+        "min": 4,
+        "max": 16
+    }
+}

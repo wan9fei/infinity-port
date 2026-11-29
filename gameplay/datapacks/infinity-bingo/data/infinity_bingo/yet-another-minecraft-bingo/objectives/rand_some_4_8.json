@@ -1,0 +1,22 @@
+{
+    "type": "some_of",
+    "display": {
+        "item": "minecraft:shulker_box",
+        "name": {
+            "text": "随机收集 %min% 种物品"
+        },
+        "lore": [
+            {
+                "text": "本局候选 %max% 种，收集其中任意 %min% 种即可。"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:book"
+    ],
+    "min": {
+        "type": "random",
+        "min": 4,
+        "max": 8
+    }
+}

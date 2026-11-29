@@ -1,0 +1,16 @@
+{
+    "type": "stats",
+    "display": {
+        "item": "minecraft:crafting_table",
+        "name": {
+            "text": "合成任意物品 16 个"
+        },
+        "lore": [
+            {
+                "text": "原版统计 minecraft:crafted 求和 ≥ 16"
+            }
+        ]
+    },
+    "statType": "minecraft:crafted",
+    "min": 16
+}

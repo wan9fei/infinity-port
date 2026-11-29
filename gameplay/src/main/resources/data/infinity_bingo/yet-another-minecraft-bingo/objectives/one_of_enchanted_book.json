@@ -1,0 +1,17 @@
+{
+    "type": "one_of",
+    "display": {
+        "item": "minecraft:enchanted_book",
+        "name": {
+            "text": "获得附魔书"
+        },
+        "lore": [
+            {
+                "text": "任意一本附魔书（附魔种类不限）"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:enchanted_book"
+    ]
+}

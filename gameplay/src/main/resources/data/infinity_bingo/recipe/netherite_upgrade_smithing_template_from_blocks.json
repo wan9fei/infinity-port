@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "category": "misc",
+    "key": {
+        "X": "minecraft:diamond_block",
+        "Y": "minecraft:netherite_block"
+    },
+    "pattern": [
+        "XXX",
+        "XYX",
+        "XXX"
+    ],
+    "result": {
+        "count": 1,
+        "id": "minecraft:netherite_upgrade_smithing_template"
+    }
+}

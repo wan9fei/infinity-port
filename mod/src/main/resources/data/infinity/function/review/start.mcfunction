@@ -1,0 +1,8 @@
+tellraw @s [{"text":"=== 20w14∞ 移植人工审核 ===","bold":true,"color":"gold"}]
+tellraw @s [{"text":"1) /function infinity:review/items   拿取 book_box、ant、zone、cursor、楼梯、彩蛋物品","color":"white"}]
+tellraw @s [{"text":"2) /function infinity:review/portal  传送到测试点、生成下界门、给你一本写着 the hollow mountain 的书；把书丢进门","color":"white"}]
+tellraw @s [{"text":"3) /function infinity:review/<维度>  逐个传送；聊天栏会列出预期表现和审核点","color":"white"}]
+tellraw @s [{"text":"4) /function infinity:review/random  随便写一本书丢进门，检查随机维度（当前仍在 M9 改造：地形/群系/染色仍有差异）","color":"white"}]
+tellraw @s [{"text":"维度函数共 44 个（覆盖 43 个维度）：g01–g40 + red/green/blue + lastpage；输入 /function infinity:review/ 后按 Tab 补全，例：g01 checkerboard、g04 ant、g08 colors、g13 llama、g25 wall、g35 rooms、g40 holes、lastpage","color":"gray"}]
+tellraw @s [{"text":"建议顺序：先 g01 g02 g07 g12 g27（纯方块图案）→ 再 g08 g09 g25 g30 g35 g38 g39 g40（主世界地形类，M9 正在修）→ 其余逐个看；完整表与已知差异见 mod/docs/review/WORLDS.md","color":"gray"}]
+tellraw @s [{"text":"回执模板：函数名 / 维度 id / 现象 / 与预期差异 / 截图；已知可接受差异清单见 WORLDS.md §4，不必重复上报。","color":"dark_gray"}]

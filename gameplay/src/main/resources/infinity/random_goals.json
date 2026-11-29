@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "goals": [
+    {
+      "id": "infinity_bingo:rand_some_2_4",
+      "kind": "some_of",
+      "kMin": 2,
+      "kMax": 4
+    },
+    {
+      "id": "infinity_bingo:rand_some_3_6",
+      "kind": "some_of",
+      "kMin": 3,
+      "kMax": 6
+    },
+    {
+      "id": "infinity_bingo:rand_some_4_8",
+      "kind": "some_of",
+      "kMin": 4,
+      "kMax": 8
+    },
+    {
+      "id": "infinity_bingo:rand_some_6_10",
+      "kind": "some_of",
+      "kMin": 6,
+      "kMax": 10
+    },
+    {
+      "id": "infinity_bingo:rand_some_8_16",
+      "kind": "some_of",
+      "kMin": 8,
+      "kMax": 16
+    },
+    {
+      "id": "infinity_bingo:rand_all_2_3",
+      "kind": "all_of",
+      "kMin": 2,
+      "kMax": 3
+    },
+    {
+      "id": "infinity_bingo:rand_all_3_4",
+      "kind": "all_of",
+      "kMin": 3,
+      "kMax": 4
+    },
+    {
+      "id": "infinity_bingo:rand_one_3_5",
+      "kind": "one_of",
+      "kMin": 3,
+      "kMax": 5
+    },
+    {
+      "id": "infinity_bingo:rand_one_4_6",
+      "kind": "one_of",
+      "kMin": 4,
+      "kMax": 6
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "infinity",
+  "version": "${version}",
+  "name": "20w14infinite (infinity)",
+  "description": "Port of the 20w14infinite April Fools snapshot: deterministic per-id dimensions, runtime DimensionType registration and /infinity commands.",
+  "authors": [
+    "JHJack"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "net.jhjack.infinity.InfinityMod"
+    ],
+    "client": [
+      "net.jhjack.infinity.client.InfinityClient"
+    ]
+  },
+  "mixins": [
+    "infinity.mixins.json",
+    "infinity-batch-a.mixins.json",
+    "infinity-batch-b.mixins.json",
+    "infinity-batch-c.mixins.json",
+    "infinity-batch-d.mixins.json",
+    "infinity-batch-e.mixins.json",
+    "infinity-batch-f1.mixins.json",
+    "infinity-batch-f2.mixins.json",
+    "infinity.sodium.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.165.2",
+    "minecraft": ">=26.3"
+  }
+}

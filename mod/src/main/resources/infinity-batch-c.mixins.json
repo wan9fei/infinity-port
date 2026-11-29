@@ -1,0 +1,19 @@
+{
+    "minVersion":  "0.8",
+    "compatibilityLevel":  "JAVA_25",
+    "client":  [
+                   "BatchCBlacklightMixin",
+                   "BatchCBlockTintMixin",
+                   "BatchCEntityTintMixin",
+                   "BatchCLevelMixin",
+                   "BatchCIndigoTintMixin"
+               ],
+    "required":  true,
+    "package":  "net.jhjack.infinity.mixin.batchc",
+    "mixins":  [
+
+               ],
+    "injectors":  {
+                      "defaultRequire":  1
+                  }
+}

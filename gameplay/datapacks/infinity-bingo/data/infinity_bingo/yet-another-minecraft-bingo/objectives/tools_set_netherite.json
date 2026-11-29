@@ -1,0 +1,25 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:netherite_pickaxe",
+        "name": {
+            "text": "集齐下界合金工具（本局 %min% 件）"
+        },
+        "lore": [
+            {
+                "text": "剑 / 镐 / 斧 / 锹 / 锄 / 矛"
+            },
+            {
+                "text": "本局由卡种子随机抽取 %min% 件（不再固定 6 件；%min% 由 Bingo 替换）"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:netherite_sword",
+        "minecraft:netherite_pickaxe",
+        "minecraft:netherite_axe",
+        "minecraft:netherite_shovel",
+        "minecraft:netherite_hoe",
+        "minecraft:netherite_spear"
+    ]
+}

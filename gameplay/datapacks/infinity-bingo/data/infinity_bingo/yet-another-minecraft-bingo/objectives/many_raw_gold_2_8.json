@@ -1,0 +1,20 @@
+{
+    "type": "item",
+    "display": {
+        "item": "minecraft:raw_gold",
+        "name": {
+            "text": "收集 2~8 个粗金"
+        },
+        "lore": [
+            {
+                "text": "背包中同时持有 2~8 个（数量随机）"
+            }
+        ]
+    },
+    "item": "minecraft:raw_gold",
+    "count": {
+        "type": "random",
+        "min": 2,
+        "max": 8
+    }
+}

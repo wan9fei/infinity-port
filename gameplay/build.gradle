@@ -1,0 +1,122 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group   = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven {
+        name = 'Fabric'
+        url  = 'https://maven.fabricmc.net/'
+    }
+    mavenCentral()
+}
+
+dependencies {
+    // Minecraft 26.x 是 unobfuscated 版本，不需要 mappings 配置；实现依赖由 loom 提供。
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // 主模组：运行期在 run/mods/ 里；编译期只做 compileOnly（不 remap，按 net.minecraft.* 类名）。
+    compileOnly files("../mod/build/libs/infinity-${project.infinity_mod_version}.jar")
+
+    // 接力生存（relay-survival）：同样是只编译期可见的可选集成。
+    // 路径相对本工程：gameplay/ -> infinity-port/ -> .Mydata/relay-survival/
+    // 运行期由 run/mods/relay-survival-*.jar 提供；代码里用 RelayBridge + isModLoaded 守卫，
+    // 没装 relay 时不会加载任何 relay 类（见 RelayBridge 的说明）。
+    // release jar 缺失时回退到 run/mods/ 里的同版本 jar（仅编译期）。
+    def relayJar = file(project.relay_jar_path)
+    if (!relayJar.exists()) {
+        def localRelayJar = file("run/mods/relay-survival-1.46.0.jar")
+        if (localRelayJar.exists()) {
+            logger.warn("[gameplay] relay-survival release jar 不存在，回退到 ${localRelayJar}")
+            relayJar = localRelayJar
+        } else {
+            logger.warn("[gameplay] relay-survival 编译期 jar 不存在（${relayJar}），relay 集成将无法编译")
+        }
+    }
+    compileOnly files(relayJar)
+
+    // Yet Another Minecraft Bingo：可选编译期依赖；没有 jar 时排除 bingo mixin 源码，避免编译失败。
+    // 运行期由 run/mods/bingo-*.jar 提供；BingoMixinPlugin 在类转换时按 mod 是否安装决定 mixin 是否生效。
+    // 若 build 时缺 jar，只跳过 mixin 源码，服务端逻辑照常编译（运行期 Bingo 会由玩家自行安装）。
+    def bingoJar = file("run/mods/bingo-2.15.1+mc26.3.jar")
+    if (bingoJar.exists()) {
+        compileOnly files(bingoJar)
+    } else {
+        logger.warn("[gameplay] 未找到 Bingo jar（${bingoJar}），本次构建跳过 bingo mixin 源码")
+        sourceSets.main.java.exclude 'net/jhjack/gameplay/mixin/bingo/**'
+    }
+
+    // 单测 5.10.2；Gradle 9 的 test 需要 JUnit Platform launcher 才能发现测试。
+    testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+processResources {
+    inputs.property "version", project.version
+    filteringCharset "UTF-8"
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+def targetJavaVersion = Integer.parseInt(project.java_version)
+
+java {
+    sourceCompatibility = targetJavaVersion
+    targetCompatibility = targetJavaVersion
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = targetJavaVersion
+}
+
+jar {
+    inputs.property "archivesName", project.base.archivesName
+}
+
+// 开发服务器：监听 run/ 目录（端口取自 gradle.properties 的 25566，避免与主代理验证用的 25565 冲突）。
+// RCON 端口在 run/server.properties 里配置：rcon.port=25576。
+loom {
+    runs {
+        server {
+            runDir "run"
+            programArgs "--port", project.gameplay_server_port
+        }
+    }
+}
+
+// 真实客户端：
+//   `gradlew runClient -PgameplayClient`       自动 quickPlay 到 127.0.0.1:25566（用户名 GameplayTester）
+//   `gradlew runClientTitle -PgameplayClient`  只到标题界面，用来截图验证 Bingo 标题按钮是否隐藏
+if (project.hasProperty("gameplayClient")) {
+    loom {
+        runs {
+            client {
+                runDir "clientrun"
+                programArgs "--username", "GameplayTester",
+                        "--quickPlayMultiplayer", "127.0.0.1:${project.gameplay_server_port}"
+            }
+            // 只到标题界面：不 quickPlay，但仍使用同一套客户端依赖，用于 BINGO! 按钮截图验证。
+            clientTitle {
+                client()
+                runDir "clientrun"
+                programArgs "--username", "GameplayTester"
+            }
+        }
+    }
+}

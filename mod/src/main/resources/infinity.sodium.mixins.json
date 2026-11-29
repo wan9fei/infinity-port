@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "net.jhjack.infinity.mixin.sodium",
+  "compatibilityLevel": "JAVA_25",
+  "plugin": "net.jhjack.infinity.mixin.sodium.InfinitySodiumMixinPlugin",
+  "client": [
+    "SodiumBlockRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "copper_golem_statue",
+  "ingredients": [
+    "minecraft:copper_block",
+    "minecraft:carved_pumpkin"
+  ],
+  "result": {
+    "count": 1,
+    "id": "minecraft:copper_golem_statue"
+  }
+}

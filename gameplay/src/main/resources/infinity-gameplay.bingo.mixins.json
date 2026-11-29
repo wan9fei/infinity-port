@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "net.jhjack.gameplay.mixin.bingo",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "net.jhjack.gameplay.mixin.BingoMixinPlugin",
+  "mixins": [
+    "BingoObjectiveManagerMixin",
+    "ScoredItemCheckMixin",
+    "CardLoreCountsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
