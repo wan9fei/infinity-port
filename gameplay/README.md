@@ -7,7 +7,7 @@
 
 **0.9.34** · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
-编译期需要主模组 jar；可选依赖 relay-survival 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
+编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
 ## 功能
 

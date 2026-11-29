@@ -7,7 +7,7 @@
 | --- | --- | --- | --- | --- |
 | Infinity Port（20w14∞ 移植） | 0.1.1+mc26.3 | `infinity` | MIT | 本项目 `mod/` |
 | Infinity Gameplay | 0.9.34 | `infinity-gameplay` | MIT | 本项目 `gameplay/` |
-| Relay Survival | 1.48.1 | `relay_survival` | MIT | 项目作者的独立开源仓库 |
+| Relay Survival | 1.48.1 | `relay_survival` | MIT | https://github.com/wan9fei/relay-survival |
 | Yet Another Bingo | 2.15.1+mc26.3 | `yet-another-minecraft-bingo` | LGPL-3.0-only | https://modrinth.com/mod/yet-another-minecraft-bingo · https://gitlab.com/horrificdev/bingo |
 | └ bingo-api | 2.15.1 | （嵌套于 bingo） | LGPL-3.0-only | 同上 |
 | └ fabric-language-kotlin（Bingo 依赖） | 以 Bingo 发布包内实际版本为准 | | Apache-2.0 | https://github.com/FabricMC/fabric-language-kotlin |

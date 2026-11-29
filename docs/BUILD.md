@@ -32,7 +32,7 @@ cd mod
 
 1. **主模组**：先构建 `mod`，确保 `mod/build/libs/infinity-0.1.1+mc26.3.jar` 存在（`compileOnly files("../mod/build/libs/...")`）。
 2. **relay-survival**：默认路径 `../../relay-survival/release/relay-survival-1.48.1.jar`
-   （即把 relay-survival 仓库克隆到本仓库的**同级目录**并构建/release），也可用
+   （即把 [relay-survival](https://github.com/wan9fei/relay-survival) 仓库克隆到本仓库的**同级目录**并构建/release），也可用
    `-Prelay_jar_path=<路径>` 覆盖：
    ```bash
    cd gameplay

@@ -29,7 +29,7 @@ Microsoft、FabricMC 均无隶属或背书关系。
 | 组件 | 许可证 | 来源 |
 | --- | --- | --- |
 | Yet Another Minecraft Bingo | LGPL-3.0-only | https://modrinth.com/mod/yet-another-minecraft-bingo · https://gitlab.com/horrificdev/bingo |
-| relay-survival（接力生存） | MIT | 独立开源仓库（见整合包清单） |
+| relay-survival（接力生存） | MIT | https://github.com/wan9fei/relay-survival |
 | Fabric Language Kotlin / HikariCP / sqlite-jdbc（作为 Bingo 的嵌套依赖） | Apache-2.0 | 各自官方仓库 |
 
 详细版本与链接见 [`bundle/THIRD-PARTY-LICENSES.md`](bundle/THIRD-PARTY-LICENSES.md)。

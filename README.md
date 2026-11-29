@@ -15,7 +15,7 @@
 | [`gameplay/`](gameplay/) | 玩法子模组 **infinity-gameplay 0.9.34**：随机维度 Bingo、单人切换维度计时、奖励箱、配方解锁、`/gameplay defaults` 等（可选集成 relay-survival / Yet Another Bingo） |
 | [`bundle/`](bundle/) | 单 jar 整合包打包脚本：把 `infinity + gameplay + relay-survival + bingo` 以 Fabric 嵌套 jar（JiJ）形式打成一个可分发 jar，并内嵌 `infinity-bingo` 数据包 |
 
-`relay-survival`（接力生存）是**独立开源仓库**，不在本仓库内；本仓库只把它作为可选编译期/运行期依赖。
+`relay-survival`（接力生存）是**独立开源仓库**：<https://github.com/wan9fei/relay-survival>，不在本仓库内；本仓库只把它作为可选编译期/运行期依赖。
 
 ## 特性概览
 
@@ -23,7 +23,7 @@
 - **20w14∞ 内容移植**：随机维度（surface / caves / floating / void / flat…）、随机方块调色板、随机群系气候、雾色/天空色、结构/矿物/地物随机化；43 个硬编码彩蛋维度按原版语义复刻。
 - **玩法整合**：
   - 随机维度 + Bingo（配合 [Yet Another Minecraft Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 与 `infinity-bingo` 数据包）；
-  - 接力生存 × 随机维度 × Bingo（配合独立仓库 relay-survival，可单人切换维度计时、每回合换维等）。
+  - 接力生存 × 随机维度 × Bingo（配合独立仓库 [relay-survival](https://github.com/wan9fei/relay-survival)，可单人切换维度计时、每回合换维等）。
 - **工程与运维**：`/infinity` 诊断/清理、逐维度 tick 测量、性能守卫、`/gameplay defaults` 一键服务器默认配置。
 - **测试**：主模组 198 个测试类 / 1,487 项单元测试，gameplay 34 类 / 321 项，全部通过（构建时自动运行）。
 
@@ -36,7 +36,7 @@
 | Fabric Loader | **0.20.1+** |
 | Fabric API | **0.165.2+26.3** |
 | Yet Another Minecraft Bingo | 2.15.1+mc26.3（仅 Bingo 玩法、且为可选） |
-| relay-survival | 1.48.1（仅接力生存玩法、且为可选；独立仓库） |
+| relay-survival | 1.48.1（仅接力生存玩法、且为可选；独立仓库：https://github.com/wan9fei/relay-survival） |
 
 ## 快速开始（玩家）
 
@@ -67,7 +67,7 @@ cd mod
 `gameplay` 编译期需要主模组 jar、relay-survival 编译期 jar、以及可选的 Bingo jar：
 
 1. 先构建 `mod`（见上），确保 `mod/build/libs/infinity-0.1.1+mc26.3.jar` 存在；
-2. 把 relay-survival 仓库克隆到与本仓库**同级**（目录名 `relay-survival`）并构建，或下载其 release jar 放到 `relay-survival/release/relay-survival-1.48.1.jar`；也可用 `-Prelay_jar_path=<绝对或相对路径>` 覆盖；
+2. 把 [relay-survival](https://github.com/wan9fei/relay-survival) 仓库克隆到与本仓库**同级**（目录名 `relay-survival`）并构建，或下载其 release jar 放到 `relay-survival/release/relay-survival-1.48.1.jar`；也可用 `-Prelay_jar_path=<绝对或相对路径>` 覆盖；
 3. 把 Yet Another Minecraft Bingo 2.15.1+mc26.3 的 jar 放到 `gameplay/run/mods/bingo-2.15.1+mc26.3.jar`（缺失时会跳过 Bingo 相关 mixin 源码，仍可构建其余功能）；
 4. 构建：
 
