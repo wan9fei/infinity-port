@@ -1,0 +1,239 @@
+name: Build All-in-One Bundle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mod/**'
+      - 'gameplay/**'
+      - 'bundle/**'
+      - '.github/workflows/bundle.yml'
+    tags:
+      - 'v*'
+  repository_dispatch:
+    types: [relay-updated]
+  workflow_dispatch:
+    inputs:
+      relay_ref:
+        description: 'Branch, tag, or commit SHA of wan9fei/relay-survival to bundle'
+        required: false
+        default: 'main'
+        type: string
+      skip_tests:
+        description: 'Skip Gradle tests (assemble only)'
+        required: false
+        default: false
+        type: boolean
+      publish_release:
+        description: 'Publish/update rolling GitHub Release bundle-latest'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: infinity-bundle-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-bundle:
+    name: Build Mod + Gameplay + Relay + Bundle (JDK 25)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout infinity-port
+        uses: actions/checkout@v4
+        with:
+          path: infinity-port
+
+      - name: Determine relay-survival ref
+        id: relay-ref
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.client_payload.relay_sha }}" ]; then
+            echo "ref=${{ github.event.client_payload.relay_sha }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ inputs.relay_ref }}" ]; then
+            echo "ref=${{ inputs.relay_ref }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout relay-survival
+        uses: actions/checkout@v4
+        with:
+          repository: wan9fei/relay-survival
+          ref: ${{ steps.relay-ref.outputs.ref }}
+          path: relay-survival
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Bingo 2.15.1+mc26.3 jar
+        id: cache-bingo
+        uses: actions/cache@v4
+        with:
+          path: infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar
+          key: bingo-2.15.1+mc26.3-v1
+
+      - name: Download Bingo 2.15.1+mc26.3 jar
+        if: steps.cache-bingo.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p infinity-port/gameplay/run/mods
+          curl -fSL "https://cdn.modrinth.com/data/mHeNceaH/versions/2tozmqV3/bingo-2.15.1%2Bmc26.3.jar" \
+            -o infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar
+
+      - name: Verify Bingo jar SHA-512
+        run: |
+          echo "b345517cb935cb758b87602e7d9be2a5d73ca4284b9ef5d65fb60bd3ecd86d8787ee0c607f98ca750af22591dfa1d93d7439827381712805cea1cf34a89783d1  infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar" | sha512sum -c -
+
+      - name: Build relay-survival
+        id: build-relay
+        run: |
+          cd relay-survival
+          chmod +x gradlew
+          TASK="build"
+          if [ "${{ inputs.skip_tests }}" = "true" ]; then TASK="assemble"; fi
+          ./gradlew "$TASK" --no-daemon --stacktrace
+          RELAY_VER=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          RELAY_BASE=$(grep -E '^archives_base_name=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          RELAY_JAR="$(pwd)/build/libs/${RELAY_BASE}-${RELAY_VER}.jar"
+          test -f "$RELAY_JAR"
+          echo "jar=$RELAY_JAR" >> "$GITHUB_OUTPUT"
+          echo "ver=$RELAY_VER" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build infinity (mod)
+        id: build-mod
+        run: |
+          cd infinity-port/mod
+          chmod +x gradlew
+          TASK="build"
+          if [ "${{ inputs.skip_tests }}" = "true" ]; then TASK="assemble"; fi
+          ./gradlew "$TASK" --no-daemon --stacktrace
+          MOD_VER=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          MOD_BASE=$(grep -E '^archives_base_name=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          MOD_JAR="$(pwd)/build/libs/${MOD_BASE}-${MOD_VER}.jar"
+          test -f "$MOD_JAR"
+          echo "jar=$MOD_JAR" >> "$GITHUB_OUTPUT"
+          echo "ver=$MOD_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build infinity-gameplay
+        id: build-gameplay
+        run: |
+          cd infinity-port/gameplay
+          chmod +x gradlew
+          TASK="build"
+          if [ "${{ inputs.skip_tests }}" = "true" ]; then TASK="assemble"; fi
+          ./gradlew "$TASK" \
+            -Prelay_jar_path="${{ steps.build-relay.outputs.jar }}" \
+            -Pinfinity_mod_version="${{ steps.build-mod.outputs.ver }}" \
+            --no-daemon --stacktrace
+          GP_VER=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          GP_BASE=$(grep -E '^archives_base_name=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          GP_JAR="$(pwd)/build/libs/${GP_BASE}-${GP_VER}.jar"
+          test -f "$GP_JAR"
+          echo "jar=$GP_JAR" >> "$GITHUB_OUTPUT"
+          echo "ver=$GP_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build all-in-one bundle jar
+        run: |
+          mkdir -p infinity-port/bundle/dist
+          cp "${{ steps.build-mod.outputs.jar }}" infinity-port/bundle/dist/
+          cp "${{ steps.build-gameplay.outputs.jar }}" infinity-port/bundle/dist/
+          cp "${{ steps.build-relay.outputs.jar }}" infinity-port/bundle/dist/
+          python3 infinity-port/bundle/build_bundle.py \
+            --infinity "${{ steps.build-mod.outputs.jar }}" \
+            --gameplay "${{ steps.build-gameplay.outputs.jar }}" \
+            --relay "${{ steps.build-relay.outputs.jar }}" \
+            --bingo infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar \
+            --output "infinity-port/bundle/dist/JH∞Infinity-0.1.0+mc26.3.jar" \
+            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-0.1.0+mc26.3.jar" \
+            --write-checksums
+          cat infinity-port/bundle/dist/SHA256SUMS.txt
+
+      - name: Upload bundle & single-mod artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: infinity-all-bundle
+          path: infinity-port/bundle/dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Prepare release notes
+        id: notes
+        shell: bash
+        run: |
+          INF_SHA=$(git -C infinity-port rev-parse --short HEAD)
+          {
+            echo "## Automated Bundle Build"
+            echo ""
+            echo "- Trigger: \`${{ github.event_name }}\` (\`${{ github.event.client_payload.relay_ref || github.ref_name }}\`)"
+            echo "- \`wan9fei/infinity-port\` commit: \`$INF_SHA\`"
+            echo "- \`wan9fei/relay-survival\` commit: \`${{ steps.build-relay.outputs.sha }}\`"
+            echo ""
+            echo "### Included Mod Versions"
+            echo "- \`infinity\`: \`${{ steps.build-mod.outputs.ver }}\`"
+            echo "- \`infinity-gameplay\`: \`${{ steps.build-gameplay.outputs.ver }}\`"
+            echo "- \`relay_survival\`: \`${{ steps.build-relay.outputs.ver }}\`"
+            echo "- \`yet-another-minecraft-bingo\`: \`2.15.1+mc26.3\`"
+            echo ""
+            echo "### SHA-256"
+            echo '```text'
+            cat infinity-port/bundle/dist/SHA256SUMS.txt
+            echo '```'
+          } > release-notes.md
+
+      - name: Update rolling bundle-latest tag
+        if: inputs.publish_release != false && !startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cd infinity-port
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f bundle-latest "${{ github.sha }}"
+          git push -f origin bundle-latest
+
+      - name: Clean stale assets on rolling release
+        if: inputs.publish_release != false && !startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd infinity-port
+          if gh release view bundle-latest >/dev/null 2>&1; then
+            for asset in $(gh release view bundle-latest --json assets -q '.assets[].name'); do
+              gh release delete-asset bundle-latest "$asset" --yes || true
+            done
+          fi
+
+      - name: Publish rolling GitHub Release (bundle-latest)
+        if: inputs.publish_release != false && !startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bundle-latest
+          name: Latest All-in-One Bundle (JH∞Infinity)
+          body_path: release-notes.md
+          make_latest: true
+          files: |
+            infinity-port/bundle/dist/*.jar
+            infinity-port/bundle/dist/SHA256SUMS.txt
+
+      - name: Publish tagged GitHub Release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-notes.md
+          files: |
+            infinity-port/bundle/dist/*.jar
+            infinity-port/bundle/dist/SHA256SUMS.txt
