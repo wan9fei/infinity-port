@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import net.jhjack.gameplay.GameplaySupport;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.world.DimensionManager;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.jhjack.infinity.server.PerformanceGuard;
@@ -106,6 +108,10 @@ public final class RelayDimensionManager {
     private final Map<Integer, Integer> lastHopTick = new HashMap<>();
 
     private final Map<Integer, Integer> soloLastShown = new HashMap<>();
+    /** 队伍上一次看到的成员数，用于识别 2→1 缩编时继承剩余计时。 */
+    private final Map<Integer, Integer> lastOrderSize = new HashMap<>();
+    /** 非正常切换（skip/back/remove）的状态协调器。 */
+    private final RelayAbnormalSwitchTracker abnormalSwitchTracker = new RelayAbnormalSwitchTracker();
 
     private int tickCounter;
     private long lastHopAtTick = -1;
@@ -118,6 +124,16 @@ public final class RelayDimensionManager {
     private int hopEpoch;
 
     private RelayDimensionManager() {}
+
+    /** 当前是否处于 gameplay 接管 relay 换维的激活态（供 mixin 与其他模块查询）。 */
+    public static boolean isManagingRelayActive() {
+        return INSTANCE.active && INSTANCE.server != null;
+    }
+
+    /** 暴露非正常切换状态协调器给 {@code RelayRuntimeMixin}。 */
+    public RelayAbnormalSwitchTracker abnormalSwitchTracker() {
+        return abnormalSwitchTracker;
+    }
 
     // ------------------------------------------------------------------------------------
     // 生命周期
@@ -263,7 +279,7 @@ public final class RelayDimensionManager {
             assignedDim.remove(team.teamIndex);
             assignedSpawn.remove(team.teamIndex);
             // 立即执行：到期 tick = 当前 tick，本 tick 的 runPendingHops 就会处理（不等 hopDelayTicks）。
-            hopQueue.queueNow(team.teamIndex, tickCounter);
+            hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.WATCHDOG);
             LOG.warn("[gameplay] 主模组 watchdog 隔离了维度 #{}（{}）：队伍 {}（{}）立即跳往下一个维度"
                             + "（不等待接力轮换）",
                     hit, DimensionManager.dimensionName(hit), team.teamIndex, team.teamName);
@@ -312,11 +328,17 @@ public final class RelayDimensionManager {
                 // 注意：这里不更新 lastRunner，等运行态恢复后会补检测到本次交接。
                 continue;
             }
+            boolean abnormal = abnormalSwitchTracker.consumeAbnormalSwitch(team.teamIndex);
             UUID previous = lastRunner.get(team.teamIndex);
             if (team.runnerId.equals(previous)) {
                 continue;
             }
             lastRunner.put(team.teamIndex, team.runnerId);
+            if (abnormal && previous != null) {
+                LOG.info("[gameplay] relay 队伍 {}（{}）发生非正常切换（skip/back/remove），本次不换维",
+                        team.teamIndex, team.teamName);
+                continue;
+            }
             ServerPlayer runner = team.member(team.runnerId);
             String runnerName = runner == null ? team.runnerId.toString() : runner.getScoreboardName();
 
@@ -332,7 +354,10 @@ public final class RelayDimensionManager {
             }
 
             // 0.9.18：先排队（无论多久以后执行），绝不因为「不足最小换维间隔」把交接吞掉。
-            hopQueue.queue(team.teamIndex, dueTick);
+            RelayHopScheduler.HopReason reason = first
+                    ? RelayHopScheduler.HopReason.START
+                    : RelayHopScheduler.HopReason.HANDOVER;
+            hopQueue.queue(team.teamIndex, dueTick, reason);
             int waitTicks = dueTick - tickCounter;
             if (waitTicks > hopDelay) {
                 // 非 Bingo 模式的节流命中了：延后执行，并明确打出「延后」日志（Bingo 下不会出现）。
@@ -379,11 +404,13 @@ public final class RelayDimensionManager {
         }
 
         if (!ready.isEmpty()) {
+            int totalPlayers = totalPlayers(teams);
             LOG.info("[gameplay] 开始执行接力跳维：{} 支队伍{}", ready.size(),
                     teams.size() > 1 ? "（各队维度互不相同）" : "");
             int hopped = 0;
             for (int teamIndex : ready) {
                 RelayTeamState team = findTeam(teams, teamIndex);
+                RelayHopScheduler.HopReason reason = hopQueue.reasonOf(teamIndex);
                 Set<Integer> forbidden = new HashSet<>();
                 for (Map.Entry<Integer, Integer> entry : assignedDim.entrySet()) {
                     if (entry.getKey() != teamIndex) {
@@ -407,9 +434,14 @@ public final class RelayDimensionManager {
                 lastHopTick.put(teamIndex, tickCounter);
                 lastHopAtTick = tickCounter;
                 hopped++;
-                if (config.relay.soloTurnTimer) {
-                    soloTicksLeft.put(teamIndex, Math.max(1, config.relay.soloTurnSeconds) * 20);
-                    soloLastShown.remove(teamIndex);
+                if (config.relay.soloTurnTimer && team != null && team.orderSize == 1) {
+                    boolean alreadyRunningSolo = soloTicksLeft.containsKey(teamIndex);
+                    if (RelayHopScheduler.shouldResetSoloTimerOnHop(reason, totalPlayers, alreadyRunningSolo)) {
+                        int fullTicks = Math.max(1, config.relay.soloTurnSeconds) * 20;
+                        soloTicksLeft.put(teamIndex,
+                                syncSoloResetTicks(teams, teamIndex, fullTicks, totalPlayers));
+                        soloLastShown.remove(teamIndex);
+                    }
                 }
                 // 注意：assignedDim 在这里已更新，下一支队伍计算 forbidden 时会把本队新维度包含进去。
             }
@@ -453,10 +485,14 @@ public final class RelayDimensionManager {
         }
         boolean waiting = RelayBridge.isWaiting();
         int fullTicks = Math.max(1, config.relay.soloTurnSeconds) * 20;
+        int totalPlayers = totalPlayers(teams);
         for (RelayTeamState team : teams) {
+            Integer prevOrder = lastOrderSize.put(team.teamIndex, team.orderSize);
+            boolean shrankFromMulti = prevOrder != null && prevOrder > 1 && team.orderSize == 1;
             ServerPlayer runner = team.orderSize == 1 && team.runnerId != null ? team.member(team.runnerId) : null;
             SoloClockStep step = SoloClockStep.decide(team.orderSize, team.isRunning(), team.phase, waiting, runner != null);
             if (step == SoloClockStep.CLEAR) {
+                abnormalSwitchTracker.consumeOrderShrinkToSolo(team.teamIndex);
                 if (soloTicksLeft.remove(team.teamIndex) != null) {
                     RelayBridge.publishSoloTimer(team.teamIndex, 0, 0, false, null);
                     soloLastShown.remove(team.teamIndex);
@@ -466,15 +502,34 @@ public final class RelayDimensionManager {
                 continue;
             }
             if (step == SoloClockStep.HOLD) continue;
-            int left = soloTicksLeft.getOrDefault(team.teamIndex, fullTicks) - 1;
-            if (left < 0) {
-                left = 0;
+            Integer existingLeft = soloTicksLeft.get(team.teamIndex);
+            boolean newlyInitialized = (existingLeft == null);
+            int baseLeft;
+            if (newlyInitialized) {
+                RelayAbnormalSwitchTracker.ShrinkClock shrink =
+                        abnormalSwitchTracker.consumeOrderShrinkToSolo(team.teamIndex);
+                RelayTeamState peer = findSyncPeerTeam(teams, team.teamIndex, fullTicks);
+                baseLeft = RelayHopScheduler.initialSoloTicks(
+                        fullTicks,
+                        shrink == null ? null : shrink.remainingTicks(),
+                        team.remainingTicks,
+                        shrankFromMulti,
+                        peer == null ? null : peer.remainingTicks,
+                        peer == null ? -1 : peer.turnTotalTicks,
+                        totalPlayers);
+                if (shrink != null || shrankFromMulti) {
+                    LOG.info("[gameplay] 队伍 {}（{}）从多人缩减为单人，继承剩余计时 {} tick（约 {} 秒，不重置）",
+                            team.teamIndex, team.teamName, baseLeft, SoloClockStep.secondsLeft(baseLeft));
+                }
+            } else {
+                baseLeft = existingLeft;
             }
+            int left = Math.max(0, baseLeft - 1);
             soloTicksLeft.put(team.teamIndex, left);
             int secondsLeft = SoloClockStep.secondsLeft(left);
             // Publish the first tick of each displayed second (including zero), not an unrelated
             // global tick phase. Only gameplay owns the deadline and queues the dimension hop.
-            if (left == fullTicks - 1 || left % 20 == 0) {
+            if (newlyInitialized || left == fullTicks - 1 || left % 20 == 0) {
                 RelayBridge.setRemainingSeconds(team.teamIndex, secondsLeft);
                 if (!RelayBridge.publishSoloTimer(team.teamIndex, left, fullTicks, true, runner)) {
                     showSoloActionBar(team, secondsLeft);
@@ -483,8 +538,8 @@ public final class RelayDimensionManager {
             if (left <= 0) {
                 LOG.info("[gameplay] 单人回合到点 → 跳维：队伍 {}（{}，接力者 {}），本回合 {} 秒",
                         team.teamIndex, team.teamName, team.runnerId, config.relay.soloTurnSeconds);
-                hopQueue.queueNow(team.teamIndex, tickCounter);
-                soloTicksLeft.put(team.teamIndex, fullTicks);
+                hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.SOLO_TIMER);
+                soloTicksLeft.put(team.teamIndex, syncSoloResetTicks(teams, team.teamIndex, fullTicks, totalPlayers));
             }
         }
         Set<Integer> alive = new HashSet<>();
@@ -594,7 +649,7 @@ public final class RelayDimensionManager {
         int queued = 0;
         for (RelayTeamState team : teams) {
             if (team.hasRunner()) {
-                hopQueue.queueNow(team.teamIndex, tickCounter);
+                hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.MANUAL);
                 queued++;
             }
         }
@@ -606,19 +661,64 @@ public final class RelayDimensionManager {
     }
 
     /**
-     * 0.9.26：{@code /relay vote} 全票通过后的跳维入口。
-     *
-     * <p><b>只换维度，不结束回合</b>：只把每支队伍排进既有的 hopQueue（到期 tick = 当前 tick，
-     * 本 tick 的 {@code runPendingHops} 就会执行），<b>不碰</b> relay 的接力者/回合计时，也不改本类的
-     * {@code lastRunner}/{@code firstHopDone} 映射——所以之后接力者轮换时 {@code detectHandovers}
-     * 仍会照常触发正常跳维。
-     *
-     * <p>对暂时没有在线接力者的队伍（relay 交接 WAITING/COUNTDOWN 窗口）也会排队：{@code runPendingHops}
-     * 会保留任务并每 20 tick 重试，接力者回来后立刻补跳，不会像旧实现那样永久丢跳维。
-     *
-     * <p>调用方（{@code /relay vote} 命令层）负责投票聚合、冷却与广播；本方法只做防御性检查 + 排队，
-     * 不读投票状态，避免「命令层认为通过、跳维层又按另一份快照判断」的不一致。
+     * {@code /gameplay switch [team]}：默认切换执行者本队的维度；传入队伍参数时切换指定队（或 {@code all} 全部队伍）。
      */
+    public String switchTeamDimension(CommandSourceStack source, String teamArg) {
+        if (!RelayBridge.isAvailable()) {
+            return "未检测到 relay-survival。";
+        }
+        if (!RelayBridge.isRunning()) {
+            return "relay 没有在运行，先 /relay bingo 或 /relay start。";
+        }
+        List<RelayTeamState> teams = RelayBridge.snapshot();
+        if (teams.isEmpty()) {
+            return "当前没有接力队伍。";
+        }
+        String trimmed = teamArg == null ? "" : teamArg.trim();
+        if ("all".equalsIgnoreCase(trimmed) || "*".equals(trimmed) || "全部".equals(trimmed)) {
+            return hopNow();
+        }
+        RelayTeamState target;
+        if (trimmed.isEmpty()) {
+            ServerPlayer player = source == null ? null : source.getPlayer();
+            if (player == null) {
+                return "控制台执行请指定队伍名或序号，例如：/gameplay switch red（全部队伍用 /gameplay switch all）。";
+            }
+            target = findPlayerTeam(teams, player.getUUID());
+            if (target == null) {
+                return "你当前不在任何活跃接力队伍中，请指定队伍参数（可用：" + formatTeamChoices(teams) + "）。";
+            }
+        } else {
+            target = resolveTeam(teams, trimmed);
+            if (target == null) {
+                return "未找到队伍 \"" + trimmed + "\"（可用：" + formatTeamChoices(teams) + "，或 all）。";
+            }
+        }
+        if (!target.hasRunner()) {
+            return "队伍 #" + (target.teamIndex + 1) + "（" + target.teamName + "）当前没有在线接力者，无法切维。";
+        }
+        hopQueue.queueNow(target.teamIndex, tickCounter, RelayHopScheduler.HopReason.MANUAL);
+        LOG.info("[gameplay] 收到 /gameplay switch → 队伍 {}（{}）排队手动切维", target.teamIndex, target.teamName);
+        return "已为队伍 #" + (target.teamIndex + 1) + "（" + target.teamName
+                + "）登记切维：将在本 tick 结束时进入新的随机维度。";
+    }
+
+    /** 提供给 Brigadier 命令补全的队伍名/序号候选。 */
+    public List<String> suggestTeamTargets() {
+        if (!RelayBridge.isAvailable()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (RelayTeamState team : RelayBridge.snapshot()) {
+            if (team.teamName != null && !team.teamName.isBlank()) {
+                out.add(team.teamName);
+            }
+            out.add(String.valueOf(team.teamIndex + 1));
+        }
+        out.add("all");
+        return out;
+    }
+
     public VoteSkipResult voteSkipNow() {
         if (!RelayBridge.isAvailable()) {
             return VoteSkipResult.rejected("未检测到 relay-survival。");
@@ -647,7 +747,7 @@ public final class RelayDimensionManager {
         // runPendingHops 会保留任务并在接力者上线后补跳（0.9.18 起的重试路径）。
         int queued = 0;
         for (RelayTeamState team : teams) {
-            hopQueue.queueNow(team.teamIndex, tickCounter);
+            hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.VOTE);
             queued++;
             if (!team.hasRunner()) {
                 LOG.warn("[gameplay] 投票跳维：队伍 {}（{}）暂时没有在线接力者，跳维任务保留、"
@@ -655,11 +755,14 @@ public final class RelayDimensionManager {
                         team.teamIndex, team.teamName);
             }
         }
-        LOG.info("[gameplay] /relay vote 通过 → {} 支队伍排队投票跳维（仅换维度，不结束回合、不改回合计时；"
-                        + "之后接力者轮换仍按正常交接跳维）", queued);
+        int totalPlayers = totalPlayers(teams);
+        String timerNote = totalPlayers <= 1
+                ? "单人模式回合计时将在新维度重置。"
+                : "本回合接力者与回合计时保持不变。";
+        LOG.info("[gameplay] /relay vote 通过 → {} 支队伍排队投票跳维（totalPlayers={}，{}）",
+                queued, totalPlayers, timerNote);
         return new VoteSkipResult(true, queued,
-                "已为 " + queued + " 支队伍登记投票跳维（本 tick 结束时进入新的随机维度，"
-                        + "本回合接力者与回合计时保持不变）。");
+                "已为 " + queued + " 支队伍登记投票跳维（本 tick 结束时进入新的随机维度，" + timerNote + "）");
     }
 
     /** 成功跳维批次计数（0.9.26，{@code /relay vote} 用于清票；只读）。 */
@@ -774,6 +877,71 @@ public final class RelayDimensionManager {
         return String.join("；", parts);
     }
 
+    private static int totalPlayers(List<RelayTeamState> teams) {
+        int sum = 0;
+        for (RelayTeamState team : teams) {
+            sum += Math.max(0, team.orderSize);
+        }
+        return sum;
+    }
+
+    private int syncSoloResetTicks(List<RelayTeamState> teams, int selfTeamIndex, int fullTicks, int totalPlayers) {
+        if (totalPlayers < 2) {
+            return fullTicks;
+        }
+        RelayTeamState peer = findSyncPeerTeam(teams, selfTeamIndex, fullTicks);
+        if (peer != null && peer.remainingTicks > 0 && peer.turnTotalTicks > 0
+                && Math.abs(peer.turnTotalTicks - fullTicks) <= 20
+                && peer.remainingTicks >= fullTicks - 20 && peer.remainingTicks <= fullTicks) {
+            return peer.remainingTicks;
+        }
+        return fullTicks;
+    }
+
+    private static RelayTeamState findSyncPeerTeam(List<RelayTeamState> teams, int selfTeamIndex, int fullTicks) {
+        for (RelayTeamState peer : teams) {
+            if (peer.teamIndex == selfTeamIndex || !peer.isRunning()) {
+                continue;
+            }
+            if (peer.orderSize > 1 && peer.remainingTicks > 0
+                    && (peer.turnTotalTicks <= 0 || Math.abs(peer.turnTotalTicks - fullTicks) <= 20)) {
+                return peer;
+            }
+        }
+        return null;
+    }
+
+    private static RelayTeamState findPlayerTeam(List<RelayTeamState> teams, UUID playerId) {
+        if (playerId == null) {
+            return null;
+        }
+        for (RelayTeamState team : teams) {
+            if (team.order.contains(playerId) || team.member(playerId) != null) {
+                return team;
+            }
+        }
+        return null;
+    }
+
+    private static RelayTeamState resolveTeam(List<RelayTeamState> teams, String query) {
+        List<Integer> indices = new ArrayList<>(teams.size());
+        List<String> names = new ArrayList<>(teams.size());
+        for (RelayTeamState team : teams) {
+            indices.add(team.teamIndex);
+            names.add(team.teamName);
+        }
+        int pos = RelayHopScheduler.findTeamByQuery(indices, names, query);
+        return pos >= 0 && pos < teams.size() ? teams.get(pos) : null;
+    }
+
+    private static String formatTeamChoices(List<RelayTeamState> teams) {
+        List<String> parts = new ArrayList<>(teams.size());
+        for (RelayTeamState team : teams) {
+            parts.add("#" + (team.teamIndex + 1) + "/" + team.teamName);
+        }
+        return String.join(", ", parts);
+    }
+
     private static RelayTeamState findTeam(List<RelayTeamState> teams, int teamIndex) {
         for (RelayTeamState team : teams) {
             if (team.teamIndex == teamIndex) {
@@ -792,6 +960,7 @@ public final class RelayDimensionManager {
         firstHopDone.removeIf(index -> !alive.contains(index));
         hopQueue.retainTeams(alive);
         watchdogHopped.keySet().removeIf(index -> !alive.contains(index));
+        lastOrderSize.keySet().removeIf(index -> !alive.contains(index));
     }
 
     private void resetState(String reason) {
@@ -811,6 +980,8 @@ public final class RelayDimensionManager {
         clearSoloDisplays();
         soloTicksLeft.clear();
         soloLastShown.clear();
+        lastOrderSize.clear();
+        abnormalSwitchTracker.clear();
         lastHopAtTick = -1;
         hopEpoch = 0;
     }

@@ -111,6 +111,13 @@ public final class RelayBridge {
             if (runtime == null) {
                 continue;
             }
+            Object runtimeObj = runtime;
+            int remTicks = runtimeObj instanceof RelayTimerAccess access
+                    ? access.gameplay$getRemainingTicks()
+                    : runtime.remainingSeconds() * 20;
+            int totalTicks = runtimeObj instanceof RelayTimerAccess access
+                    ? access.gameplay$getTurnTotalTicks()
+                    : runtime.turnTotalSeconds() * 20;
             out.add(new RelayTeamState(
                     runtime.teamIndex(),
                     runtime.teamName(),
@@ -118,7 +125,8 @@ public final class RelayBridge {
                     runtime.isRunning(),
                     runtime.isWaiting(),
                     runtime.onlineMembers(),
-                    runtime.order(), runtime.phase().name()));
+                    runtime.order(), runtime.phase().name(),
+                    remTicks, totalTicks));
         }
         out.sort((a, b) -> Integer.compare(a.teamIndex, b.teamIndex));
         return out;

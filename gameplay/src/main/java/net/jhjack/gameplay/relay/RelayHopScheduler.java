@@ -37,15 +37,33 @@ final class RelayHopScheduler {
     /** 排队到期但暂时没有在线接力者时的重试间隔（tick）。 */
     static final int MISSING_RUNNER_RETRY_TICKS = 20;
 
+    /** 触发本次跳维的原因（决定单人队回合计时是否需要重置）。 */
+    enum HopReason {
+        /** 开局首个接力者出场（hopOnStart=true）。 */
+        START,
+        /** 多人队正常回合结束 / 轮换交接。 */
+        HANDOVER,
+        /** 单人队倒计时归零自动轮转维度。 */
+        SOLO_TIMER,
+        /** 主模组性能守护隔离旧维度。 */
+        WATCHDOG,
+        /** {@code /relay vote} 全票通过跳过当前维度。 */
+        VOTE,
+        /** {@code /gameplay hop} / {@code /gameplay switch} 手动切维。 */
+        MANUAL
+    }
+
     /** 同一队再次交接、但还排着队时的合并策略：保留<b>更早</b>的到期 tick（交接延迟内合并成一次跳维）。 */
     private final Map<Integer, Pending> pending = new LinkedHashMap<>();
 
     private static final class Pending {
         int dueTick;
         boolean missingRunnerLogged;
+        HopReason reason;
 
-        Pending(int dueTick) {
+        Pending(int dueTick, HopReason reason) {
             this.dueTick = dueTick;
+            this.reason = reason == null ? HopReason.HANDOVER : reason;
         }
     }
 
@@ -108,23 +126,155 @@ final class RelayHopScheduler {
         return hasRunner && !teamWaiting;
     }
 
+    /**
+     * 跳维完成后，是否应该把单人队倒计时重置为满额 {@code soloTurnSeconds}（例如 5 分钟）。
+     *
+     * <ul>
+     *   <li>{@link HopReason#SOLO_TIMER} / {@link HopReason#HANDOVER}：回合正常结束 → 重置；</li>
+     *   <li>{@link HopReason#VOTE}：仅当全服接力总人数 {@code <= 1}（纯单人游玩）时才重置；
+     *       只要有 2 人或以上在游戏（哪怕当前队伍是单人队），{@code /relay vote} 不得重置计时；</li>
+     *   <li>{@link HopReason#START}：开局 {@code hopDelayTicks} 期间若单人计时已经开始走表，不回滚重置；</li>
+     *   <li>{@link HopReason#WATCHDOG} / {@link HopReason#MANUAL}：纯切维，不重置回合计时。</li>
+     * </ul>
+     */
+    static boolean shouldResetSoloTimerOnHop(HopReason reason, int totalPlayers, boolean alreadyRunningSolo) {
+        if (reason == null) {
+            return false;
+        }
+        return switch (reason) {
+            case SOLO_TIMER, HANDOVER -> true;
+            case VOTE -> totalPlayers <= 1;
+            case START -> !alreadyRunningSolo;
+            case WATCHDOG, MANUAL -> false;
+        };
+    }
+
+    /**
+     * 单人队首次出现或从多人队缩编为单人队时，计算单人计时器的初始剩余 tick。
+     *
+     * <ul>
+     *   <li>2 人队 {@code remove} 1 名成员缩成单人队时，直接继承移除前的剩余 tick，不重置为满额 5 分钟；</li>
+     *   <li>多人在局中（{@code totalPlayers >= 2}）新建单人计时且同周期对端队伍已在走表时，
+     *       直接对齐对端剩余 tick，保证两队交接误差保持在 1 秒以内；</li>
+     *   <li>否则使用满额 {@code fullTicks}。</li>
+     * </ul>
+     */
+    static int initialSoloTicks(int fullTicks, Integer shrinkRemainingTicks, int teamRemainingTicks,
+            boolean shrankFromMulti, Integer peerRemainingTicks, int peerTurnTotalTicks, int totalPlayers) {
+        int clampedFull = Math.max(1, fullTicks);
+        if (shrinkRemainingTicks != null && shrinkRemainingTicks > 0) {
+            return shrinkRemainingTicks;
+        }
+        if (shrankFromMulti && teamRemainingTicks > 0) {
+            return teamRemainingTicks;
+        }
+        if (totalPlayers >= 2 && peerRemainingTicks != null && peerRemainingTicks > 0
+                && peerTurnTotalTicks > 0 && Math.abs(peerTurnTotalTicks - clampedFull) <= 20) {
+            return peerRemainingTicks;
+        }
+        return clampedFull;
+    }
+
+    /**
+     * 按命令参数（队伍序号 {@code 1..N}、颜色别名或队伍名）匹配队伍列表中的下标；
+     * 找不到或参数为空返回 {@code -1}。
+     */
+    static int findTeamByQuery(List<Integer> teamIndices, List<String> teamNames, String query) {
+        if (teamIndices == null || teamNames == null || query == null) {
+            return -1;
+        }
+        String raw = query.trim();
+        if (raw.isEmpty()) {
+            return -1;
+        }
+        String lower = raw.toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < teamNames.size(); i++) {
+            String name = teamNames.get(i);
+            if (name != null && name.equalsIgnoreCase(raw)) {
+                return i;
+            }
+        }
+        String normalizedQuery = normalizeTeamAlias(lower);
+        if (!normalizedQuery.isEmpty()) {
+            for (int i = 0; i < teamNames.size(); i++) {
+                String name = teamNames.get(i);
+                if (name != null && normalizeTeamAlias(name.toLowerCase(java.util.Locale.ROOT)).equals(normalizedQuery)) {
+                    return i;
+                }
+            }
+        }
+        String numStr = lower.startsWith("#") ? lower.substring(1) : lower;
+        try {
+            int oneBased = Integer.parseInt(numStr);
+            if (oneBased >= 1 && oneBased <= teamIndices.size()) {
+                return oneBased - 1;
+            }
+            for (int i = 0; i < teamIndices.size(); i++) {
+                if (teamIndices.get(i) + 1 == oneBased) {
+                    return i;
+                }
+            }
+        } catch (NumberFormatException ignored) {
+            // 不是数字序号，继续返回未找到。
+        }
+        return -1;
+    }
+
+    private static String normalizeTeamAlias(String lower) {
+        String s = lower.endsWith("队") ? lower.substring(0, lower.length() - 1) : lower;
+        if (s.endsWith(" team")) {
+            s = s.substring(0, s.length() - " team".length()).trim();
+        }
+        return switch (s) {
+            case "红", "red" -> "red";
+            case "蓝", "blue" -> "blue";
+            case "绿", "green" -> "green";
+            case "黄", "yellow" -> "yellow";
+            case "紫", "purple", "品红", "magenta" -> "purple";
+            case "青", "aqua", "cyan" -> "aqua";
+            case "橙", "金", "gold", "orange" -> "gold";
+            case "白", "white" -> "white";
+            default -> s;
+        };
+    }
+
     // ------------------------------------------------------------------------------------
     // 排队表（状态）
     // ------------------------------------------------------------------------------------
 
     /** 排队一次跳维；同一队已有更早的到期 tick 时保持更早的那个。 */
     void queue(int teamIndex, int dueTick) {
+        queue(teamIndex, dueTick, HopReason.HANDOVER);
+    }
+
+    void queue(int teamIndex, int dueTick, HopReason reason) {
         Pending existing = pending.get(teamIndex);
+        HopReason resolved = reason == null ? HopReason.HANDOVER : reason;
         if (existing == null) {
-            pending.put(teamIndex, new Pending(dueTick));
-        } else if (dueTick < existing.dueTick) {
-            existing.dueTick = dueTick;
+            pending.put(teamIndex, new Pending(dueTick, resolved));
+        } else {
+            if (dueTick < existing.dueTick) {
+                existing.dueTick = dueTick;
+                existing.reason = resolved;
+            } else if (existing.dueTick == dueTick && resolved == HopReason.SOLO_TIMER) {
+                existing.reason = resolved;
+            }
         }
     }
 
     /** 立即跳维（watchdog / 单人队到点 / {@code /gameplay hop}）：本 tick 就会执行。 */
     void queueNow(int teamIndex, int nowTick) {
-        queue(teamIndex, nowTick);
+        queueNow(teamIndex, nowTick, HopReason.MANUAL);
+    }
+
+    void queueNow(int teamIndex, int nowTick, HopReason reason) {
+        queue(teamIndex, nowTick, reason);
+    }
+
+    /** 查看当前排队的跳维原因；不存在返回 {@code null}。 */
+    HopReason reasonOf(int teamIndex) {
+        Pending entry = pending.get(teamIndex);
+        return entry == null ? null : entry.reason;
     }
 
     /** 到期（{@code dueTick <= nowTick}）的队伍，按 teamIndex 升序；<b>不会</b>从队列移除。 */

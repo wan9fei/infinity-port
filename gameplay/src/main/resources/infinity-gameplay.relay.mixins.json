@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "net.jhjack.gameplay.mixin.relay",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "net.jhjack.gameplay.mixin.RelayMixinPlugin",
+  "mixins": [
+    "RelayRuntimeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

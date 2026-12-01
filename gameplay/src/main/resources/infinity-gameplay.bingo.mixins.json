@@ -6,6 +6,7 @@
   "plugin": "net.jhjack.gameplay.mixin.BingoMixinPlugin",
   "mixins": [
     "BingoObjectiveManagerMixin",
+    "BingoCardRemovePlayerMixin",
     "ScoredItemCheckMixin",
     "CardLoreCountsMixin"
   ],

@@ -39,14 +39,26 @@ public final class RelayTeamState {
 
     public final String phase;
 
+    /** 本回合当前剩余 tick；无法获取时为 -1。 */
+    public final int remainingTicks;
+
+    /** 本回合总时长 tick；无法获取时为 -1。 */
+    public final int turnTotalTicks;
+
     public RelayTeamState(int teamIndex, String teamName, UUID runnerId, boolean running, boolean waiting,
             List<ServerPlayer> members, List<UUID> order) {
         this(teamIndex, teamName, runnerId, running, waiting, members, order,
-                waiting ? "WAITING" : running ? "RUNNING" : "IDLE");
+                waiting ? "WAITING" : running ? "RUNNING" : "IDLE", -1, -1);
     }
 
     RelayTeamState(int teamIndex, String teamName, UUID runnerId, boolean running, boolean waiting,
             List<ServerPlayer> members, List<UUID> order, String phase) {
+        this(teamIndex, teamName, runnerId, running, waiting, members, order, phase, -1, -1);
+    }
+
+    public RelayTeamState(int teamIndex, String teamName, UUID runnerId, boolean running, boolean waiting,
+            List<ServerPlayer> members, List<UUID> order, String phase,
+            int remainingTicks, int turnTotalTicks) {
         this.phase = phase;
         this.teamIndex = teamIndex;
         this.teamName = teamName == null ? ("team" + teamIndex) : teamName;
@@ -56,6 +68,8 @@ public final class RelayTeamState {
         this.members = members == null ? List.of() : List.copyOf(members);
         this.order = order == null ? List.of() : List.copyOf(order);
         this.orderSize = this.order.size();
+        this.remainingTicks = remainingTicks;
+        this.turnTotalTicks = turnTotalTicks;
     }
 
     /** 是否是单人队（relay 对 {@code order.size()<=1} 不做回合计时）。 */

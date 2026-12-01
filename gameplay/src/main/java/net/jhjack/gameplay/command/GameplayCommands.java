@@ -1,6 +1,8 @@
 package net.jhjack.gameplay.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.jhjack.gameplay.GameplayManager;
 import net.jhjack.gameplay.bingo.BingoCardProbe;
@@ -13,6 +15,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -24,6 +27,7 @@ import net.minecraft.network.chat.Component;
  *   <li>{@code status} —— relay 状态 + 各队维度 + Bingo 卡池守卫 + 动态配方摘要；</li>
  *   <li>{@code dims} —— 各队当前分配的 infinity 维度；</li>
  *   <li>{@code hop} —— 强制所有队立刻换维（调试/救场）；</li>
+ *   <li>{@code switch [team]} —— 切换当前维度（无参数默认切本队维度，传队伍名/颜色/序号或 {@code all} 切指定队）；</li>
  *   <li>{@code reload} —— 重读 {@code config/infinity-gameplay.json}；</li>
  *   <li>{@code bingo status} —— Bingo 安装/状态/filter/难度分布套用情况；</li>
  *   <li>{@code bingo filter} —— 立刻按顺序执行一次 {@code /bingo filter} + {@code /bingo difficulty}；</li>
@@ -65,6 +69,7 @@ public final class GameplayCommands {
                                 .executes(ctx -> reply(ctx, RelayDimensionManager.get().dims())))
                         .then(Commands.literal("hop")
                                 .executes(ctx -> reply(ctx, RelayDimensionManager.get().hopNow())))
+                        .then(switchSubcommand())
                         .then(Commands.literal("reload")
                                 .executes(ctx -> reply(ctx, GameplayManager.get().reload())))
                         // 0.9.34：一次性应用 gameplay 需求默认值（服务器推荐配置基线 + 用户覆盖）。
@@ -110,7 +115,20 @@ public final class GameplayCommands {
                                                 RelayDimensionManager.get().dims())))
                                 .then(Commands.literal("hop")
                                         .executes(ctx -> reply(ctx,
-                                                RelayDimensionManager.get().hopNow())))));
+                                                RelayDimensionManager.get().hopNow())))
+                                .then(switchSubcommand())));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> switchSubcommand() {
+        return Commands.literal("switch")
+                .executes(ctx -> reply(ctx,
+                        RelayDimensionManager.get().switchTeamDimension(ctx.getSource(), null)))
+                .then(Commands.argument("team", StringArgumentType.word())
+                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                RelayDimensionManager.get().suggestTeamTargets(), builder))
+                        .executes(ctx -> reply(ctx,
+                                RelayDimensionManager.get().switchTeamDimension(
+                                        ctx.getSource(), StringArgumentType.getString(ctx, "team")))));
     }
 
     /** 发送一段中文反馈（按行拆分），返回 1 让命令链继续。 */

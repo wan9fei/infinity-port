@@ -40,6 +40,7 @@ dependencies {
             relayJar = localRelayJar
         } else {
             logger.warn("[gameplay] relay-survival 编译期 jar 不存在（${relayJar}），relay 集成将无法编译")
+            sourceSets.main.java.exclude 'net/jhjack/gameplay/mixin/relay/**'
         }
     }
     compileOnly files(relayJar)

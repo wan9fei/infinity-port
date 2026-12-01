@@ -29,6 +29,10 @@
     {
       "config": "infinity-gameplay.guardian.mixins.json",
       "environment": "*"
+    },
+    {
+      "config": "infinity-gameplay.relay.mixins.json",
+      "environment": "*"
     }
   ],
   "depends": {
