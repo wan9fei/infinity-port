@@ -151,7 +151,7 @@ public final class DrawContext {
      * determinism is preserved. See {@code InfinityConfig#SHAPE_OPTIMIZE_KEY}.
      */
     public BlockState bulkState() {
-        return ShapeMaterial.solidFallback(safeState());
+        return ShapeMaterial.terrainOrGlassFallback(safeState());
     }
 
     /**

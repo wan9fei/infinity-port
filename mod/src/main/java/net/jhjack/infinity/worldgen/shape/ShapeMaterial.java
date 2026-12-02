@@ -22,7 +22,9 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StainedGlassPaneBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.WallBlock;
@@ -258,6 +260,53 @@ public interface ShapeMaterial {
         }
         int id = BuiltInRegistries.BLOCK.getId(state.getBlock());
         return SOLID_FALLBACK[Math.floorMod(id * 31 + 17, SOLID_FALLBACK.length)];
+    }
+
+    /**
+     * True for full 1x1x1 glass blocks ({@code glass}, {@code *_stained_glass},
+     * {@code tinted_glass}), whose adjacent identical faces cull natively via
+     * {@code HalfTransparentBlock#skipRendering}. Glass panes are {@code IronBarsBlock} and stay false.
+     */
+    static boolean isSolidGlassCube(BlockState state) {
+        return state != null && state.getBlock() instanceof TransparentBlock;
+    }
+
+    /** True for glass panes ({@code minecraft:glass_pane} and {@code *_stained_glass_pane}). */
+    static boolean isGlassPane(BlockState state) {
+        return state != null
+                && (state.getBlock() instanceof StainedGlassPaneBlock || state.getBlock() == Blocks.GLASS_PANE);
+    }
+
+    /**
+     * Terrain / pure-colour shape variant of {@link #solidFallback(BlockState)}: keeps 1x1x1 pure
+     * glass blocks intact while mapping glass panes, walls, stairs, flower pots, block entities, and
+     * other non-occluding models to opaque full blocks.
+     */
+    static BlockState terrainOrGlassFallback(BlockState state) {
+        if (isSolidGlassCube(state)
+                && !(state.hasBlockEntity() && InfinityConfig.shapeBlockEntityFallback())) {
+            return state;
+        }
+        return solidFallback(state);
+    }
+
+    /**
+     * Shape-optimisation material policy for random dimensions:
+     * <ul>
+     *   <li>{@link Rainbow} (striped) shapes keep both {@code STAINED_GLASS} and
+     *       {@code STAINED_GLASS_PANES} intact (live client benchmark stayed >= 247 FPS even under 25
+     *       large radius-12 shapes); striped carpets still fall back to opaque cubes.</li>
+     *   <li>Other shape providers keep 1x1x1 pure-colour glass cubes ({@link #isSolidGlassCube})
+     *       and fall back panes/walls/pots/etc. to opaque full blocks.</li>
+     * </ul>
+     */
+    public static BlockState shapeOptimizeFallback(ShapeMaterial material, BlockState state) {
+        if (material instanceof Rainbow
+                && (isSolidGlassCube(state) || isGlassPane(state))
+                && !(state.hasBlockEntity() && InfinityConfig.shapeBlockEntityFallback())) {
+            return state;
+        }
+        return terrainOrGlassFallback(state);
     }
 
     /**

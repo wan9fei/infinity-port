@@ -483,7 +483,7 @@ public final class RandomWorldPlan {
         // deterministic opaque fallback the feature paths use; the spec string (and every golden
         // vector) keeps the drawn name, only the runtime NoiseGeneratorSettings/defaultBlock and the
         // surface-rule fallback see the substituted state.
-        BlockState ground = ShapeMaterial.solidFallback(BlockMapper.resolve(generatorSpec.groundBlock()));
+        BlockState ground = ShapeMaterial.terrainOrGlassFallback(BlockMapper.resolve(generatorSpec.groundBlock()));
         // A lush dimension is always flooded with water. 20w14's random liquid can be lava, and a
         // lava sea under a grass surface is not the overworld-like world the lush coin exists for;
         // every non-lush dimension keeps the random liquid untouched.
@@ -491,8 +491,8 @@ public final class RandomWorldPlan {
         // M27.2: 1/5 of 20w14's "liquids" are solid blocks, and that solid can be model-heavy
         // (stairs/pots/panes). A solid sea-level volume of such a block is the same mesh bomb as a
         // model-heavy ground, so the solid-liquid draw goes through the fallback too. Real fluids
-        // (water/lava) are returned unchanged by `solidFallback`.
-        liquid = ShapeMaterial.solidFallback(liquid);
+        // (water/lava) are returned unchanged by `terrainOrGlassFallback` (full glass cubes kept).
+        liquid = ShapeMaterial.terrainOrGlassFallback(liquid);
         if (!lush && !generatorSpec.liquidIsFluid() && (spec.generatorSeed() & 1L) == 0L) {
             // 1/5 of 20w14's "liquids" are solid blocks. Using them as defaultFluid makes the whole
             // sea-level volume a solid slab (especially noticeable in the new -64..0 caves box), so

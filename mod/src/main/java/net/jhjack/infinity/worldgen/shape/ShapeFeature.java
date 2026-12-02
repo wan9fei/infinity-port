@@ -198,7 +198,7 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
                     // later feature of this chunk) identical whether the cap clips or not.
                     BlockState state = material.stateAt(random, pos);
                     if (optimize) {
-                        state = ShapeMaterial.solidFallback(state);
+                        state = ShapeMaterial.shapeOptimizeFallback(material, state);
                         if (isInterior(metric, dx, dy, dz, radius, origin.getY(), minY, maxY)) {
                             // Interior of an opaque shell: invisible from outside, millions of quads
                             // saved. The RNG draw above already happened, so determinism is intact.

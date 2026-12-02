@@ -257,7 +257,8 @@ public final class LegacySurfaceRepair {
      * @return the opaque replacement, or {@code null} to leave the block alone
      */
     static @Nullable BlockState repairTarget(BlockState state) {
-        if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()) {
+        if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()
+                || ShapeMaterial.isSolidGlassCube(state)) {
             return null;
         }
         if (!ShapeMaterial.isModelHeavy(state)) {

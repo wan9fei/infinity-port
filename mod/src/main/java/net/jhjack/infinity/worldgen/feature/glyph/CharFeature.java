@@ -163,7 +163,7 @@ public record CharFeature(ShapeMaterial material, char glyph, int orientation) i
                 BlockPos pos = new BlockPos(x, y, z);
                 net.minecraft.world.level.block.state.BlockState state = material.stateAt(random, pos);
                 if (optimize) {
-                    state = ShapeMaterial.solidFallback(state);
+                    state = ShapeMaterial.shapeOptimizeFallback(material, state);
                 }
                 level.setBlock(pos, state, 3);
             }

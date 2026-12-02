@@ -490,10 +490,10 @@ public final class RandomSurfaceRules {
      *         full-block fallback
      */
     static BlockState modelHeavySafe(BlockState state) {
-        if (state.isAir() || !ShapeMaterial.isModelHeavy(state)
+        if (state.isAir() || ShapeMaterial.isSolidGlassCube(state) || !ShapeMaterial.isModelHeavy(state)
                 || !state.getFluidState().isEmpty()) {
             // A fluid must stay a fluid (the top/filler rules deliberately support water surfaces),
-            // and an opaque full cube is already one culled model.
+            // full 1x1x1 glass cubes cull own interior faces, and an opaque full cube is already one culled model.
             return state;
         }
         return ShapeMaterial.solidFallback(state);
