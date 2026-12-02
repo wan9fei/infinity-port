@@ -108,30 +108,14 @@ public final class TerrainGroupA implements PaletteGroup {
      */
 
     /**
-     * Huge-mushroom cap providers.
-     *
-     * <p>20w14 drew both providers through {@code BlockStateProvider#random}, but 26.3's
-     * {@code makeCap} writes {@code HugeMushroomBlock.UP/WEST/EAST/NORTH/SOUTH} onto the cap state
-     * (guarded by {@code hasProperty}, yet a non-mushroom cap would silently lose its shape), so
-     * the feature is built from the states the vanilla JSONs use.
+     * Huge-mushroom ground predicate: allow floating placement in mid-air as well as on solid
+     * terrain (abstract huge mushrooms still verify build bounds and air/leaves clearance inside
+     * their canopy and stem footprint).
      */
-    private static final Holder<BlockStateProvider> RED_MUSHROOM_CAP =
-            Holder.direct(new SimpleStateProvider(Blocks.RED_MUSHROOM_BLOCK.defaultBlockState()));
+    private static final BlockPredicate MUSHROOM_GROUND = BlockPredicate.alwaysTrue();
 
-    private static final Holder<BlockStateProvider> BROWN_MUSHROOM_CAP =
-            Holder.direct(new SimpleStateProvider(Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState()));
-
-    /** {@code mushroom_stem} keeps the all-faces look the 1.16 provider would have produced. */
-    private static final Holder<BlockStateProvider> MUSHROOM_STEM =
-            Holder.direct(new SimpleStateProvider(Blocks.MUSHROOM_STEM.defaultBlockState()));
-
-    /**
-     * Ground test for the huge mushrooms. 20w14 required {@code Feature#isDirt} (dirt-like blocks),
-     * which random terrain almost never provides; the port accepts any solid block instead so giant
-     * mushrooms actually appear. {@code BlockPredicate.solid()} = "the state at the tested offset
-     * is solid" ({@code SolidPredicate#test -> BlockState.isSolid}), tested at {@code pos.below()}.
-     */
-    private static final BlockPredicate MUSHROOM_GROUND = BlockPredicate.solid();
+    private record HugeMushroomConfig(Holder<BlockStateProvider> cap, Holder<BlockStateProvider> stem,
+                                      int foliageRadius) {}
 
     @Override
     public PlacedFeature create(int index, DrawContext ctx) {
@@ -193,18 +177,18 @@ public final class TerrainGroupA implements PaletteGroup {
                     PortFossilFeature.floatingEnabled(),
                     PortFossilFeature.diamondsEnabled()));
 
-            // 34 huge_red_mushroom: the shared HugeMushroomFeatureConfiguration.random draws.
+            // 34 huge_red_mushroom: floating-capable with random cap and stem blocks.
             case 34 -> {
-                int foliageRadius = drawHugeMushroomParts(ctx);
+                HugeMushroomConfig cfg = drawHugeMushroomParts(ctx);
                 yield ctx.of(new HugeRedMushroomFeature(
-                        RED_MUSHROOM_CAP, MUSHROOM_STEM, foliageRadius, MUSHROOM_GROUND));
+                        cfg.cap(), cfg.stem(), cfg.foliageRadius(), MUSHROOM_GROUND));
             }
 
-            // 35 huge_brown_mushroom: same draws, vanilla brown cap.
+            // 35 huge_brown_mushroom: floating-capable with random cap and stem blocks.
             case 35 -> {
-                int foliageRadius = drawHugeMushroomParts(ctx);
+                HugeMushroomConfig cfg = drawHugeMushroomParts(ctx);
                 yield ctx.of(new HugeBrownMushroomFeature(
-                        BROWN_MUSHROOM_CAP, MUSHROOM_STEM, foliageRadius, MUSHROOM_GROUND));
+                        cfg.cap(), cfg.stem(), cfg.foliageRadius(), MUSHROOM_GROUND));
             }
 
             default -> null;
@@ -255,20 +239,21 @@ public final class TerrainGroupA implements PaletteGroup {
 
     /**
      * {@code HugeMushroomFeatureConfiguration#random} (20w14:
-     * {@code HugeMushroomFeatureConfiguration.java:66-68}) drew, in order: a cap provider
-     * ({@code BlockStateProvider.random(random, CAPS)}, where {@code CAPS} is every block with the
-     * huge-mushroom face properties), a stem provider ({@code BlockStateProvider.random(random)})
-     * and {@code nextInt(15)} for {@code foliage_radius}.
+     * {@code HugeMushroomFeatureConfiguration.java:66-68}) drew, in order: a cap provider, a stem
+     * provider and {@code nextInt(15)} for {@code foliage_radius}.
      *
-     * <p>Both providers are still drawn so the stream stays shaped like the original, but the
-     * feature itself is built from {@link #RED_MUSHROOM_CAP} / {@link #BROWN_MUSHROOM_CAP} and
-     * {@link #MUSHROOM_STEM} (see the field javadoc).
-     *
-     * @return the 0..14 foliage radius
+     * <p>26.3's {@code makeCap} guards {@code HugeMushroomBlock} directional properties with
+     * {@code hasProperty}, so arbitrary {@link DrawContext#bulkState()} cap/stem states are placed
+     * cleanly (preserving opaque cubes and pure glass cubes while keeping model-heavy/block-entity
+     * safety).
      */
-    private static int drawHugeMushroomParts(DrawContext ctx) {
-        ctx.safeState();                        // cap provider draw
-        ctx.safeState();                        // stem provider draw
-        return ctx.random().nextInt(15);        // foliage_radius
+    private static HugeMushroomConfig drawHugeMushroomParts(DrawContext ctx) {
+        BlockState capState = ctx.bulkState();
+        BlockState stemState = ctx.bulkState();
+        int foliageRadius = ctx.random().nextInt(15);
+        return new HugeMushroomConfig(
+                Holder.direct(new SimpleStateProvider(capState)),
+                Holder.direct(new SimpleStateProvider(stemState)),
+                foliageRadius);
     }
 }
