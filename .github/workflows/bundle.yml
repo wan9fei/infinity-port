@@ -105,6 +105,24 @@ jobs:
         run: |
           echo "b345517cb935cb758b87602e7d9be2a5d73ca4284b9ef5d65fb60bd3ecd86d8787ee0c607f98ca750af22591dfa1d93d7439827381712805cea1cf34a89783d1  infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar" | sha512sum -c -
 
+      - name: Cache Ping-Wheel 1.12.2-fabric-26.3 jar
+        id: cache-pingwheel
+        uses: actions/cache@v4
+        with:
+          path: infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar
+          key: pingwheel-1.12.2-mc26.3-v1
+
+      - name: Download Ping-Wheel 1.12.2-fabric-26.3 jar
+        if: steps.cache-pingwheel.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p infinity-port/bundle/work
+          curl -fSL "https://github.com/LukenSkyne/Minecraft-Ping-Wheel/releases/download/v1.12.2-fabric-26.3/Ping-Wheel-1.12.2-fabric-26.3.jar" \
+            -o infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar
+
+      - name: Verify Ping-Wheel jar SHA-512
+        run: |
+          echo "7195d283a6fda15da5c9c3c09c2a687bb7ecac9fb477989d38e474c7fd8860b72a39d0796442da9b1b9073e2527ed43395d46b2b690086b512a922df726d9e1c  infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar" | sha512sum -c -
+
       - name: Build relay-survival
         id: build-relay
         run: |
@@ -165,6 +183,7 @@ jobs:
             --gameplay "${{ steps.build-gameplay.outputs.jar }}" \
             --relay "${{ steps.build-relay.outputs.jar }}" \
             --bingo infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar \
+            --pingwheel infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar \
             --output "infinity-port/bundle/dist/JH∞Infinity-0.1.0+mc26.3.jar" \
             --ascii-copy "infinity-port/bundle/dist/JH-Infinity-0.1.0+mc26.3.jar" \
             --write-checksums
@@ -195,6 +214,7 @@ jobs:
             echo "- \`infinity-gameplay\`: \`${{ steps.build-gameplay.outputs.ver }}\`"
             echo "- \`relay_survival\`: \`${{ steps.build-relay.outputs.ver }}\`"
             echo "- \`yet-another-minecraft-bingo\`: \`2.15.1+mc26.3\`"
+            echo "- \`pingwheel\`: \`1.12.2\`"
             echo ""
             echo "### SHA-256"
             echo '```text'

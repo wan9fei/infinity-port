@@ -13,6 +13,7 @@
 | └ fabric-language-kotlin（Bingo 依赖） | 以 Bingo 发布包内实际版本为准 | | Apache-2.0 | https://github.com/FabricMC/fabric-language-kotlin |
 | └ HikariCP（Bingo 依赖） | 以 Bingo 发布包内实际版本为准 | | Apache-2.0 | https://github.com/brettwooldridge/HikariCP |
 | └ sqlite-jdbc（Bingo 依赖） | 以 Bingo 发布包内实际版本为准 | | Apache-2.0 | https://github.com/xerial/sqlite-jdbc |
+| Ping Wheel | 1.12.2 | `pingwheel` | MIT | https://github.com/LukenSkyne/Minecraft-Ping-Wheel |
 
 Yet Another Bingo 以 LGPL-3.0 分发：本包**未修改**其二进制，仅原样嵌套；其源码可从上面的仓库获取。
 如果你再分发本整合包，请保留本文件并遵守各组件许可证（LGPL 组件需提供对应源码的获取方式）。

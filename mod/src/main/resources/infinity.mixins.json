@@ -21,6 +21,7 @@
     "FluidTickDebugMixin",
     "FlowingFluidRunDebugMixin",
     "AnimalSpawnRulesMixin",
+    "MobPersistenceAccessorMixin",
     "NaturalSpawnerMixin",
     "TurtleSpawnRulesMixin",
     "CamelSpawnRulesMixin",

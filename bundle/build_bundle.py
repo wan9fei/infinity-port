@@ -19,6 +19,11 @@ BINGO_SHA512 = (
     "b345517cb935cb758b87602e7d9be2a5d73ca4284b9ef5d65fb60bd3ecd86d8"
     "787ee0c607f98ca750af22591dfa1d93d7439827381712805cea1cf34a89783d1"
 )
+PINGWHEEL_URL = "https://github.com/LukenSkyne/Minecraft-Ping-Wheel/releases/download/v1.12.2-fabric-26.3/Ping-Wheel-1.12.2-fabric-26.3.jar"
+PINGWHEEL_SHA512 = (
+    "7195d283a6fda15da5c9c3c09c2a687bb7ecac9fb477989d38e474c7fd8860b7"
+    "2a39d0796442da9b1b9073e2527ed43395d46b2b690086b512a922df726d9e1c"
+)
 
 
 def parse_gradle_properties(props_path: pathlib.Path) -> dict[str, str]:
@@ -39,7 +44,11 @@ def _version_sort_key(path: pathlib.Path) -> tuple[tuple[int, ...], float, str]:
     return (nums, path.stat().st_mtime, path.name)
 
 
-def find_latest_jar(dirs: list[pathlib.Path], gradle_dir: pathlib.Path | None = None) -> pathlib.Path:
+def find_latest_jar(
+    dirs: list[pathlib.Path],
+    gradle_dir: pathlib.Path | None = None,
+    prefix: str | None = None,
+) -> pathlib.Path:
     if gradle_dir is not None:
         props = parse_gradle_properties(gradle_dir / "gradle.properties")
         base = props.get("archives_base_name")
@@ -56,10 +65,12 @@ def find_latest_jar(dirs: list[pathlib.Path], gradle_dir: pathlib.Path | None = 
         for p in d.glob("*.jar"):
             if p.name.endswith(EXCLUDED_JAR_SUFFIXES):
                 continue
+            if prefix and not p.name.lower().startswith(prefix.lower()):
+                continue
             candidates.append(p)
     if not candidates:
         searched = ", ".join(str(d) for d in dirs)
-        raise FileNotFoundError(f"No built jar found in: {searched}")
+        raise FileNotFoundError(f"No built jar found in: {searched}" + (f" (prefix={prefix})" if prefix else ""))
     candidates.sort(key=_version_sort_key, reverse=True)
     return candidates[0].resolve()
 
@@ -98,6 +109,7 @@ def build_bundle(
     gameplay_jar: pathlib.Path,
     relay_jar: pathlib.Path,
     bingo_jar: pathlib.Path,
+    pingwheel_jar: pathlib.Path,
     datapack_zip: pathlib.Path,
     output_jar: pathlib.Path,
     ascii_copy: pathlib.Path | None = None,
@@ -107,12 +119,12 @@ def build_bundle(
     template_meta_path = bundle_dir / "fabric.mod.json"
     licenses_path = bundle_dir / "THIRD-PARTY-LICENSES.md"
 
-    for required in (infinity_jar, gameplay_jar, relay_jar, bingo_jar, datapack_zip, template_meta_path, licenses_path):
+    for required in (infinity_jar, gameplay_jar, relay_jar, bingo_jar, pingwheel_jar, datapack_zip, template_meta_path, licenses_path):
         if not required.is_file():
             raise FileNotFoundError(f"Missing required input: {required}")
 
     meta = json.loads(template_meta_path.read_text(encoding="utf-8"))
-    nested_inputs = [infinity_jar, gameplay_jar, relay_jar, bingo_jar]
+    nested_inputs = [infinity_jar, gameplay_jar, relay_jar, bingo_jar, pingwheel_jar]
     meta["jars"] = [{"file": f"META-INF/jars/{p.name}"} for p in nested_inputs]
     rendered_meta = (json.dumps(meta, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
@@ -195,16 +207,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gameplay", type=pathlib.Path, default=None)
     parser.add_argument("--relay", type=pathlib.Path, default=None)
     parser.add_argument("--bingo", type=pathlib.Path, default=None)
+    parser.add_argument("--pingwheel", type=pathlib.Path, default=None)
     parser.add_argument("--datapack", type=pathlib.Path, default=repo_root / "gameplay" / "datapacks" / "infinity-bingo.zip")
     parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.0+mc26.3.jar")
     parser.add_argument("--ascii-copy", type=pathlib.Path, default=None)
     parser.add_argument("--write-checksums", action="store_true")
     args = parser.parse_args(argv)
 
-    infinity_jar = args.infinity or find_latest_jar([repo_root / "mod" / "build" / "libs"], repo_root / "mod")
-    gameplay_jar = args.gameplay or find_latest_jar([repo_root / "gameplay" / "build" / "libs"], repo_root / "gameplay")
-    relay_jar = args.relay or find_latest_jar(resolve_relay_dirs(repo_root), resolve_relay_project_dir(repo_root))
-    bingo_jar = args.bingo or find_latest_jar([repo_root / "gameplay" / "run" / "mods"])
+    infinity_jar = args.infinity or find_latest_jar([repo_root / "mod" / "build" / "libs"], repo_root / "mod", prefix="infinity-")
+    gameplay_jar = args.gameplay or find_latest_jar([repo_root / "gameplay" / "build" / "libs"], repo_root / "gameplay", prefix="infinity-gameplay-")
+    relay_jar = args.relay or find_latest_jar(resolve_relay_dirs(repo_root), resolve_relay_project_dir(repo_root), prefix="relay-survival-")
+    bingo_jar = args.bingo or find_latest_jar([repo_root / "gameplay" / "run" / "mods"], prefix="bingo-")
+    pingwheel_jar = args.pingwheel or find_latest_jar([repo_root / "bundle" / "work", repo_root / "gameplay" / "run" / "mods"], prefix="Ping-Wheel-")
 
     build_bundle(
         repo_root=repo_root,
@@ -212,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         gameplay_jar=gameplay_jar,
         relay_jar=relay_jar,
         bingo_jar=bingo_jar,
+        pingwheel_jar=pingwheel_jar,
         datapack_zip=args.datapack,
         output_jar=args.output,
         ascii_copy=args.ascii_copy,

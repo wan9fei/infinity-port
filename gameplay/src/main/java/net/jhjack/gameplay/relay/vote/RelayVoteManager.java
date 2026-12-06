@@ -66,6 +66,7 @@ public final class RelayVoteManager {
 
     /** 子命令名。 */
     private static final String VOTE = "vote";
+    private static final String SWITCH = "switch";
     private static final String STATUS = "status";
     private static final String CANCEL = "cancel";
 
@@ -224,19 +225,20 @@ public final class RelayVoteManager {
                 LOG.error("[gameplay] /relay vote 注入失败：/relay 根节点不存在");
                 return false;
             }
-            boolean votePresent = RelayCommandPermissionSurgeon.isOurVoteNode(relayRoot.getChild(VOTE));
+            boolean votePresent = RelayCommandPermissionSurgeon.isOurSubtreeNode(relayRoot.getChild(VOTE));
+            boolean switchPresent = RelayCommandPermissionSurgeon.isOurSubtreeNode(relayRoot.getChild(SWITCH));
             boolean relayTreePresent = false;
             for (CommandNode<CommandSourceStack> child : relayRoot.getChildren()) {
-                if (!RelayCommandPermissionSurgeon.isOurVoteNode(child)) {
+                if (!RelayCommandPermissionSurgeon.isOurSubtreeNode(child)) {
                     relayTreePresent = true;
                     break;
                 }
             }
-            if (!votePresent) {
-                LOG.error("[gameplay] /relay vote 注入失败：/relay 下没有本模组的 vote 节点");
+            if (!votePresent || !switchPresent) {
+                LOG.error("[gameplay] /relay 子命令注入失败：vote={} switch={}", votePresent, switchPresent);
                 return false;
             }
-            LOG.info("[gameplay] /relay vote 已挂载：relay 根{}，/relay 子命令共 {} 个",
+            LOG.info("[gameplay] /relay vote & /relay switch 已挂载：relay 根{}，/relay 子命令共 {} 个",
                     relayTreePresent ? "来自 relay-survival" : "由 gameplay 创建（未检测到 relay 原命令树）",
                     relayRoot.getChildren().size());
             return true;
@@ -253,7 +255,10 @@ public final class RelayVoteManager {
                 .executes(RelayVoteManager::executeVote)
                 .then(Commands.literal(STATUS).executes(RelayVoteManager::executeStatus))
                 .then(Commands.literal(CANCEL).executes(RelayVoteManager::executeCancel));
-        return Commands.literal(RELAY_ROOT).then(vote);
+        LiteralArgumentBuilder<CommandSourceStack> soloSwitch = Commands.literal(SWITCH)
+                .requires(RelayCommandPermissionSurgeon.VOTE_SUBTREE_MARKER)
+                .executes(RelayVoteManager::executeSwitch);
+        return Commands.literal(RELAY_ROOT).then(vote).then(soloSwitch);
     }
 
     private static void ensureCommands(MinecraftServer currentServer, boolean force) {
@@ -264,9 +269,10 @@ public final class RelayVoteManager {
         try {
             CommandDispatcher<CommandSourceStack> dispatcher = currentServer.getCommands().getDispatcher();
             CommandNode<CommandSourceStack> relayRoot = dispatcher.getRoot().getChild(RELAY_ROOT);
-            boolean votePresent = relayRoot != null
-                    && RelayCommandPermissionSurgeon.isOurVoteNode(relayRoot.getChild(VOTE));
-            if (!votePresent) {
+            boolean injectedPresent = relayRoot != null
+                    && RelayCommandPermissionSurgeon.isOurSubtreeNode(relayRoot.getChild(VOTE))
+                    && RelayCommandPermissionSurgeon.isOurSubtreeNode(relayRoot.getChild(SWITCH));
+            if (!injectedPresent) {
                 LOG.warn("[gameplay] /relay vote 命令节点丢失（dispatcher 可能被重建），重新注入");
                 injectCommands(currentServer);
                 resendCommandTrees(currentServer);
@@ -480,6 +486,29 @@ public final class RelayVoteManager {
         } catch (Throwable t) {
             LOG.warn("[gameplay] /relay vote 处理异常（已忽略本次操作）: {}", t.toString());
             fail(source, "投票处理异常，已忽略本次操作（详情见服务器日志）。");
+            return 0;
+        }
+    }
+
+    /** {@code /relay switch}：队伍数 &gt; 2 时，每队每轮可使用一次的本队单独切维。 */
+    private static int executeSwitch(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        try {
+            RelayDimensionManager.SoloSwitchResult result = RelayDimensionManager.get().soloSwitchNow(source);
+            if (!result.accepted()) {
+                fail(source, result.message());
+                return 0;
+            }
+            reply(source, result.message());
+            ServerPlayer player = source.getPlayer();
+            String actor = player == null ? "管理员" : player.getScoreboardName();
+            broadcast(source.getServer(), "[单独切维] " + actor + "（队伍 #" + (result.teamIndex() + 1)
+                    + " " + result.teamName() + "）使用了本轮单独切维机会，即将进入新的随机维度。",
+                    ChatFormatting.YELLOW);
+            return 1;
+        } catch (Throwable t) {
+            LOG.warn("[gameplay] /relay switch 处理异常: {}", t.toString());
+            fail(source, "单独切维处理异常，已忽略本次操作（详情见服务器日志）。");
             return 0;
         }
     }

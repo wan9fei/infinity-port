@@ -95,4 +95,17 @@ class M41ItemTierPoolsTest {
         assertEquals(3, allOf[0]);
         assertEquals(3, allOf[1]);
     }
+
+    @Test
+    void extraGoalsExcludesFullPoolSomeOfAndRedundantManyGoals() throws Exception {
+        try (var in = getClass().getClassLoader().getResourceAsStream(
+                "data/infinity_bingo/yet-another-minecraft-bingo/tierlists/infinity_extra_goals.tierlist.json")) {
+            assertNotNull(in);
+            String json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(json.contains("infinity_bingo:rand_some_2_4"));
+            org.junit.jupiter.api.Assertions.assertFalse(json.contains("collect_any_block_3_8"));
+            org.junit.jupiter.api.Assertions.assertFalse(json.contains("collect_any_block_8_16"));
+            org.junit.jupiter.api.Assertions.assertFalse(json.contains("infinity_bingo:many_"));
+        }
+    }
 }

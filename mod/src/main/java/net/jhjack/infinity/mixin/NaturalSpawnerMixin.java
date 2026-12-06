@@ -2,11 +2,13 @@ package net.jhjack.infinity.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.jhjack.infinity.server.RandomDimensions;
 import net.jhjack.infinity.server.SpawnCensus;
 import net.jhjack.infinity.server.SpawnCensusSource;
 import net.jhjack.infinity.worldgen.RandomMobVariants;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.ElderGuardian;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.ServerLevelAccessor;
 import org.spongepowered.asm.mixin.Mixin;
@@ -93,8 +95,7 @@ public class NaturalSpawnerMixin {
             at = @At(value = "INVOKE", target = ADD_FRESH_ENTITY_ON_SERVER_LEVEL))
     private static void infinity$applyVariantOnNaturalSpawn(ServerLevel level, Entity entity,
                                                             Operation<Void> original) {
-        RandomMobVariants.Outcome outcome = RandomMobVariants.applyNaturalSpawn(level, entity);
-        Entity toAdd = outcome == null || outcome.entity() == null ? entity : outcome.entity();
+        Entity toAdd = resolveNaturalSpawnEntity(level, entity);
         // M41-A 生成普查：常驻自然刷怪。只打来源标签，计数由 ServerLevel#addEntity 漏斗完成。
         SpawnCensus.enterSource(SpawnCensusSource.NATURAL);
         try {
@@ -115,11 +116,26 @@ public class NaturalSpawnerMixin {
     private static void infinity$applyVariantOnChunkGeneration(ServerLevelAccessor level,
                                                                  Entity entity,
                                                                  Operation<Void> original) {
-        RandomMobVariants.Outcome outcome = RandomMobVariants.applyNaturalSpawn(level, entity);
-        Entity toAdd = outcome == null || outcome.entity() == null ? entity : outcome.entity();
+        Entity toAdd = resolveNaturalSpawnEntity(level, entity);
         // M41-A 生成普查：区块生成初始生物。这些实体随 ProtoChunk 进入世界，不经过
         // ServerLevel#addEntity 漏斗，所以在这里直接累计（UUID 去重防止极端情况下重复计数）。
         SpawnCensus.onChunkGeneration(level, toAdd);
         original.call(level, toAdd);
+    }
+
+    /**
+     * Applies random-dimension natural spawn variants and clears forced persistence on naturally
+     * spawned {@link ElderGuardian} instances so they count toward the monster mob cap and
+     * despawn normally instead of accumulating unboundedly (#1).
+     */
+    private static Entity resolveNaturalSpawnEntity(ServerLevelAccessor level, Entity entity) {
+        RandomMobVariants.Outcome outcome = RandomMobVariants.applyNaturalSpawn(level, entity);
+        Entity toAdd = outcome == null || outcome.entity() == null ? entity : outcome.entity();
+        if (toAdd instanceof ElderGuardian mob
+                && RandomDimensions.isRandomDimension(level)
+                && mob instanceof MobPersistenceAccessorMixin accessor) {
+            accessor.infinity$setPersistenceRequired(false);
+        }
+        return toAdd;
     }
 }

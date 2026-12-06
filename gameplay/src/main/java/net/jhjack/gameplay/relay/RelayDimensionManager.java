@@ -79,6 +79,16 @@ public final class RelayDimensionManager {
         }
     }
 
+    /**
+     * {@code /relay switch} 单独切维的结果（队伍数 &gt; 2 时，每队每轮 1 次机会）。
+     */
+    public record SoloSwitchResult(boolean accepted, int teamIndex, String teamName, String message) {
+
+        public static SoloSwitchResult rejected(String message) {
+            return new SoloSwitchResult(false, -1, "", message);
+        }
+    }
+
     private MinecraftServer server;
     private boolean active;
     private boolean relayWasRunning;
@@ -110,6 +120,8 @@ public final class RelayDimensionManager {
     private final Map<Integer, Integer> soloLastShown = new HashMap<>();
     /** 队伍上一次看到的成员数，用于识别 2→1 缩编时继承剩余计时。 */
     private final Map<Integer, Integer> lastOrderSize = new HashMap<>();
+    /** 本轮已使用过 {@code /relay switch} 单独切维机会的队伍索引集合（正常换棒/开局重置）。 */
+    private final Set<Integer> soloSwitchUsedInTurn = new HashSet<>();
     /** 非正常切换（skip/back/remove）的状态协调器。 */
     private final RelayAbnormalSwitchTracker abnormalSwitchTracker = new RelayAbnormalSwitchTracker();
 
@@ -339,6 +351,8 @@ public final class RelayDimensionManager {
                         team.teamIndex, team.teamName);
                 continue;
             }
+            // 正常换棒/开局进入新轮次：重置该队的 /relay switch 单独切维额度。
+            soloSwitchUsedInTurn.remove(team.teamIndex);
             ServerPlayer runner = team.member(team.runnerId);
             String runnerName = runner == null ? team.runnerId.toString() : runner.getScoreboardName();
 
@@ -765,6 +779,59 @@ public final class RelayDimensionManager {
                 "已为 " + queued + " 支队伍登记投票跳维（本 tick 结束时进入新的随机维度，" + timerNote + "）");
     }
 
+    /**
+     * {@code /relay switch}：队伍数多于 2 队时，给每队每轮一次单独切维机会。
+     */
+    public SoloSwitchResult soloSwitchNow(CommandSourceStack source) {
+        if (!RelayBridge.isAvailable()) {
+            return SoloSwitchResult.rejected("未检测到 relay-survival。");
+        }
+        GameplayConfig config = GameplayManagerAccess.config();
+        if (config == null || config.relay == null) {
+            return SoloSwitchResult.rejected("配置尚未初始化（服务器还没启动完）。");
+        }
+        if (!config.relay.enabled) {
+            return SoloSwitchResult.rejected("配置 relay.enabled=false，本模组不接管换维。");
+        }
+        if (config.relay.bingoOnly && !RelayBridge.isBingo()) {
+            return SoloSwitchResult.rejected("当前 relay 模式不是 Bingo（relay.bingoOnly=true），本模组不接管换维。");
+        }
+        if (!RelayBridge.isRunning()) {
+            return SoloSwitchResult.rejected("relay 没有在对局中，先 /relay bingo 或 /relay start。");
+        }
+        ServerPlayer player = source == null ? null : source.getPlayer();
+        if (player == null) {
+            return SoloSwitchResult.rejected("只有在线玩家可以使用 /relay switch（控制台请用 /gameplay switch <队伍>）。");
+        }
+        List<RelayTeamState> teams = RelayBridge.snapshot();
+        if (teams.isEmpty()) {
+            return SoloSwitchResult.rejected("当前没有接力队伍。");
+        }
+        if (!RelaySoloSwitchPolicy.isTeamCountEligible(teams.size())) {
+            return SoloSwitchResult.rejected("只有队伍数量多于 2 队时才可使用 /relay switch（当前 "
+                    + teams.size() + " 队请使用 /relay vote）。");
+        }
+        RelayTeamState team = findPlayerTeam(teams, player.getUUID());
+        if (team == null) {
+            return SoloSwitchResult.rejected("你不在任何活跃接力队伍中（旁观者/未分队玩家不能使用 /relay switch）。");
+        }
+        if (!team.hasRunner()) {
+            return SoloSwitchResult.rejected("队伍 #" + (team.teamIndex + 1) + "（" + team.teamName
+                    + "）当前没有在线接力者，无法切维。");
+        }
+        if (soloSwitchUsedInTurn.contains(team.teamIndex)) {
+            return SoloSwitchResult.rejected("队伍 #" + (team.teamIndex + 1) + "（" + team.teamName
+                    + "）本轮的单独切维机会已用完（正常换棒后重置）。");
+        }
+        soloSwitchUsedInTurn.add(team.teamIndex);
+        hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.MANUAL);
+        LOG.info("[gameplay] /relay switch → 玩家 {} 为队伍 #{} {} 触发本轮单独切维",
+                player.getScoreboardName(), team.teamIndex, team.teamName);
+        return new SoloSwitchResult(true, team.teamIndex, team.teamName,
+                "已为队伍 #" + (team.teamIndex + 1) + "（" + team.teamName
+                        + "）使用本轮单独切维机会，将在本 tick 结束时进入新的随机维度（接力者与回合计时不变）。");
+    }
+
     /** 成功跳维批次计数（0.9.26，{@code /relay vote} 用于清票；只读）。 */
     public int hopEpoch() {
         return hopEpoch;
@@ -961,6 +1028,7 @@ public final class RelayDimensionManager {
         hopQueue.retainTeams(alive);
         watchdogHopped.keySet().removeIf(index -> !alive.contains(index));
         lastOrderSize.keySet().removeIf(index -> !alive.contains(index));
+        soloSwitchUsedInTurn.removeIf(index -> !alive.contains(index));
     }
 
     private void resetState(String reason) {
@@ -981,6 +1049,7 @@ public final class RelayDimensionManager {
         soloTicksLeft.clear();
         soloLastShown.clear();
         lastOrderSize.clear();
+        soloSwitchUsedInTurn.clear();
         abnormalSwitchTracker.clear();
         lastHopAtTick = -1;
         hopEpoch = 0;

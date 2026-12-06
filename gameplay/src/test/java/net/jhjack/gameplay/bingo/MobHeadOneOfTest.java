@@ -133,13 +133,13 @@ class MobHeadOneOfTest {
         JsonObject extra = readObject(TIERLIST_DIR + "infinity_extra_goals.tierlist.json");
         List<String> b = strings(extra.getAsJsonArray("B"));
 
-        assertEquals(13, b.size(), "自定义目标 B 档 = 12 + 1（one_of 分类都是 B 档）");
+        assertEquals(11, b.size(), "自定义目标 B 档 = 13 删去 2 个全池 collect_any_block_* 后的 11 项");
         assertTrue(b.contains("infinity_bingo:one_of_mob_head"),
                 "one_of_mob_head 应按现有 one_of 惯例自动进 B 档（固定复合）");
         assertEquals(15, extra.getAsJsonArray("S").size(), "S 档铜系列 15");
         assertEquals(9, extra.getAsJsonArray("A").size(), "A 档随机池目标 9");
         assertEquals(84, extra.getAsJsonArray("C").size(), "C 档击杀 84");
-        assertEquals(23, extra.getAsJsonArray("D").size(), "D 档随机数量 23");
+        assertEquals(0, extra.getAsJsonArray("D").size(), "D 档冗余 many_* 目标已移除");
     }
 
     @Test

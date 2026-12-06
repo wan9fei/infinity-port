@@ -154,6 +154,7 @@ public final class DynamicRecipeDatapack {
                         // whenComplete 时原版 PlayerList#reloadResources 已对在线玩家重发过全量配方书，
                         // 这里 awardRecipesByKey 只补解锁「还没解锁这两个配方」的玩家（幂等）。
                         DynamicRecipes.unlockForOnlinePlayers(server);
+                        ReiDynamicRecipeSync.onDatapackReloaded(server);
                     }));
             return true;
         } catch (Throwable t) {

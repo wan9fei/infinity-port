@@ -7,8 +7,15 @@
   "mixins": [
     "BingoObjectiveManagerMixin",
     "BingoCardRemovePlayerMixin",
+    "BingoTeamShuffleMixin",
+    "CardViewServiceMixin",
+    "SomeOfObjectiveManagerMixin",
     "ScoredItemCheckMixin",
     "CardLoreCountsMixin"
+  ],
+  "client": [
+    "client.ClientCardRendererMixin",
+    "client.BingoCardsWidgetMixin"
   ],
   "injectors": {
     "defaultRequire": 1

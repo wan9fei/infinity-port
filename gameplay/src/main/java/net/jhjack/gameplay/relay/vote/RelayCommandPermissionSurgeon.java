@@ -52,6 +52,7 @@ public final class RelayCommandPermissionSurgeon {
 
     /** 本模组要挂进 relay 树的子命令名。 */
     static final String VOTE_NAME = "vote";
+    static final String SWITCH_NAME = "switch";
 
     /** 手术结果，供调用方决定日志/降级提示。 */
     public enum SurgeryOutcome {
@@ -137,9 +138,14 @@ public final class RelayCommandPermissionSurgeon {
         }
     }
 
-    /** 该节点是否是本模组注入的 {@code /relay vote} 子树（靠 requirement 的对象同一性识别）。 */
+    /** 该节点是否是本模组注入的 {@code /relay vote} 或 {@code /relay switch} 子树（靠 requirement 的对象同一性识别）。 */
     public static boolean isOurVoteNode(CommandNode<?> node) {
         return node != null && node.getRequirement() == VOTE_SUBTREE_MARKER;
+    }
+
+    /** 同 {@link #isOurVoteNode}，语义更通用。 */
+    public static boolean isOurSubtreeNode(CommandNode<?> node) {
+        return isOurVoteNode(node);
     }
 
     /** 服务器重启（SERVER_STOPPING）时复位「已警告」状态，让下一局仍能再打一次失败日志。 */
@@ -163,26 +169,27 @@ public final class RelayCommandPermissionSurgeon {
                 return SurgeryOutcome.VOTE_NODE_MISSING;
             }
             CommandNode<CommandSourceStack> voteNode = relayRoot.getChild(VOTE_NAME);
-            if (!isOurVoteNode(voteNode)) {
-                // 重要：如果 /relay vote 不是我们注入的（例如 relay 未来自己加了同名命令），
+            CommandNode<CommandSourceStack> switchNode = relayRoot.getChild(SWITCH_NAME);
+            if (!isOurSubtreeNode(voteNode) && !isOurSubtreeNode(switchNode)) {
+                // 重要：如果 /relay vote/switch 都不是我们注入的（例如 relay 未来自己加了同名命令），
                 // 绝不做「放开根节点」手术，否则会把别人的命令一起放开。
                 if (lastFailureRoot != relayRoot) {
                     lastFailureRoot = relayRoot;
-                    LOG.warn("[gameplay] /relay 权限手术跳过：/relay vote 节点不存在或不是本模组注入的"
-                                    + "（relay 根下 {} 个子命令）。/relay vote 回退为仅 op 可用。",
+                    LOG.warn("[gameplay] /relay 权限手术跳过：/relay vote/switch 节点不存在或不是本模组注入的"
+                                    + "（relay 根下 {} 个子命令）。回退为仅 op 可用。",
                             relayRoot.getChildren().size());
                 }
                 return SurgeryOutcome.VOTE_NODE_MISSING;
             }
             boolean hasRelayChildren = false;
             for (CommandNode<CommandSourceStack> child : relayRoot.getChildren()) {
-                if (!isOurVoteNode(child)) {
+                if (!isOurSubtreeNode(child)) {
                     hasRelayChildren = true;
                     break;
                 }
             }
             if (!hasRelayChildren) {
-                // relay 未安装（/relay 根是我们自己注册的，只有 vote 一个子节点）：无需手术。
+                // relay 未安装（/relay 根是我们自己注册的，只有本模组子节点）：无需手术。
                 return SurgeryOutcome.NO_RELAY_TREE;
             }
             if (REQUIREMENT_FIELD == null) {
@@ -193,7 +200,7 @@ public final class RelayCommandPermissionSurgeon {
             // 万一后面放开根节点失败，原命令仍然是 op-only（安全回退）。
             int wrapped = 0;
             for (CommandNode<CommandSourceStack> child : new ArrayList<>(relayRoot.getChildren())) {
-                if (isOurVoteNode(child)) {
+                if (isOurSubtreeNode(child)) {
                     continue;
                 }
                 if (child.getRequirement() instanceof OpGated) {
@@ -219,7 +226,7 @@ public final class RelayCommandPermissionSurgeon {
                 }
             }
             if (wrapped > 0 || !rootWasOpen) {
-                LOG.info("[gameplay] /relay 权限手术完成：/relay vote 对所有在线玩家开放；relay 原命令仍仅 op"
+                LOG.info("[gameplay] /relay 权限手术完成：/relay vote 与 /relay switch 对所有在线玩家开放；relay 原命令仍仅 op"
                         + "（本次包裹 {} 个子命令，合计 {} 个子命令）", wrapped, relayRoot.getChildren().size());
                 return SurgeryOutcome.APPLIED;
             }
@@ -247,18 +254,22 @@ public final class RelayCommandPermissionSurgeon {
             if (relayRoot == null) {
                 return "未注入（/relay 根不存在）";
             }
-            if (!isOurVoteNode(relayRoot.getChild(VOTE_NAME))) {
+            if (!isOurSubtreeNode(relayRoot.getChild(VOTE_NAME))) {
                 return "未注入（/relay vote 不存在或不属于本模组）";
             }
             boolean rootOpen = relayRoot.getRequirement() instanceof AllPass;
             int gated = 0;
+            int relayTotal = 0;
             for (CommandNode<CommandSourceStack> child : relayRoot.getChildren()) {
-                if (!isOurVoteNode(child) && child.getRequirement() instanceof OpGated) {
-                    gated++;
+                if (!isOurSubtreeNode(child)) {
+                    relayTotal++;
+                    if (child.getRequirement() instanceof OpGated) {
+                        gated++;
+                    }
                 }
             }
             return "根节点" + (rootOpen ? "已对所有玩家开放" : "仍为 relay 原始权限（回退：/relay vote 仅 op 可用）")
-                    + "；relay 原命令 op 门已包裹 " + gated + "/" + (relayRoot.getChildren().size() - 1)
+                    + "；relay 原命令 op 门已包裹 " + gated + "/" + relayTotal
                     + " 个";
         } catch (Throwable t) {
             return "状态读取异常：" + t;

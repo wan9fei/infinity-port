@@ -25,6 +25,8 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
 $bingoUrl = 'https://cdn.modrinth.com/data/mHeNceaH/versions/2tozmqV3/bingo-2.15.1%2Bmc26.3.jar'
 $bingoSha512 = 'b345517cb935cb758b87602e7d9be2a5d73ca4284b9ef5d65fb60bd3ecd86d8787ee0c607f98ca750af22591dfa1d93d7439827381712805cea1cf34a89783d1'
+$pingWheelUrl = 'https://github.com/LukenSkyne/Minecraft-Ping-Wheel/releases/download/v1.12.2-fabric-26.3/Ping-Wheel-1.12.2-fabric-26.3.jar'
+$pingWheelSha512 = '7195d283a6fda15da5c9c3c09c2a687bb7ecac9fb477989d38e474c7fd8860b72a39d0796442da9b1b9073e2527ed43395d46b2b690086b512a922df726d9e1c'
 
 function Get-GradleProperty([string]$Dir, [string]$Key) {
     $file = Join-Path $Dir 'gradle.properties'
@@ -82,33 +84,40 @@ function Ensure-GitRepoUpdated([string]$Dir, [string]$CloneUrl, [string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw "git ff-only merge failed for $Name ($branch)" }
 }
 
-function Ensure-BingoJar([string]$TargetPath) {
+function Ensure-VerifiedJar([string]$TargetPath, [string]$Url, [string]$ExpectedSha512, [string]$LocalFallback, [string]$Label) {
     if (Test-Path -LiteralPath $TargetPath) {
         $h = (Get-FileHash -LiteralPath $TargetPath -Algorithm SHA512).Hash.ToLowerInvariant()
-        if ($h -eq $bingoSha512) {
-            Write-Host "[bingo] Verified cached $TargetPath"
+        if ($h -eq $ExpectedSha512) {
+            Write-Host "[$Label] Verified cached $TargetPath"
             return
         }
-        Write-Warning "[bingo] Checksum mismatch on $TargetPath; re-downloading..."
+        Write-Warning "[$Label] Checksum mismatch on $TargetPath; re-downloading..."
     }
-    $pclBingo = Join-Path $PclModsDir 'bingo-2.15.1+mc26.3.jar'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TargetPath) | Out-Null
-    if (Test-Path -LiteralPath $pclBingo) {
-        $hPcl = (Get-FileHash -LiteralPath $pclBingo -Algorithm SHA512).Hash.ToLowerInvariant()
-        if ($hPcl -eq $bingoSha512) {
-            Copy-Item -LiteralPath $pclBingo -Destination $TargetPath -Force
-            Write-Host "[bingo] Copied verified jar from PCL mods"
+    if ($LocalFallback -and (Test-Path -LiteralPath $LocalFallback)) {
+        $hPcl = (Get-FileHash -LiteralPath $LocalFallback -Algorithm SHA512).Hash.ToLowerInvariant()
+        if ($hPcl -eq $ExpectedSha512) {
+            Copy-Item -LiteralPath $LocalFallback -Destination $TargetPath -Force
+            Write-Host "[$Label] Copied verified jar from PCL mods"
             return
         }
     }
-    Write-Host "[bingo] Downloading bingo-2.15.1+mc26.3.jar from Modrinth..."
-    Invoke-WebRequest -Uri $bingoUrl -OutFile $TargetPath -UseBasicParsing
+    Write-Host "[$Label] Downloading $(Split-Path -Leaf $TargetPath)..."
+    Invoke-WebRequest -Uri $Url -OutFile $TargetPath -UseBasicParsing
     $h = (Get-FileHash -LiteralPath $TargetPath -Algorithm SHA512).Hash.ToLowerInvariant()
-    if ($h -ne $bingoSha512) {
+    if ($h -ne $ExpectedSha512) {
         Remove-Item -LiteralPath $TargetPath -Force -ErrorAction SilentlyContinue
-        throw "Downloaded Bingo jar failed SHA-512 verification: $h"
+        throw "Downloaded $Label jar failed SHA-512 verification: $h"
     }
-    Write-Host "[bingo] Verified SHA-512"
+    Write-Host "[$Label] Verified SHA-512"
+}
+
+function Ensure-BingoJar([string]$TargetPath) {
+    Ensure-VerifiedJar $TargetPath $bingoUrl $bingoSha512 (Join-Path $PclModsDir 'bingo-2.15.1+mc26.3.jar') 'bingo'
+}
+
+function Ensure-PingWheelJar([string]$TargetPath) {
+    Ensure-VerifiedJar $TargetPath $pingWheelUrl $pingWheelSha512 (Join-Path $PclModsDir 'Ping-Wheel-1.12.2-fabric-26.3.jar') 'pingwheel'
 }
 
 if ($FromGitHubRelease) {
@@ -172,6 +181,8 @@ $RelayDir = (Resolve-Path -LiteralPath $RelayDir).Path
 
 $bingoPath = Join-Path $repoRoot 'gameplay\run\mods\bingo-2.15.1+mc26.3.jar'
 Ensure-BingoJar -TargetPath $bingoPath
+$pingWheelPath = Join-Path $repoRoot 'bundle\work\Ping-Wheel-1.12.2-fabric-26.3.jar'
+Ensure-PingWheelJar -TargetPath $pingWheelPath
 
 $gradleTask = if ($SkipTests) { 'assemble' } else { 'build' }
 
@@ -217,6 +228,7 @@ if (-not $py) { throw 'python is required to run bundle/build_bundle.py' }
     --gameplay $gameplayJar `
     --relay $relayJar `
     --bingo $bingoPath `
+    --pingwheel $pingWheelPath `
     --output $Output `
     --write-checksums
 if ($LASTEXITCODE -ne 0) { throw 'bundle packaging failed' }

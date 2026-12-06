@@ -13,6 +13,7 @@ param(
     [string]$Gameplay  = "",
     [string]$Relay     = "",
     [string]$Bingo     = "",
+    [string]$PingWheel = "",
     [string]$DataPack  = "",
     # U+221E INFINITY SIGN is written via char code so Windows PowerShell 5.1 never mangles it.
     [string]$Output    = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.0+mc26.3.jar",
@@ -31,6 +32,7 @@ if ($Infinity)  { $cli += @('--infinity', $Infinity) }
 if ($Gameplay)  { $cli += @('--gameplay', $Gameplay) }
 if ($Relay)     { $cli += @('--relay', $Relay) }
 if ($Bingo)     { $cli += @('--bingo', $Bingo) }
+if ($PingWheel) { $cli += @('--pingwheel', $PingWheel) }
 if ($DataPack)  { $cli += @('--datapack', $DataPack) }
 if ($AsciiCopy) { $cli += @('--ascii-copy', $AsciiCopy) }
 if ($WriteChecksums) { $cli += '--write-checksums' }
