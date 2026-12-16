@@ -108,9 +108,26 @@ class WorldgenUpdateFreezeTest {
         assertEquals("infinity.worldgenFreezeRadius",
                 InfinityConfig.WORLDGEN_FREEZE_RADIUS_PROPERTY);
 
-        // The unit-test JVM has no config file, so the documented defaults must resolve.
+        // The unconfigured test JVM has no config file, so the documented defaults must resolve.
         assertTrue(InfinityConfig.worldgenUpdateFreeze());
         assertEquals(64, InfinityConfig.worldgenFreezeRadius());
+    }
+
+    @Test
+    @DisplayName("natural single cave springs and flowing streams are not frozen outside view radius")
+    void caveSingleSourcesAndFlowingStreamsAreExempt() {
+        assertTrue(WorldgenUpdateFreeze.freezeFluidTick(true, true, 64,
+                Double.POSITIVE_INFINITY, true, false),
+                "non-isolated sources (oceans/lakes) far from players must remain frozen");
+        assertFalse(WorldgenUpdateFreeze.freezeFluidTick(true, true, 64,
+                Double.POSITIVE_INFINITY, true, true),
+                "natural single cave springs must be allowed to flow even outside view radius");
+        assertFalse(WorldgenUpdateFreeze.freezeFluidTick(true, true, 64,
+                Double.POSITIVE_INFINITY, false, false),
+                "downstream flowing streams from cave springs must continue to flow");
+        assertFalse(WorldgenUpdateFreeze.freezeFluidTick(true, true, 64,
+                10.0, true, false),
+                "sources near a player must flow normally");
     }
 
     @Test

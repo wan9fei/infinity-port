@@ -70,13 +70,14 @@ import net.minecraft.world.ticks.ScheduledTick;
  *
  * <p>One {@code instanceof Fallable} test per block/fluid tick schedule (the filters run in
  * {@code LevelTicks#schedule}, so a fluid tick pays the same test and returns; no allocation, no
- * map). The thaw scan runs only on a player block interaction in a random dimension and is bounded by
- * {@code (2r+1)^3} block lookups (343 at the default radius 3).
+ * map). The thaw scan runs only on a player block interaction in a random dimension when
+ * configured above {@code 0} and is bounded by {@code (2r+1)^3} block lookups; {@code 0}
+ * (the default) leaves vanilla's six-neighbour wake only.
  */
 public final class GravityTickGuard {
 
-    /** Thaw radius used when nothing is configured. */
-    public static final int DEFAULT_THAW_RADIUS = 3;
+    /** Thaw radius used when nothing is configured ({@code 0} = vanilla six neighbours only). */
+    public static final int DEFAULT_THAW_RADIUS = 0;
 
     /** Upper bound of the thaw radius; a typo must not scan the whole level. */
     public static final int MAX_THAW_RADIUS = 16;

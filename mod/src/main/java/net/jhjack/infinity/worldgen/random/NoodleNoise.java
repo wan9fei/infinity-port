@@ -6,6 +6,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.NoiseSettings;
@@ -112,6 +113,22 @@ public final class NoodleNoise {
      */
     public static NoiseGeneratorSettings settings(RegistryAccess registries,
                                                   @Nullable Holder<MaterialRule> materialRule) {
+        return settings(registries, Blocks.STONE.defaultBlockState(), materialRule);
+    }
+
+    /**
+     * The noodle {@link NoiseGeneratorSettings} with an explicit default body block and material
+     * rule.
+     *
+     * @param registries    {@code server.registryAccess()} with the worldgen registries loaded
+     * @param defaultBlock  the body block used where no surface rule applies (falls back to stone
+     *                      when {@code null})
+     * @param materialRule  the per-biome random rule of this noodle dimension, or {@code null} to
+     *                      keep the pack's {@code minecraft:overworld} rule
+     */
+    public static NoiseGeneratorSettings settings(RegistryAccess registries,
+                                                  @Nullable BlockState defaultBlock,
+                                                  @Nullable Holder<MaterialRule> materialRule) {
         NoiseGeneratorSettings overworld = overworld(registries);
         DensityFunction razor = razor(registries);
         NoiseRouter router = new NoiseRouter(
@@ -123,9 +140,12 @@ public final class NoodleNoise {
                 overworld.noiseRouter().ridges(),
                 chunkSurfaceLevel(razor),
                 razor);
+        BlockState resolvedDefault = defaultBlock != null
+                ? defaultBlock
+                : Blocks.STONE.defaultBlockState();
         return new NoiseGeneratorSettings(
                 new NoiseSettings(NoodleDimensions.MIN_Y, NoodleDimensions.HEIGHT),
-                Blocks.STONE.defaultBlockState(),
+                resolvedDefault,
                 Blocks.WATER.defaultBlockState(),
                 router,
                 // The pack's "material_rule": "minecraft:overworld". M40: a random noodle dimension

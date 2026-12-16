@@ -318,18 +318,16 @@ public final class InfinityConfig {
      *
      * <p><b>Default {@value #DEFAULT_GRAVITY_THAW_RADIUS}.</b> After the freeze a generated gravity
      * block has no pending tick at all, so only a shape update that reaches it can start the fall.
-     * Vanilla's {@code Level#setBlock} already reaches the six directly adjacent blocks; the thaw
-     * radius extends that to a cube around the position the player edits, which is the "place one
-     * block and a whole nearby sand body collapses, leaving a canyon" behaviour the user asked to
-     * preserve. {@code 0} disables the scan and leaves exactly vanilla's six-neighbour wake.
+     * {@code 0} (the default) disables the extra scan and leaves exactly vanilla's six-neighbour
+     * wake; setting a positive radius extends that wake to a cube around the edited position.
      */
     public static final String GRAVITY_THAW_RADIUS_KEY = "gravityThawRadius";
 
-    /** Full system property name: {@code -Dinfinity.gravityThawRadius=3}. */
+    /** Full system property name: {@code -Dinfinity.gravityThawRadius=0}. */
     public static final String GRAVITY_THAW_RADIUS_PROPERTY = "infinity." + GRAVITY_THAW_RADIUS_KEY;
 
-    /** Thaw radius when nothing is configured (in blocks per axis; 3 = a 7x7x7 cube). */
-    public static final int DEFAULT_GRAVITY_THAW_RADIUS = 3;
+    /** Thaw radius when nothing is configured (in blocks per axis; {@code 0} = vanilla wake only). */
+    public static final int DEFAULT_GRAVITY_THAW_RADIUS = 0;
 
     /** Upper bound of the thaw radius; a typo must not scan the whole level (16 = 33x33x33). */
     public static final int MAX_GRAVITY_THAW_RADIUS = 16;

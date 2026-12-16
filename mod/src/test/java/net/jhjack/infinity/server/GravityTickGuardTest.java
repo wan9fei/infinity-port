@@ -127,12 +127,14 @@ class GravityTickGuardTest {
         assertEquals("infinity.gravityBlocksFreezeOnWorldgen", InfinityConfig.GRAVITY_FREEZE_PROPERTY);
         assertEquals("gravityThawRadius", InfinityConfig.GRAVITY_THAW_RADIUS_KEY);
         assertEquals("infinity.gravityThawRadius", InfinityConfig.GRAVITY_THAW_RADIUS_PROPERTY);
-        assertEquals(3, InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS);
+        assertEquals(0, InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS);
         assertEquals(GravityTickGuard.DEFAULT_THAW_RADIUS, InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS);
         assertEquals(GravityTickGuard.MAX_THAW_RADIUS, InfinityConfig.MAX_GRAVITY_THAW_RADIUS);
         // The unconfigured test JVM has no Fabric config dir, so the documented defaults must resolve.
         assertTrue(InfinityConfig.gravityBlocksFreezeOnWorldgen());
         assertEquals(InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS, InfinityConfig.gravityThawRadius());
+        assertFalse(GravityTickGuard.shouldThaw(true, true, InfinityConfig.gravityThawRadius()),
+                "default thaw radius 0 must keep vanilla six-neighbour NC updates only");
         // The M36.7 budget is kept as the last-resort backstop.
         assertEquals(256, InfinityConfig.DEFAULT_FALLING_BLOCK_MAX_PER_TICK);
     }

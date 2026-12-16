@@ -6,6 +6,7 @@ import net.jhjack.infinity.InfinityMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
@@ -99,16 +100,27 @@ public final class GenerationFluidFilter {
      * horizontal neighbour.
      */
     public static boolean isCaveSingleSource(WorldGenRegion region, BlockPos pos, Fluid type) {
-        FluidState state = region.getFluidState(pos);
+        return isCaveSingleSource((BlockGetter) region, pos, type);
+    }
+
+    /**
+     * Checks whether {@code pos} in {@code level} is a single enclosed cave source: a source block of
+     * {@code type} under a solid ceiling with no horizontal same-fluid neighbour.
+     */
+    public static boolean isCaveSingleSource(BlockGetter level, BlockPos pos, Fluid type) {
+        if (level == null || pos == null || type == null) {
+            return false;
+        }
+        FluidState state = level.getFluidState(pos);
         if (state.isEmpty() || !state.getType().isSame(type) || !state.isSource()) {
             return false;
         }
-        BlockState above = region.getBlockState(pos.above());
+        BlockState above = level.getBlockState(pos.above());
         if (!above.isSolid()) {
             return false;
         }
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (region.getFluidState(pos.relative(direction)).getType().isSame(type)) {
+            if (level.getFluidState(pos.relative(direction)).getType().isSame(type)) {
                 return false;
             }
         }

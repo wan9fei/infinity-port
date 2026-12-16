@@ -170,6 +170,18 @@ class NoodleSurfaceTest {
                 RandomWorldPlan.noodleSolidSurface(Blocks.DIRT.defaultBlockState()),
                 "the mapping must be deterministic");
 
+        // 1b) With a dimension-specific random ground block, air/fluid surface draws fall back
+        // to that random ground block rather than hardcoded minecraft:stone.
+        BlockState customGround = Blocks.NETHERRACK.defaultBlockState();
+        assertEquals(customGround,
+                RandomWorldPlan.noodleSolidSurface(Blocks.AIR.defaultBlockState(), customGround));
+        assertEquals(customGround,
+                RandomWorldPlan.noodleSolidSurface(Blocks.WATER.defaultBlockState(), customGround));
+        assertEquals(customGround,
+                RandomWorldPlan.noodleSolidSurface(Blocks.LAVA.defaultBlockState(), customGround));
+        assertEquals(Blocks.DIRT.defaultBlockState(),
+                RandomWorldPlan.noodleSolidSurface(Blocks.DIRT.defaultBlockState(), customGround));
+
         // 2) Non-vacuous guard: the 26.3 SAFE pool really does draw air/water/lava (audit 106 §3.2
         // says air is index 0 and water/lava are present), so find concrete exception ids.
         Integer airId = null;
@@ -270,6 +282,33 @@ class NoodleSurfaceTest {
             assertEquals(Blocks.STONE.defaultBlockState(), surface.filler());
             assertEquals(Blocks.STONE.defaultBlockState(), surface.underwater());
         }
+    }
+
+    @Test
+    @DisplayName("noodle surfaces with a custom ground block use it for id-less fallback and fallback rule")
+    void customGroundReplacesStoneFallback() {
+        BlockState customGround = Blocks.AMETHYST_BLOCK.defaultBlockState();
+        List<Integer> ids = List.of(-1, RandomBiomeRegistry.UNKNOWN_OLD_ID);
+        List<ResourceKey<Biome>> keys = List.of(RandomBiomeRegistry.keyFor(4242),
+                RandomBiomeRegistry.keyFor(123456789));
+        List<RandomSurfaceRules.BiomeSurface> noodle = RandomWorldPlan.noodleSurfaces(
+                keys, ids, customGround);
+        assertEquals(keys.size(), noodle.size());
+        for (RandomSurfaceRules.BiomeSurface surface : noodle) {
+            assertEquals(customGround, surface.top());
+            assertEquals(customGround, surface.filler());
+            assertEquals(customGround, surface.underwater());
+        }
+
+        Fixture fixture = fixture();
+        MaterialRule vanillaRule = MaterialRules.state(Blocks.GRASS_BLOCK.defaultBlockState());
+        Holder<MaterialRule> holder = RandomSurfaceRules.build(noodle,
+                List.of(fixture.vanillaKey()), fixture.registry(), customGround, vanillaRule, true);
+        SequenceRule top = assertInstanceOf(SequenceRule.class, holder.value());
+        BlockRule fallback = assertInstanceOf(BlockRule.class,
+                top.sequence().get(top.sequence().size() - 1));
+        assertEquals(customGround, fallback.resultState(),
+                "noodle material rule fallback must be the dimension's custom ground block");
     }
 
     // ---------------------------------------------------------------------------------------

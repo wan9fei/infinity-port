@@ -789,15 +789,20 @@ public final class RandomWorldPlan {
                                                 GeneratorSpec generatorSpec, ClimateBiomeSource source,
                                                 List<ClimateBiomeSource.KeyedClimate> table,
                                                 ResolvedPlan plan) {
+        BlockState ground = ShapeMaterial.terrainOrGlassFallback(
+                net.jhjack.infinity.worldgen.BlockMapper.resolve(generatorSpec.groundBlock()));
         // M40: the material rule follows the persisted plan (old dimensions keep the pack's
-        // overworld rule; a fresh noodle dimension gets the per-biome random surface by default).
+        // overworld rule; a fresh noodle dimension gets the per-biome random surface and uses the
+        // dimension's resolved ground block for the noodle body by default).
         List<RandomSurfaceRules.BiomeSurface> surfaces = plan.noodleRandomSurface()
-                ? noodleSurfaces(table)
+                ? noodleSurfaces(table, ground)
                 : List.of();
         Holder<MaterialRule> materialRule = plan.noodleRandomSurface()
-                ? noodleRandomSurfaceRule(registries, table, surfaces)
+                ? noodleRandomSurfaceRule(registries, table, surfaces, ground)
                 : null;
-        NoiseGeneratorSettings settings = NoodleNoise.settings(registries, materialRule);
+        NoiseGeneratorSettings settings = plan.noodleRandomSurface()
+                ? NoodleNoise.settings(registries, ground, materialRule)
+                : NoodleNoise.settings(registries, materialRule);
         // M42-B: same deep-lava-sea removal as every other random dimension. This is what restores
         // the noodle pack's own intent: with sea_level=-55 and default_fluid=water the pack's bottom
         // 9 layers are water, not the hard-coded y<=-55 lava the 26.3 picker injected.
@@ -844,18 +849,28 @@ public final class RandomWorldPlan {
      */
     static List<RandomSurfaceRules.BiomeSurface> noodleSurfaces(
             List<ResourceKey<Biome>> keys, List<Integer> oldIds) {
+        return noodleSurfaces(keys, oldIds, Blocks.STONE.defaultBlockState());
+    }
+
+    /**
+     * Noodle per-biome surfaces using {@code ground} for id-less fallback entries and air/fluid
+     * substitutions.
+     */
+    static List<RandomSurfaceRules.BiomeSurface> noodleSurfaces(
+            List<ResourceKey<Biome>> keys, List<Integer> oldIds, BlockState ground) {
+        BlockState fallbackGround = ground != null ? ground : Blocks.STONE.defaultBlockState();
         List<RandomSurfaceRules.BiomeSurface> drawn = RandomSurfaceRules.surfaces(keys, oldIds,
-                Blocks.STONE.defaultBlockState(), false, RandomSurfaceRules.Substrate.NONE);
+                fallbackGround, false, RandomSurfaceRules.Substrate.NONE);
         List<RandomSurfaceRules.BiomeSurface> surfaces = new ArrayList<>(drawn.size());
         for (RandomSurfaceRules.BiomeSurface surface : drawn) {
             // The drawn 1.16 names are kept for logs/biomeSurfaces; only the runtime states are
             // degraded. A name such as "air"/"water"/"lava" therefore still appears in the
-            // [worldplan] biomeSurfaces list, but the rule paints stone for it.
+            // [worldplan] biomeSurfaces list, but the rule paints fallbackGround for it.
             surfaces.add(new RandomSurfaceRules.BiomeSurface(surface.key(), surface.topName(),
                     surface.fillerName(), surface.underwaterName(),
-                    noodleSolidSurface(surface.top()),
-                    noodleSolidSurface(surface.filler()),
-                    noodleSolidSurface(surface.underwater()),
+                    noodleSolidSurface(surface.top(), fallbackGround),
+                    noodleSolidSurface(surface.filler(), fallbackGround),
+                    noodleSolidSurface(surface.underwater(), fallbackGround),
                     surface.substrate()));
         }
         return List.copyOf(surfaces);
@@ -865,20 +880,21 @@ public final class RandomWorldPlan {
      * M40 H2: maps one drawn noodle surface state to a solid, non-fluid block.
      *
      * <p>{@code air} (including cave/void air) and any block carrying a fluid state ({@code water},
-     * {@code lava}) become the noodle settings' own {@code minecraft:stone}; every other state is
-     * returned unchanged (the M27.2 model-heavy-safe mapping has already run in
-     * {@link RandomSurfaceRules#surfaces}, so the remaining states are solid full blocks).
-     *
-     * <p><b>Pure and RNG-free on purpose</b>: it runs after the 20w14 draw, consumes no random value
-     * and is only applied by {@link #noodleSurfaces} — ordinary random dimensions keep their air/
-     * fluid surfaces bit for bit (their top/filler draw is untouched).
+     * {@code lava}) become {@code minecraft:stone}; every other state is returned unchanged.
      *
      * @param state the drawn state (never {@code null} for a well-formed surface)
      * @return the same state, or {@code minecraft:stone} for air/fluids
      */
     public static BlockState noodleSolidSurface(BlockState state) {
+        return noodleSolidSurface(state, Blocks.STONE.defaultBlockState());
+    }
+
+    /**
+     * Replaces {@code air} or fluid states with {@code fallback}; returns all solid states as-is.
+     */
+    public static BlockState noodleSolidSurface(BlockState state, BlockState fallback) {
         if (state.isAir() || !state.getFluidState().isEmpty()) {
-            return Blocks.STONE.defaultBlockState();
+            return fallback != null ? fallback : Blocks.STONE.defaultBlockState();
         }
         return state;
     }
@@ -887,27 +903,28 @@ public final class RandomWorldPlan {
      * The per-biome surfaces of a noodle dimension's biome table (see the M40 H2 variant above).
      */
     private static List<RandomSurfaceRules.BiomeSurface> noodleSurfaces(
-            List<ClimateBiomeSource.KeyedClimate> table) {
+            List<ClimateBiomeSource.KeyedClimate> table, BlockState ground) {
         List<ResourceKey<Biome>> keys = new ArrayList<>(table.size());
         List<Integer> oldIds = new ArrayList<>(table.size());
         for (ClimateBiomeSource.KeyedClimate entry : table) {
             keys.add(entry.key());
             oldIds.add(entry.oldId());
         }
-        return noodleSurfaces(keys, oldIds);
+        return noodleSurfaces(keys, oldIds, ground);
     }
 
     /**
      * The material rule of a M40 noodle dimension: per-biome random surfaces for the generated
      * biomes ({@link RandomSurfaceRules}), the {@code minecraft:overworld} preset rule for the
-     * vanilla-keyed biomes, and the noodle settings' stone as the unconditional fallback.
+     * vanilla-keyed biomes, and the dimension's resolved ground block as the unconditional
+     * fallback.
      *
      * <p>{@code bedrockFloor=true} keeps the {@code -64..-60} bedrock layer the overworld rule the
      * port replaced had, so the bottom of the world looks the same as before M40.
      */
     private static Holder<MaterialRule> noodleRandomSurfaceRule(
             RegistryAccess registries, List<ClimateBiomeSource.KeyedClimate> table,
-            List<RandomSurfaceRules.BiomeSurface> surfaces) {
+            List<RandomSurfaceRules.BiomeSurface> surfaces, BlockState ground) {
         Registry<Biome> biomes = registries.lookupOrThrow(Registries.BIOME);
         List<ResourceKey<Biome>> vanillaKeys = new ArrayList<>();
         for (ClimateBiomeSource.KeyedClimate entry : table) {
@@ -916,7 +933,7 @@ public final class RandomWorldPlan {
             }
         }
         return RandomSurfaceRules.build(surfaces, vanillaKeys, biomes,
-                Blocks.STONE.defaultBlockState(),
+                ground,
                 NoodleNoise.overworldMaterialRule(registries).value(), true);
     }
 

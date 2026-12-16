@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 
 /**
  * Keeps a random dimension's generated blocks and fluids <b>static until a player is close enough to
@@ -118,6 +119,19 @@ public final class WorldgenUpdateFreeze {
         return farFromPlayers(radius, nearestPlayerDistanceSqr);
     }
 
+    /**
+     * Whether a fluid tick must be cancelled, exempting natural single enclosed cave springs
+     * (and downstream flowing fluid blocks) so generated cave waterfalls still flow.
+     */
+    public static boolean freezeFluidTick(boolean freezeEnabled, boolean randomDimension, int radius,
+                                          double nearestPlayerDistanceSqr,
+                                          boolean isSource, boolean caveSingleSource) {
+        if (!freezeFluidTick(freezeEnabled, randomDimension, radius, nearestPlayerDistanceSqr)) {
+            return false;
+        }
+        return isSource && !caveSingleSource;
+    }
+
     /** A player inside the radius means "observed": the block/fluid may behave normally. */
     private static boolean farFromPlayers(int radius, double nearestPlayerDistanceSqr) {
         double limit = (double) radius * (double) radius;
@@ -184,8 +198,16 @@ public final class WorldgenUpdateFreeze {
         if (radius <= 0) {
             return false;
         }
+        FluidState state = level.getFluidState(pos);
+        if (state.isEmpty()) {
+            return false;
+        }
+        boolean isSource = state.isSource();
+        boolean caveSingleSource = isSource
+                && GenerationFluidFilter.isCaveSingleSource(level, pos, state.getType());
         if (!freezeFluidTick(true, true, radius,
-                GravityFreezeRadius.nearestPlayerDistanceSqr(level, pos))) {
+                GravityFreezeRadius.nearestPlayerDistanceSqr(level, pos),
+                isSource, caveSingleSource)) {
             return false;
         }
         FLUID_FROZEN.incrementAndGet();
