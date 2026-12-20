@@ -100,7 +100,7 @@ public final class VoidRescue {
             // 维度 id 读不到就当不是 infinity 维度
         }
         try {
-            return RelayBridge.isRunning();
+            return RelayBridge.isAvailable() && RelayBridge.isRunning();
         } catch (Throwable t) {
             return false;
         }

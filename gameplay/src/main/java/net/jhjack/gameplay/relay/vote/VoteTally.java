@@ -76,6 +76,23 @@ public final class VoteTally {
             return satisfiedTeams < totalTeams;
         }
 
+        /** A single line for the voter and the other teams. */
+        public String progressFor(int teamIndex) {
+            StringBuilder text = new StringBuilder();
+            for (TeamResult team : teams) {
+                if (team.teamIndex() == teamIndex) {
+                    text.append(team.teamName()).append(' ').append(team.votesText()).append(" 票 · ");
+                    break;
+                }
+            }
+            text.append(satisfiedTeams).append('/').append(totalTeams).append(" 队同意");
+            List<String> offline = offlineTeamNames();
+            if (!offline.isEmpty()) {
+                text.append(" · 离线 ").append(String.join("、", offline));
+            }
+            return text.toString();
+        }
+
         /** 没有任何在线成员、因此永远无法投票的队伍（队列里的队伍名）。 */
         public List<String> offlineTeamNames() {
             List<String> out = new ArrayList<>();

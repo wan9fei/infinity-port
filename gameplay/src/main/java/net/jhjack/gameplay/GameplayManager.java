@@ -7,7 +7,6 @@ import net.jhjack.gameplay.bingo.BingoPoolGuard;
 import net.jhjack.gameplay.bingo.BingoPrefsGuard;
 import net.jhjack.gameplay.recipe.DynamicRecipes;
 import net.jhjack.gameplay.recipe.GameStartRecipeUnlock;
-import net.jhjack.gameplay.relay.RelayBridge;
 import net.jhjack.gameplay.relay.RelayDimensionManager;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
@@ -45,6 +44,7 @@ public final class GameplayManager {
     /** {@code SERVER_STARTED}：读配置 + 启动 Bingo 卡池守卫。 */
     public void onServerStarted(MinecraftServer server) {
         this.server = server;
+        BingoObjectiveThrottle.reset();
         this.configPath = FabricLoader.getInstance().getConfigDir().resolve("infinity-gameplay.json");
         this.config = GameplayConfig.load(configPath, LOG);
         LOG.info("[gameplay] 配置：{}", config.describe());
@@ -57,14 +57,11 @@ public final class GameplayManager {
         DynamicRecipes.onServerStarted(server);
         // 0.9.33 游戏开始时解锁全部配方（等价 /recipe give @a *）：复位状态，tick 检测开局/JOIN 补发。
         GameStartRecipeUnlock.onServerStarted(server, config);
-        if (!RelayBridge.isAvailable()) {
-            LOG.warn("[gameplay] 未检测到 relay-survival：本模组只会在 relay 对局中工作，"
-                    + "请把 relay-survival-1.44.0.jar 放进 mods/");
-        }
     }
 
     /** {@code SERVER_STOPPING}：清运行期状态。 */
     public void onServerStopping() {
+        BingoObjectiveThrottle.reset();
         RelayDimensionManager.get().onServerStopping();
         DynamicRecipes.onServerStopping();
         GameStartRecipeUnlock.onServerStopping();
@@ -102,14 +99,14 @@ public final class GameplayManager {
     /** {@code /gameplay status}。 */
     public String status() {
         StringBuilder sb = new StringBuilder();
-        sb.append("infinity-gameplay 0.9.34（relay 轮换跳维（交接必跳，Bingo 不节流） + watchdog 即时跳维（仅非实体类卡顿） + /relay vote 投票跳过当前维度（每队至少 1 票，只换维不结束回合；10s 冷却） + Bingo 卡池/难度守卫（卡面数量=判定） + 卡面 S1 铜/A4 随机池/B3 固定复合/C2 击杀 84 种生物 + 非生物伤害免死 + 虚空救援 + 远古守卫者挖掘疲劳禁用 + 物品数量随机（稀缺物品固定 1） + 客户端去品牌 + 进服隐藏大厅提示 + 每局动态配方（精准采集书/附魔之瓶；数据包热重载后服务器自动解锁原版配方书，不再做 REI 显示/同步、不再聊天栏广播材料）（0.9.30） + 游戏开始时自动解锁全部可学习配方（等价 /recipe give @a *，迟到进服补发）（0.9.33））");
+        sb.append("infinity-gameplay ").append(GameplayMod.version());
         sb.append('\n').append(RelayDimensionManager.get().status());
         sb.append('\n').append(BingoPoolGuard.status(server, config));
         // 0.9.17: Bingo 目标判定节流的运行计数（ran/skipped），用于确认 mixin 是否真的生效。
         sb.append('\n').append(BingoObjectiveThrottle.describe());
         String spectatorLine = (config.relay != null && config.relay.freeBingoSpectators)
                 ? "Bingo 模式完全不做旁观牵引（可自由跨维度观战）"
-                : "Bingo 旁观牵引按 relay 规则 A（最近的生存玩家、不分队伍；周围 32 格有存活玩家就不动）";
+                : "Bingo 旁观牵引遵循 Relay 的 bingoLeashSpectators 设置";
         if (config.relay != null) {
             spectatorLine += "；换维 " + (config.relay.moveSpectators ? "带走本队旁观者" : "不带走旁观者");
         }
@@ -130,10 +127,7 @@ public final class GameplayManager {
             sb.append('\n').append(mainModPerf);
         }
         sb.append("\n配置文件：").append(configPath == null ? "未初始化" : configPath);
-        // 0.9.34：一次性应用 gameplay 需求默认值（服务器推荐配置基线 + 用户覆盖）。
-        sb.append("\n配置预设：/gameplay defaults（应用服务器推荐配置默认值（2026-11-26 快照）：接力回合 5 分钟、"
-                + "死亡不掉落 keep_inventory=true、火势蔓延关闭 fire_spread_radius_around_player=-1 等；"
-                + "dry-run 只预览）");
+        sb.append("\n预览服务器预设请用 /gameplay defaults dry-run");
         return sb.toString();
     }
 

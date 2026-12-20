@@ -39,6 +39,11 @@ public final class GameplayMod implements ModInitializer {
     public static final String MOD_ID = "infinity-gameplay";
     public static final Logger LOGGER = LoggerFactory.getLogger("gameplay");
 
+    static String version() {
+        return FabricLoader.getInstance().getModContainer(MOD_ID)
+                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
+    }
+
     @Override
     public void onInitialize() {
         GameplayManager manager = GameplayManager.get();
@@ -46,17 +51,20 @@ public final class GameplayMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(manager::onServerStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> manager.onServerStopping());
         ServerTickEvents.END_SERVER_TICK.register(manager::onEndServerTick);
-        // Bingo 的目标判定钩子在 START_SERVER_TICK，所以计数器必须在那之前推进。
-        ServerTickEvents.START_SERVER_TICK.register(
-                server -> net.jhjack.gameplay.bingo.BingoObjectiveThrottle.onServerTick());
-        LOGGER.info("[gameplay] bingo objective throttle armed: interval={} tick(s)",
-                net.jhjack.gameplay.bingo.BingoObjectiveThrottle.intervalTicks());
+        boolean bingoLoaded = FabricLoader.getInstance().isModLoaded(GameplayPreLaunch.BINGO_MOD_ID);
+        if (bingoLoaded) {
+            // Bingo 的目标判定钩子在 START_SERVER_TICK，所以计数器必须在那之前推进。
+            ServerTickEvents.START_SERVER_TICK.register(
+                    server -> net.jhjack.gameplay.bingo.BingoObjectiveThrottle.onServerTick());
+        }
         CommandRegistrationCallback.EVENT.register(GameplayCommands::register);
 
         // 0.9.26 新功能（各自独立入口，互不改同一文件）：
         //   - /relay vote 投票跳过当前维度（relay/vote/RelayVoteManager）
         //   - 禁用远古守卫者挖掘疲劳（guardian/GuardianKeeper）
-        net.jhjack.gameplay.relay.vote.RelayVoteManager.init();
+        if (RelayBridge.isAvailable()) {
+            net.jhjack.gameplay.relay.vote.RelayVoteManager.init();
+        }
         net.jhjack.gameplay.guardian.GuardianKeeper.init();
 
         // 非生物伤害免死（0.9.5）：虚空/摔落/窒息/火焰等伤害最多把生命压到半颗心。
@@ -79,13 +87,12 @@ public final class GameplayMod implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register(
                 (handler, sender, server) -> DynamicRecipes.unlockCurrentFor(handler.player));
 
-        LOGGER.info("[gameplay] infinity-gameplay 0.9.34 已加载（relay 轮换跳维 + watchdog 即时跳维 + /relay vote 投票跳过当前维度（全队至少 1 票通过，只换维不结束回合） + Bingo 卡池/难度守卫（卡面数量=判定） + 卡面 S1 铜/A4 随机池/B3 固定复合/C2 击杀 84 种生物 + 非生物伤害免死 + 虚空救援 + 远古守卫者挖掘疲劳禁用 + 物品数量随机（稀缺物品固定 1） + 客户端去品牌 + 每局动态合成配方（精准采集附魔书 / 附魔之瓶；数据包热重载后自动解锁原版配方书 /recipe book，不再做 REI 显示/同步、不再聊天栏广播材料）（0.9.30 功能 + 0.9.31 M40 主模组默认：奖励箱单物品 / packed 权重 2 + M41 评级分档随机池（动态配方材料仅 easy / 1组 hard-impossible 数量=1 / all_of≤medium / one_of=hard / some_of p→n~m） + 0.9.33 游戏开始时自动解锁全部可学习配方（等价 /recipe give @a *，含本模组静态 11 + 每局动态 2 + 其它 mod；迟到进服补发））");
+        LOGGER.info("[gameplay] infinity-gameplay {} 已加载", version());
         LOGGER.info("[gameplay] preLaunch 补丁：{}", GameplayPreLaunch.status());
-        LOGGER.info("[gameplay] 命令：/gameplay status|dims|hop|reload|defaults[ dry-run]|bingo status|bingo filter|bingo card|recipe|recipe refresh|recipe test|recipe verify|recipe resync|recipe all（0.9.33：立即对全部在线玩家解锁全部配方，正常开局/JOIN 自动完成；0.9.34：defaults 一次性应用 gameplay 需求默认值，dry-run 只预览）；relay 子命令 /relay vote[ status|cancel]（0.9.26）；动态配方由服务器自动解锁进原版配方书（玩家无需 /recipe give）");
+        LOGGER.info("[gameplay] /gameplay status 查看状态，/gameplay defaults dry-run 预览配置");
         LOGGER.info("[gameplay] relay-survival：{}", RelayBridge.isAvailable()
                 ? "已安装（用 /relay bingo 开局，本模组自动接管换维）"
-                : "未安装（本模组只会在 relay 对局中工作）");
-        boolean bingoLoaded = FabricLoader.getInstance().isModLoaded(GameplayPreLaunch.BINGO_MOD_ID);
+                : "未安装（接力换维与投票关闭）");
         LOGGER.info("[gameplay] Yet Another Bingo：{}", bingoLoaded
                 ? "已安装（卡池守卫 / 难度分布 / 进服提示生效）"
                 : "未安装（Bingo 相关功能自动跳过）");

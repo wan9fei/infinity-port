@@ -17,9 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 25 个目标比对——线上 45 秒 JFR 里它占 Server thread 采样的 <b>67%</b>（见
  * {@link BingoObjectiveThrottle} 的类注释）。
  *
- * <p>这里只在 HEAD 处按 {@code bingo.objectiveTickIntervalMs}（默认 50 ms，约每 3 tick 一次）
- * 取消多余的调用。判定结果最多延迟一个间隔，计分/HUD 无可见影响；把扫描频率从 20 次/秒每卡
- * 降到约 20 次/秒全局。
+ * <p>按 {@code bingo.objectiveTickIntervalTicks} 为每张卡独立节流，默认 3 tick。
  *
  * <p>运行期是否生效由 {@code BingoMixinPlugin} 决定（没装 Bingo 时整份配置失效，不会报错）。
  */
@@ -28,7 +26,7 @@ public class ScoredItemCheckMixin {
 
     @Inject(method = "tickCard", at = @At("HEAD"), cancellable = true)
     private void gameplay$throttleObjectiveTick(BingoCard card, CallbackInfo ci) {
-        if (BingoObjectiveThrottle.shouldSkip()) {
+        if (BingoObjectiveThrottle.shouldSkip(card.getId())) {
             ci.cancel();
         }
     }

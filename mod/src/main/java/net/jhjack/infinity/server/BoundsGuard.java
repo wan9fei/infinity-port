@@ -31,7 +31,7 @@ public final class BoundsGuard {
     private static final boolean DEBUG = Boolean.getBoolean("infinity.debug.bounds");
 
     private static final int MAX_DEBUG_LINES = 100;
-    private static final int SUMMARY_EVERY = 1_000;
+    private static final int SUMMARY_EVERY = DEBUG ? 1_000 : 100_000;
 
     private static final AtomicInteger DEBUG_LOGGED = new AtomicInteger();
     private static final AtomicLong DROPPED_WRITES = new AtomicLong();
@@ -87,7 +87,7 @@ public final class BoundsGuard {
 
     // ---------------------------------------------------------------------------------------
     // Evidence counters (one increment per dropped write / skipped POI update; no allocation in
-    // the common case and no logging unless -Dinfinity.debug.bounds=true or a 1000-multiple).
+    // the common case; keep detailed logging opt-in even during mass chunk generation).
     // ---------------------------------------------------------------------------------------
 
     /** Records a dropped world-generation write for the evidence log. */

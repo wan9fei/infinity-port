@@ -156,7 +156,8 @@ public final class WorldgenUpdateFreeze {
      */
     public static boolean keepBlock(LevelReader level, BlockPos pos, BlockState original,
                                     BlockState result) {
-        if (level == null || pos == null || original == null || result == null) {
+        if (level == null || pos == null || original == null || result == null
+                || !result.isAir() || original.isAir()) {
             return false;
         }
         // Check order matters: this runs from updateShape, i.e. thousands of times during chunk
@@ -175,8 +176,7 @@ public final class WorldgenUpdateFreeze {
         if (radius <= 0) {
             return false;
         }
-        if (!keepBlock(true, true, radius, result.isAir(), original.isAir(),
-                GravityFreezeRadius.nearestPlayerDistanceSqr(server, pos))) {
+        if (!farFromPlayers(radius, GravityFreezeRadius.nearestPlayerDistanceSqr(server, pos))) {
             return false;
         }
         SHAPE_FROZEN.incrementAndGet();
@@ -199,15 +199,13 @@ public final class WorldgenUpdateFreeze {
             return false;
         }
         FluidState state = level.getFluidState(pos);
-        if (state.isEmpty()) {
+        // Flowing water/lava and observed sources always tick. Avoid reading neighbour
+        // chunks to classify cave springs on these paths, especially across chunk edges.
+        if (state.isEmpty() || !state.isSource()
+                || !farFromPlayers(radius, GravityFreezeRadius.nearestPlayerDistanceSqr(level, pos))) {
             return false;
         }
-        boolean isSource = state.isSource();
-        boolean caveSingleSource = isSource
-                && GenerationFluidFilter.isCaveSingleSource(level, pos, state.getType());
-        if (!freezeFluidTick(true, true, radius,
-                GravityFreezeRadius.nearestPlayerDistanceSqr(level, pos),
-                isSource, caveSingleSource)) {
+        if (GenerationFluidFilter.isCaveSingleSource(level, pos, state.getType())) {
             return false;
         }
         FLUID_FROZEN.incrementAndGet();

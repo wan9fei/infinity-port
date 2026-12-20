@@ -216,9 +216,8 @@ public final class GameplayConfig {
          * {@code Inventory.getItem(int)} 4.7%），是「MSPT 一直 50–145 不降、视距调到 2 也没用」的
          * 固定成本来源：它随在线人数与背包物品数增长，与世界生成/掉落物/客户端无关。
          *
-         * <p>{@code ScoredItemCheckMixin} 在 {@code tickCard} 的 HEAD 处按本值节流。注意
-         * {@code tickCard} 每 tick 会被<b>每张卡</b>调用一次，所以每张卡的判定间隔约为
-         * {@code 本值 × 卡数} tick。默认 3 tick（约 0.15 s）。
+         * <p>{@code ScoredItemCheckMixin} 在 {@code tickCard} 的 HEAD 处按卡独立节流。
+         * 每张卡的判定间隔默认 3 tick（20 TPS 时约 0.15 秒），同卡内共用一次背包快照。
          *
          * <p>第一版用毫秒（50 ms）在线上实测完全无效：20 TPS 下每 tick 正好 50 ms，总是跨过阈值。
          * 因此这里改用服务器 tick 计数，语义不受 TPS 影响。
@@ -445,7 +444,7 @@ public final class GameplayConfig {
          */
         public boolean freeBingoSpectators = false;
 
-        /** 是否广播交接换维公告。 */
+        /** 是否汇总广播同一批次各队的新维度编号。 */
         public boolean announce = true;
 
         /** 单人队（{@code order.size()<=1}）是否由本模组接管回合计时（relay 自己不计时）。 */

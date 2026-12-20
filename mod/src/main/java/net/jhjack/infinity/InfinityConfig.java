@@ -1280,6 +1280,18 @@ public final class InfinityConfig {
             GRAVITY_FREEZE_RADIUS_KEY, GRAVITY_FREEZE_RADIUS_PROPERTY,
             DEFAULT_GRAVITY_FREEZE_RADIUS, 0, MAX_GRAVITY_FREEZE_RADIUS);
 
+    // These used to parse the entire properties file on every server tick, block edit
+    // and falling block. As with the freeze radii, resolve once per JVM.
+    private static final IntSwitch IDLE_RELEASE_TICKS = new IntSwitch(
+            IDLE_FORCED_CHUNK_RELEASE_TICKS_KEY, IDLE_FORCED_CHUNK_RELEASE_TICKS_PROPERTY,
+            DEFAULT_IDLE_FORCED_CHUNK_RELEASE_TICKS, 1, MAX_IDLE_FORCED_CHUNK_RELEASE_TICKS);
+    private static final IntSwitch FALLING_BUDGET = new IntSwitch(
+            FALLING_BLOCK_MAX_PER_TICK_KEY, FALLING_BLOCK_MAX_PER_TICK_PROPERTY,
+            DEFAULT_FALLING_BLOCK_MAX_PER_TICK, 0, MAX_FALLING_BLOCK_MAX_PER_TICK);
+    private static final IntSwitch THAW_RADIUS = new IntSwitch(
+            GRAVITY_THAW_RADIUS_KEY, GRAVITY_THAW_RADIUS_PROPERTY,
+            DEFAULT_GRAVITY_THAW_RADIUS, 0, MAX_GRAVITY_THAW_RADIUS);
+
     /** M38: generated blocks/fluids of a random dimension stay static until observed. */
     private static final BooleanSwitch WORLDGEN_UPDATE_FREEZE =
             new BooleanSwitch(WORLDGEN_UPDATE_FREEZE_KEY, WORLDGEN_UPDATE_FREEZE_PROPERTY, true);
@@ -1499,8 +1511,7 @@ public final class InfinityConfig {
      * See {@link #GRAVITY_THAW_RADIUS_KEY}.
      */
     public static int gravityThawRadius() {
-        return integerSetting(GRAVITY_THAW_RADIUS_KEY, GRAVITY_THAW_RADIUS_PROPERTY,
-                DEFAULT_GRAVITY_THAW_RADIUS, 0, MAX_GRAVITY_THAW_RADIUS);
+        return THAW_RADIUS.get();
     }
 
     /**
@@ -1619,10 +1630,7 @@ public final class InfinityConfig {
      * {@link #IDLE_FORCED_CHUNK_RELEASE_TICKS_KEY}.
      */
     public static int idleForcedChunkReleaseTicks() {
-        return integerSetting(IDLE_FORCED_CHUNK_RELEASE_TICKS_KEY,
-                IDLE_FORCED_CHUNK_RELEASE_TICKS_PROPERTY,
-                DEFAULT_IDLE_FORCED_CHUNK_RELEASE_TICKS, 1,
-                MAX_IDLE_FORCED_CHUNK_RELEASE_TICKS);
+        return IDLE_RELEASE_TICKS.get();
     }
 
     /** Whether chorus plants attempt to grow on end-stone surfaces (default {@code true}). */
@@ -1836,8 +1844,7 @@ public final class InfinityConfig {
      * blocks that are already about to fall.
      */
     public static int fallingBlockMaxPerTick() {
-        return integerSetting(FALLING_BLOCK_MAX_PER_TICK_KEY, FALLING_BLOCK_MAX_PER_TICK_PROPERTY,
-                DEFAULT_FALLING_BLOCK_MAX_PER_TICK, 0, MAX_FALLING_BLOCK_MAX_PER_TICK);
+        return FALLING_BUDGET.get();
     }
 
     /**
@@ -2696,7 +2703,7 @@ public final class InfinityConfig {
         private final int defaultValue;
         private final int min;
         private final int max;
-        private Integer value;
+        private volatile Integer value;
 
         private IntSwitch(String key, String property, int defaultValue, int min, int max) {
             this.key = key;
@@ -2706,7 +2713,12 @@ public final class InfinityConfig {
             this.max = max;
         }
 
-        private synchronized int get() {
+        private int get() {
+            Integer cached = this.value;
+            return cached != null ? cached : resolve();
+        }
+
+        private synchronized int resolve() {
             Integer cached = this.value;
             if (cached != null) {
                 return cached;
@@ -2739,7 +2751,7 @@ public final class InfinityConfig {
         private final String key;
         private final String property;
         private final boolean defaultValue;
-        private Boolean value;
+        private volatile Boolean value;
 
         private BooleanSwitch(String key, String property) {
             this(key, property, true);

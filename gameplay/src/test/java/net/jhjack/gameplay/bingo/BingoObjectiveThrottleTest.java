@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.UUID;
 import net.jhjack.gameplay.GameplayConfig;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -51,13 +52,14 @@ class BingoObjectiveThrottleTest {
 
     @Test
     void statefulShouldSkipCountsAndResets() {
+        UUID id = UUID.randomUUID();
         BingoObjectiveThrottle.reset();
         for (int i = 0; i < 5; i++) {
             BingoObjectiveThrottle.onServerTick();
         }
-        assertFalse(BingoObjectiveThrottle.shouldSkip(), "第一次必须放行");
-        assertTrue(BingoObjectiveThrottle.shouldSkip(), "同 tick 第二次必须被节流");
-        assertTrue(BingoObjectiveThrottle.shouldSkip(), "同 tick 第三次必须被节流");
+        assertFalse(BingoObjectiveThrottle.shouldSkip(id), "第一次必须放行");
+        assertTrue(BingoObjectiveThrottle.shouldSkip(id), "同 tick 第二次必须被节流");
+        assertTrue(BingoObjectiveThrottle.shouldSkip(id), "同 tick 第三次必须被节流");
         assertEquals(1, BingoObjectiveThrottle.ranCount());
         assertEquals(2, BingoObjectiveThrottle.skippedCount());
         String text = BingoObjectiveThrottle.describe();
@@ -65,28 +67,22 @@ class BingoObjectiveThrottleTest {
 
         BingoObjectiveThrottle.reset();
         assertEquals(0, BingoObjectiveThrottle.ranCount());
-        assertFalse(BingoObjectiveThrottle.shouldSkip(), "reset 之后重新放行");
+        assertFalse(BingoObjectiveThrottle.shouldSkip(id), "reset 之后重新放行");
     }
 
     @Test
-    void skippingThreeOfFourTicksWorks() {
-        // 模拟 4 张卡 × 4 tick：interval=3 时每张卡被判定 1 次，其余 3 次跳过
+    void allCardsScoreEvenWithFixedOrderingAndAcrossPruning() {
         BingoObjectiveThrottle.reset();
-        int ran = 0;
-        int skipped = 0;
-        for (int tick = 0; tick < 10; tick++) {
+        UUID[] cards = { UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID() };
+        for (int tick = 0; tick < 210; tick++) {
             BingoObjectiveThrottle.onServerTick();
-            for (int card = 0; card < 4; card++) {
-                if (BingoObjectiveThrottle.shouldSkip()) {
-                    skipped++;
-                } else {
-                    ran++;
-                }
+            for (UUID card : cards) {
+                assertEquals(tick % 3 != 0, BingoObjectiveThrottle.shouldSkip(card));
             }
         }
-        // 每 3 tick 一个「放行窗口」，10 tick 内每个窗口只有第一张卡放行 → 约 3-4 次
-        assertTrue(ran >= 3 && ran <= 5, "ran=" + ran);
-        assertTrue(skipped > ran * 5, "skipped=" + skipped);
+        assertEquals(280, BingoObjectiveThrottle.ranCount());
+        assertEquals(560, BingoObjectiveThrottle.skippedCount());
+        assertFalse(BingoObjectiveThrottle.shouldSkip(UUID.randomUUID()), "新卡立即判定");
     }
 
     @Test

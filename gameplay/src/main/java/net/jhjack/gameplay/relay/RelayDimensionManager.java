@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
  * {@code relay.hopMinIntervalSeconds} 曾把 &lt; 30 秒内的交接直接 {@code continue} 掉，
  * 而 {@code lastRunner} 已更新 → 这次交接永久漏跳）。现在：
  * <ul>
- *   <li><b>Bingo 模式完全不节流</b>——每回合/每次 {@code /relay skip} 都立刻换新维度（硬规则）；</li>
+ *   <li>Bingo 模式自然交接不节流；skip/back/remove 由非正常切换标记拦截，不换维；</li>
  *   <li>非 Bingo 模式保留节流性能意图，但改成<b>延后到 {@code lastHop + minInterval}</b> 执行，
  *       绝不丢弃；</li>
  *   <li>到期时若暂时没有在线接力者（COUNTDOWN/WAITING 窗口），任务保留并每 20 tick 重试；</li>
@@ -113,11 +113,13 @@ public final class RelayDimensionManager {
     private final Map<Integer, Integer> watchdogHopped = new HashMap<>();
     /** 单人队剩余 tick（队伍 → ticks）。 */
     private final Map<Integer, Integer> soloTicksLeft = new HashMap<>();
-    /** 单人队最近一次输出的秒数（队伍 → 秒），避免每秒重复刷 actionbar。 */
     /** teamIndex -> tick of the last dimension hop (M36.8 hop rate limit). */
     private final Map<Integer, Integer> lastHopTick = new HashMap<>();
 
+    /** 单人队最近一次输出的秒数（队伍 → 秒），避免每秒重复刷 actionbar。 */
     private final Map<Integer, Integer> soloLastShown = new HashMap<>();
+    /** Only prune per-team state when teams disappear, not on every tick. */
+    private final Set<Integer> knownTeams = new HashSet<>();
     /** 队伍上一次看到的成员数，用于识别 2→1 缩编时继承剩余计时。 */
     private final Map<Integer, Integer> lastOrderSize = new HashMap<>();
     /** 本轮已使用过 {@code /relay switch} 单独切维机会的队伍索引集合（正常换棒/开局重置）。 */
@@ -190,7 +192,8 @@ public final class RelayDimensionManager {
             // 还没见过真正的 RUNNING（例如开局倒计时之前），不接管。
             return;
         }
-        if (config.relay.bingoOnly && !RelayBridge.isBingo()) {
+        boolean bingo = RelayBridge.isBingo();
+        if (config.relay.bingoOnly && !bingo) {
             if (active) {
                 LOG.info("[gameplay] relay 模式={} 不是 Bingo（bingoOnly=true），不接管维度", RelayBridge.modeName());
                 resetState("非 Bingo 模式");
@@ -206,7 +209,6 @@ public final class RelayDimensionManager {
         }
         // Bingo 每回合换新维度是硬规则（0.9.18）：节流只对非 Bingo 模式生效。
         // bingoOnly=true（默认）时能走到这里的就只有 Bingo，因此 hopMinIntervalSeconds 实际被忽略。
-        boolean bingo = RelayBridge.isBingo();
         detectWatchdogHops(teams, config);
         detectHandovers(teams, config, bingo);
         runPendingHops(teams, config);
@@ -323,7 +325,7 @@ public final class RelayDimensionManager {
      * <p><b>0.9.18 修复</b>：这里<b>永远不再丢弃交接</b>。
      * <ul>
      *   <li>Bingo 模式（默认 {@code bingoOnly=true} 时唯一会接管的模式）：节流完全关闭，
-     *       每次交接（含手动 {@code /relay skip}）都在 {@code hopDelayTicks} 后换新维度；</li>
+     *       每次自然交接都在 {@code hopDelayTicks} 后换新维度；</li>
      *   <li>非 Bingo 模式：保留 {@code relay.hopMinIntervalSeconds} 的性能节流，但改成
      *       「延后到 {@code lastHopTick + minInterval} 再执行」而不是 0.9.11 的 {@code continue} 丢弃。
      *       旧实现丢弃后 {@code lastRunner} 已更新，后续 tick 不会重试，这次交接就永久漏跳；</li>
@@ -422,6 +424,7 @@ public final class RelayDimensionManager {
             LOG.info("[gameplay] 开始执行接力跳维：{} 支队伍{}", ready.size(),
                     teams.size() > 1 ? "（各队维度互不相同）" : "");
             int hopped = 0;
+            List<String> destinations = new ArrayList<>(ready.size());
             for (int teamIndex : ready) {
                 RelayTeamState team = findTeam(teams, teamIndex);
                 RelayHopScheduler.HopReason reason = hopQueue.reasonOf(teamIndex);
@@ -448,6 +451,9 @@ public final class RelayDimensionManager {
                 lastHopTick.put(teamIndex, tickCounter);
                 lastHopAtTick = tickCounter;
                 hopped++;
+                if (config.relay.announce) {
+                    destinations.add(team.teamName + " #" + result.dimensionId());
+                }
                 if (config.relay.soloTurnTimer && team != null && team.orderSize == 1) {
                     boolean alreadyRunningSolo = soloTicksLeft.containsKey(teamIndex);
                     if (RelayHopScheduler.shouldResetSoloTimerOnHop(reason, totalPlayers, alreadyRunningSolo)) {
@@ -464,6 +470,15 @@ public final class RelayDimensionManager {
                 // 0.9.26：任意成功跳维都会推进 epoch，/relay vote 据此清空上一轮的票
                 // （投票跳维本身也不改变接力者/回合计时，不需要额外通知 relay）。
                 hopEpoch++;
+            }
+            if (!destinations.isEmpty()) {
+                Component line = Component.literal("换维 · ").withStyle(ChatFormatting.AQUA)
+                        .append(Component.literal(String.join("  ｜  ", destinations)).withStyle(ChatFormatting.WHITE));
+                try {
+                    server.getPlayerList().broadcastSystemMessage(line, false);
+                } catch (RuntimeException ex) {
+                    LOG.warn("[gameplay] 换维公告发送失败", ex);
+                }
             }
         }
 
@@ -556,12 +571,6 @@ public final class RelayDimensionManager {
                 soloTicksLeft.put(team.teamIndex, syncSoloResetTicks(teams, team.teamIndex, fullTicks, totalPlayers));
             }
         }
-        Set<Integer> alive = new HashSet<>();
-        for (RelayTeamState team : teams) {
-            alive.add(team.teamIndex);
-        }
-        soloTicksLeft.keySet().removeIf(index -> !alive.contains(index));
-        soloLastShown.keySet().removeIf(index -> !alive.contains(index));
     }
 
     private void showSoloActionBar(RelayTeamState team, int secondsLeft) {
@@ -573,12 +582,10 @@ public final class RelayDimensionManager {
         if (previous != null && previous == secondsLeft) {
             return;
         }
-        Integer dimensionId = assignedDim.get(team.teamIndex);
-        String dimensionText = dimensionId == null
-                ? "未分配维度"
-                : GameplaySupport.dimensionLabel(dimensionId);
-        Component message = Component.literal("⏱ 本维度剩余 " + formatMmSs(secondsLeft) + " · " + dimensionText)
-                .withStyle(secondsLeft <= 5 ? ChatFormatting.RED : ChatFormatting.YELLOW);
+        ChatFormatting color = secondsLeft <= 1 ? ChatFormatting.RED
+                : secondsLeft <= 3 ? ChatFormatting.GOLD : ChatFormatting.YELLOW;
+        Component message = Component.literal("维度切换 · ").withStyle(ChatFormatting.AQUA)
+                .append(Component.literal(SoloClockStep.formatTime(secondsLeft)).withStyle(color));
         try {
             // 26.3 没有 Player#displayClientMessage（1.21 的 API 已移除），actionbar 直接发包。
             runner.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(message));
@@ -617,8 +624,7 @@ public final class RelayDimensionManager {
                     DimensionManager.dimensionName(dimensionId));
             if (teleportBack(runner, team.teamIndex, dimensionId)) {
                 runner.sendSystemMessage(Component.literal(
-                        "[接力] 本局接力者必须留在分配维度 " + DimensionManager.dimensionName(dimensionId)
-                                + "，已把你拉回。").withStyle(ChatFormatting.RED));
+                        "换维 · 已返回本队维度 #" + dimensionId).withStyle(ChatFormatting.YELLOW));
             }
         }
     }
@@ -770,13 +776,11 @@ public final class RelayDimensionManager {
             }
         }
         int totalPlayers = totalPlayers(teams);
-        String timerNote = totalPlayers <= 1
-                ? "单人模式回合计时将在新维度重置。"
-                : "本回合接力者与回合计时保持不变。";
+        String timerNote = totalPlayers <= 1 && config.relay.soloTurnTimer
+                ? "单人计时重置" : "回合继续";
         LOG.info("[gameplay] /relay vote 通过 → {} 支队伍排队投票跳维（totalPlayers={}，{}）",
                 queued, totalPlayers, timerNote);
-        return new VoteSkipResult(true, queued,
-                "已为 " + queued + " 支队伍登记投票跳维（本 tick 结束时进入新的随机维度，" + timerNote + "）");
+        return new VoteSkipResult(true, queued, "换维通过，" + timerNote);
     }
 
     /**
@@ -840,7 +844,7 @@ public final class RelayDimensionManager {
     /** {@code /gameplay status} 的 relay 段。 */
     public String status() {
         if (!RelayBridge.isAvailable()) {
-            return "relay-survival：未安装（把 relay-survival-1.44.0.jar 放进 mods/）";
+            return "relay-survival：未安装";
         }
         StringBuilder sb = new StringBuilder();
         boolean running = RelayBridge.isRunning();
@@ -871,7 +875,7 @@ public final class RelayDimensionManager {
             sb.append('\n').append("队伍（").append(teams.size()).append("）：");
             for (RelayTeamState team : teams) {
                 ServerPlayer runner = team.hasRunner() ? team.member(team.runnerId) : null;
-                sb.append('\n').append("  #").append(team.teamIndex).append(' ').append(team.teamName)
+                sb.append('\n').append("  #").append(team.teamIndex + 1).append(' ').append(team.teamName)
                         .append("：接力者=").append(runner == null ? "无/等待" : runner.getScoreboardName())
                         .append("，维度=").append(describeDim(team.teamIndex))
                         .append("，成员 ").append(team.members.size()).append(" 人");
@@ -888,7 +892,7 @@ public final class RelayDimensionManager {
         StringBuilder sb = new StringBuilder("各队分配维度：");
         if (RelayBridge.isRunning()) {
             for (RelayTeamState team : RelayBridge.snapshot()) {
-                sb.append('\n').append("  #").append(team.teamIndex).append(' ').append(team.teamName)
+                sb.append('\n').append("  #").append(team.teamIndex + 1).append(' ').append(team.teamName)
                         .append(" -> ").append(describeDim(team.teamIndex));
             }
         } else {
@@ -915,7 +919,7 @@ public final class RelayDimensionManager {
             if (team.orderSize != 1 || !team.isRunning()) continue;
             anySolo = true;
             Integer ticks = soloTicksLeft.get(team.teamIndex);
-            sb.append(" · #").append(team.teamIndex).append(" 剩余 ")
+            sb.append(" · #").append(team.teamIndex + 1).append(" 剩余 ")
                     .append(ticks == null ? "?" : SoloClockStep.secondsLeft(ticks)).append(" 秒");
         }
         if (!anySolo) {
@@ -939,7 +943,7 @@ public final class RelayDimensionManager {
         }
         List<String> parts = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : assignedDim.entrySet()) {
-            parts.add("#" + entry.getKey() + " -> " + GameplaySupport.dimensionLabel(entry.getValue()));
+            parts.add("#" + (entry.getKey() + 1) + " -> " + GameplaySupport.dimensionLabel(entry.getValue()));
         }
         return String.join("；", parts);
     }
@@ -1019,20 +1023,26 @@ public final class RelayDimensionManager {
     }
 
     private void pruneStale(List<RelayTeamState> teams) {
-        Set<Integer> alive = new HashSet<>();
         for (RelayTeamState team : teams) {
-            alive.add(team.teamIndex);
+            knownTeams.add(team.teamIndex);
         }
-        lastRunner.keySet().removeIf(index -> !alive.contains(index));
-        firstHopDone.removeIf(index -> !alive.contains(index));
-        hopQueue.retainTeams(alive);
-        watchdogHopped.keySet().removeIf(index -> !alive.contains(index));
-        lastOrderSize.keySet().removeIf(index -> !alive.contains(index));
-        soloSwitchUsedInTurn.removeIf(index -> !alive.contains(index));
+        if (knownTeams.size() == teams.size()) {
+            return;
+        }
+        knownTeams.removeIf(index -> findTeam(teams, index) == null);
+        soloTicksLeft.keySet().retainAll(knownTeams);
+        soloLastShown.keySet().retainAll(knownTeams);
+        lastRunner.keySet().retainAll(knownTeams);
+        firstHopDone.retainAll(knownTeams);
+        hopQueue.retainTeams(knownTeams);
+        watchdogHopped.keySet().retainAll(knownTeams);
+        lastOrderSize.keySet().retainAll(knownTeams);
+        soloSwitchUsedInTurn.retainAll(knownTeams);
     }
 
     private void resetState(String reason) {
         lastHopTick.clear();
+        knownTeams.clear();
         if (active || !assignedDim.isEmpty() || !lastRunner.isEmpty()) {
             LOG.info("[gameplay] 换维状态复位（{}）：此前分配 {}", reason, describeAssignment());
         }
@@ -1057,11 +1067,6 @@ public final class RelayDimensionManager {
 
     private void clearSoloDisplays() {
         for (int index : soloTicksLeft.keySet()) RelayBridge.publishSoloTimer(index, 0, 0, false, null);
-    }
-
-    private static String formatMmSs(int totalSeconds) {
-        int seconds = Math.max(0, totalSeconds);
-        return String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
     }
 
     /** 避免 RelayDimensionManager 直接依赖 GameplayManager（保持类加载简单）。 */

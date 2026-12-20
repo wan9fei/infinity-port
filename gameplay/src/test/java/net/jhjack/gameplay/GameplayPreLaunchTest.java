@@ -16,6 +16,14 @@ import org.junit.jupiter.api.Test;
 class GameplayPreLaunchTest {
 
     @Test
+    void firstLaunchDoesNotSilentlyDisableRelaySpectatorLeash() {
+        assertEquals(new GameplayConfig().relay.freeBingoSpectators, GameplayPreLaunch.freeBingoSpectators(null));
+        assertFalse(GameplayPreLaunch.freeBingoSpectators("{\"relay\": {}}"));
+        assertFalse(GameplayPreLaunch.freeBingoSpectators("{\"relay\": {\"freeBingoSpectators\": false}}"));
+        assertTrue(GameplayPreLaunch.freeBingoSpectators("{\"relay\": {\"freeBingoSpectators\": true}}"));
+    }
+
+    @Test
     void readSwitchUsesConfigValueOrDefault() {
         String json = """
                 {

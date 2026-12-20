@@ -195,8 +195,8 @@ public final class InfinityMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(SpawnCensus::onEndServerTick);
         ServerLifecycleEvents.SERVER_STOPPING.register(SpawnCensus::onServerStopping);
         // M38: release the permanent forced-chunk tickets of a random dimension once nobody is
-        // inside it. Every arrival path force-loads its landing chunk and nothing else ever releases
-        // that ticket, so without this each visited dimension keeps a 27x27 block of ChunkHolders
+        // inside it. Legacy builds permanently pinned the landing chunk. Without releasing
+        // that ticket, each visited dimension keeps a 27x27 block of ChunkHolders
         // (729 holders, full-height section arrays) alive for the whole session - measured on
         // 2026-11-23 as ~105 MB per visited dimension, a hard ceiling at 75-80 dimensions for an 8 GB
         // heap. See docs/research/80-idle-dimension-chunk-retention.md.

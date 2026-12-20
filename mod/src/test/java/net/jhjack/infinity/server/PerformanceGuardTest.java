@@ -25,6 +25,14 @@ import org.junit.jupiter.api.Test;
  */
 class PerformanceGuardTest {
 
+    @Test
+    void usesCurrentVanillaSampleAcrossRingWrapWithoutTickPacing() {
+        long[] ring = { 9_000_000L, 5_000_000L, 63_000_000L };
+        assertEquals(63_000_000L, PerformanceGuardMath.completedTickNanos(ring, 2));
+        assertEquals(9_000_000L, PerformanceGuardMath.completedTickNanos(ring, 3));
+        assertEquals(5_000_000L, PerformanceGuardMath.completedTickNanos(ring, 4));
+    }
+
     /**
      * The guard's rolling window ({@code PerformanceGuard.WINDOW_TICKS}). Duplicated here so this
      * test only loads {@link PerformanceGuardMath} — {@link PerformanceGuard} references Minecraft

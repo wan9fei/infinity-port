@@ -20,6 +20,7 @@ import net.jhjack.infinity.registry.DimensionTypeFactory;
 import net.jhjack.infinity.server.DimensionTime;
 import net.jhjack.infinity.server.RandomDimensions;
 import net.jhjack.infinity.server.PerformanceGuard;
+import net.jhjack.infinity.server.ArrivalTickets;
 import net.jhjack.infinity.server.SpawnCensus;
 import net.jhjack.infinity.world.DimensionManager;
 import net.jhjack.infinity.world.PackedTestDimensions;
@@ -400,11 +401,8 @@ public final class InfinityCommands {
             // tickChildren iterates that map, so the insert is deferred like a fresh level's is.
             PerformanceGuard.ensurePublished(source.getServer(), target);
 
-            // Keep the arrival area loaded so the player does not immediately fall out of a
-            // half-generated chunk (and so a console-driven test can touch the dimension).
-            target.setChunkForced(0, 0, true);
-
             if (!(source.getEntity() instanceof ServerPlayer player)) {
+                target.setChunkForced(0, 0, true);
                 // Console / command block: there is nobody to teleport, so this behaves as
                 // "make sure the dimension exists and is reachable". The G3 gate relies on it.
                 String message = "infinity: created " + target.dimension().identifier()
@@ -415,6 +413,7 @@ public final class InfinityCommands {
             }
 
             Vec3 position = spawnPosition(manager, target, id);
+            ArrivalTickets.hold(target, BlockPos.containing(position));
             TeleportTransition transition = new TeleportTransition(
                     target,
                     position,

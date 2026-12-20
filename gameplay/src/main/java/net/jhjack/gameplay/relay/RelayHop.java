@@ -1,19 +1,16 @@
 package net.jhjack.gameplay.relay;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import net.jhjack.gameplay.GameplayConfig;
 import net.jhjack.gameplay.GameplaySupport;
 import net.jhjack.infinity.InfinityMod;
+import net.jhjack.infinity.server.ArrivalTickets;
 import net.jhjack.infinity.server.PerformanceGuard;
 import net.jhjack.infinity.world.DimensionManager;
 import net.jhjack.infinity.world.special.SpecialDimensionIds;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,13 +29,13 @@ import org.slf4j.LoggerFactory;
  * <ol>
  *   <li>挑一个 31-bit 随机 id：跳过硬编码 G 维度、本队最近用过的、其他队当前占用的、已访问过的；</li>
  *   <li>{@code DimensionManager.getOrCreateNow(id)} 建世界（同步，可能 0.1–1.3 s）；</li>
- *   <li>{@code PerformanceGuard.ensurePublished} + 强制加载 (0,0)，避免被性能守卫摘掉或落地即掉虚空；</li>
+ *   <li>{@code PerformanceGuard.ensurePublished} 保证维度已发布，使用临时传送票保护实际落点；</li>
  *   <li>{@code spawnFor(id)} 取安全落点；主模组契约（两格可通过 + 下方可站立）成立时
  *       {@link GameplaySupport#ensureFooting} <b>不动任何方块</b>，只有落点真的不可站时才清理/兜底；</li>
  *   <li>传送接力者 + 同队旁观者（保持旁观模式）；</li>
  *   <li>{@code RelayRuntime.recordRespawnPoint} 记住该维度（relay 的队伍重生点；个人重生点由主模组
  *       {@code PlayerRespawnPoints} 管理，本模组不写玩家个人重生点）；</li>
- *   <li>中文公告。</li>
+ *   <li>由调用方汇总同一批次的换维公告。</li>
  * </ol>
  */
 public final class RelayHop {
@@ -77,28 +74,28 @@ public final class RelayHop {
                 team.teamIndex, team.teamName, id, DimensionManager.dimensionName(id), runner.getScoreboardName());
 
         ServerLevel level;
+        BlockPos spawn;
         try {
             level = manager.getOrCreateNow(id);
             PerformanceGuard.ensurePublished(server, level);
-            level.setChunkForced(0, 0, true);
+            spawn = manager.spawnFor(id);
+            if (spawn == null) {
+                spawn = fallbackSpawn(level);
+            }
+            if (spawn == null) {
+                LOG.error("[gameplay] relay 维度 {} 找不到安全落点，本队保持原维度", id);
+                return null;
+            }
+            ArrivalTickets.hold(level, spawn);
+            spawn = GameplaySupport.ensureFooting(level, spawn);
         } catch (Throwable t) {
-            LOG.error("[gameplay] relay 创建维度 {} 失败，本队保持原维度", id, t);
+            LOG.error("[gameplay] relay 准备维度 {} 落点失败，本队保持原维度", id, t);
             return null;
         }
-
-        BlockPos spawn = manager.spawnFor(id);
-        if (spawn == null) {
-            spawn = fallbackSpawn(level);
-        }
-        if (spawn == null) {
-            LOG.error("[gameplay] relay 维度 {} 找不到安全落点，本队保持原维度", id);
-            return null;
-        }
-        spawn = GameplaySupport.ensureFooting(level, spawn);
 
         int moved = 0;
         int skipped = 0;
-        for (ServerPlayer member : new ArrayList<>(team.members)) {
+        for (ServerPlayer member : team.members) { // immutable RelayTeamState snapshot
             if (member == null || member.isRemoved()) {
                 continue;
             }
@@ -133,11 +130,6 @@ public final class RelayHop {
         LOG.info("[gameplay] relay 跳维完成：队伍 {}（{}）-> {}（{}），落点 ({}, {}, {})，传送 {} 人，跳过 {} 人",
                 team.teamIndex, team.teamName, DimensionManager.dimensionName(id), name,
                 spawn.getX(), spawn.getY(), spawn.getZ(), moved, skipped);
-        if (cfg.announce) {
-            broadcast(server, Component.literal("[接力] 队伍 " + team.teamName + " 的新接力者 "
-                    + runner.getScoreboardName() + " → " + DimensionManager.dimensionName(id)
-                    + "（" + name + "）").withStyle(ChatFormatting.AQUA));
-        }
         return new Result(id, spawn, moved, skipped);
     }
 
@@ -194,6 +186,12 @@ public final class RelayHop {
 
     /** 传送单个玩家到指定维度的落点（维度约束拉回等场景的外部入口）。 */
     public static boolean teleportTo(ServerPlayer player, ServerLevel level, BlockPos spawn, String reason) {
+        try {
+            ArrivalTickets.hold(level, spawn);
+        } catch (RuntimeException e) {
+            LOG.error("[gameplay] 拉回接力者时加载落点 {} 失败", spawn, e);
+            return false;
+        }
         return teleport(player, level, spawn, reason);
     }
 
@@ -217,14 +215,6 @@ public final class RelayHop {
             LOG.error("[gameplay] relay 传送 {} 到 {} 失败（{}）",
                     player.getScoreboardName(), level.dimension().identifier(), reason, t);
             return false;
-        }
-    }
-
-    private static void broadcast(MinecraftServer server, Component message) {
-        try {
-            server.getPlayerList().broadcastSystemMessage(message, false);
-        } catch (Throwable t) {
-            LOG.warn("[gameplay] relay 广播失败: {}", t.toString());
         }
     }
 }

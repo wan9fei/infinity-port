@@ -25,7 +25,7 @@ import net.minecraft.world.level.Level;
  * <p>The cause is not a broken unload chain: {@code ServerLevel#tick} calls
  * {@code ServerChunkCache#tick} unconditionally and the idle freeze only cancels
  * {@code tickChunk}/{@code tickNonPassenger}/{@code tickBlockEntities}. The cause is that
- * every arrival path force-loads its landing chunk and <b>nothing ever releases that ticket</b>:
+ * legacy versions forced each landing chunk permanently:
  *
  * <ul>
  *   <li>{@code InfinityCommands} ({@code /infinity goto}, {@code /infinity spawn}), {@code
@@ -55,10 +55,8 @@ import net.minecraft.world.level.Level;
  * still has a player (the empty counter resets to zero on the first tick somebody is inside).
  *
  * <h2>Why it is safe to re-enter</h2>
- * Every entry path force-loads its own landing chunk again: {@code /infinity goto} and
- * {@code /infinity spawn} do it directly, the portal path does it in {@code PendingTeleports}, and the
- * relay handover goes through the same code. A released dimension is therefore not "broken", it is
- * simply not pre-loaded while nobody is there — which is the whole point.
+ * Player arrivals use temporary {@link ArrivalTickets} or the portal implementation.
+ * This cleanup is retained for existing worlds and explicit console preload commands.
  *
  * <h2>What it does not do</h2>
  * The level object itself stays in {@code MinecraftServer.levels} (that is deliberate, see

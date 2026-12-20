@@ -41,6 +41,12 @@ import java.util.Set;
  */
 public final class PerformanceGuardMath {
 
+    /** At the tail of MinecraftServer.tickServer the just-completed tick has been
+     * written at tickCount % length. Inter-tick sleep is outside this sample. */
+    static long completedTickNanos(long[] samples, int tickCount) {
+        return Math.max(0L, samples[Math.floorMod(tickCount, samples.length)]);
+    }
+
     /** Nanoseconds in one millisecond, as a double (the comparisons are fractional). */
     public static final double NANOS_PER_MILLI = 1_000_000.0;
 

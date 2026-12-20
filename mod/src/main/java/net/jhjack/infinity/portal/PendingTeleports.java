@@ -7,6 +7,7 @@ import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.content.InfinityPortalEntity;
 import net.jhjack.infinity.content.ModBlocks;
 import net.jhjack.infinity.world.DimensionManager;
+import net.jhjack.infinity.server.ArrivalTickets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
@@ -208,7 +209,7 @@ public final class PendingTeleports {
                 ? new Vec3(0.5, 100.0, 0.5)
                 : new Vec3(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5);
         if (spawn != null) {
-            target.setChunkForced(spawn.getX() >> 4, spawn.getZ() >> 4, true);
+            ArrivalTickets.hold(target, spawn);
             target.getChunk(spawn.getX() >> 4, spawn.getZ() >> 4);
         }
         return new TeleportTransition(target, position, Vec3.ZERO,

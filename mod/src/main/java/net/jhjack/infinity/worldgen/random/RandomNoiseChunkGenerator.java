@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.worldgen.RandomBiomeRegistry;
 import net.jhjack.infinity.worldgen.RandomFeatureFactory;
@@ -201,21 +202,14 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
      */
     private volatile @Nullable DimensionSpawnContext dimensionContext;
 
-    /**
-     * Per-biome, per-category cache of the augmented spawn tables, used by {@link #getMobsAt}.
-     *
-     * <p>{@code NaturalSpawner} asks for a table several thousand times per tick, so the cache key is
-     * the biome reference plus the category, and the value remembers the exact {@code base} list it
-     * was built from: the environment attribute resolution returns a stable list for a normal
-     * position, and only a structure spawn override (a fortress' blaze list) produces a different
-     * base, which is then re-augmented instead of being served stale.
-     */
-    private final ConcurrentHashMap<Holder<Biome>,
-            ConcurrentHashMap<MobCategory, AugmentedTable>> mobsAtCache =
-            new ConcurrentHashMap<>();
+    // Vanilla already selected the exact biome or structure table. Use its identity
+    // directly, avoiding a second biome lookup on the natural spawning path.
+    private static final int TABLE_SLOTS = 16;
+    private final AtomicReferenceArray<AugmentedTable> mobsAtCache =
+            new AtomicReferenceArray<>(MobCategory.values().length * TABLE_SLOTS);
 
     /** One cached spawn table: the base it was built from and the augmented result. */
-    private record AugmentedTable(WeightedList<MobSpawnSettings.SpawnerData> base,
+    private record AugmentedTable(DimensionSpawnContext context, WeightedList<MobSpawnSettings.SpawnerData> base,
                                   WeightedList<MobSpawnSettings.SpawnerData> augmented) {}
 
     /**
@@ -550,7 +544,7 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
      *
      * <p>M41-B4: the environment-attribute table plus {@link DimensionSpawnFactory}'s
      * context-matching entries (water body → fish/drowned, lava sea → strider). The result is cached
-     * per biome/category and keyed by the base list identity, so the several-thousand calls per tick
+     * per category and keyed by the base list identity, so the several-thousand calls per tick
      * of {@code NaturalSpawner} stay allocation-free for the categories and dimensions the
      * supplement does not touch. Structure spawn overrides (returned by {@code super} before the
      * environment attribute) are augmented too, but only their matching category, and they are
@@ -565,16 +559,14 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         if (!DimensionSpawnFactory.supplements(mobCategory, context)) {
             return base;
         }
-        Holder<Biome> biome = level.getBiome(pos);
-        ConcurrentHashMap<MobCategory, AugmentedTable> byCategory =
-                this.mobsAtCache.computeIfAbsent(biome, ignored -> new ConcurrentHashMap<>());
-        AugmentedTable cached = byCategory.get(mobCategory);
-        if (cached != null && cached.base() == base) {
+        int slot = mobCategory.ordinal() * TABLE_SLOTS + (System.identityHashCode(base) & (TABLE_SLOTS - 1));
+        AugmentedTable cached = this.mobsAtCache.get(slot);
+        if (cached != null && cached.base() == base && cached.context() == context) {
             return cached.augmented();
         }
         WeightedList<MobSpawnSettings.SpawnerData> augmented =
                 DimensionSpawnFactory.augment(base, mobCategory, context);
-        byCategory.put(mobCategory, new AugmentedTable(base, augmented));
+        this.mobsAtCache.set(slot, new AugmentedTable(context, base, augmented));
         return augmented;
     }
 

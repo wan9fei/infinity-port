@@ -69,6 +69,15 @@ class VoteTallyTest {
     // ------------------------------------------------------------------------------------
 
     @Test
+    void pendingVoteLineCombinesTeamProgressAndOfflineNotice() {
+        VoteTally tally = new VoteTally();
+        tally.cast(player(1), 0);
+        VoteTally.Evaluation eval = evaluate(tally, 2,
+                team(0, "红队", player(1), player(2)), team(1, "蓝队"));
+        assertEquals("红队 1/2 票 · 0/2 队同意 · 离线 蓝队", eval.progressFor(0));
+    }
+
+    @Test
     void allTeamsWithOneVotePassesWhenThresholdIsOne() {
         VoteTally tally = new VoteTally();
         tally.cast(player(1), 0);

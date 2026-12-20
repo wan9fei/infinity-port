@@ -315,6 +315,11 @@ public final class RelayVoteManager {
 
     /** 定期复查：对局结束、队伍集合变化、接力者轮换、跳维、玩家掉线 → 清空/修剪投票。 */
     private static void refreshLifecycle() {
+        // voteGate() and executeStatus() always refresh the roster before use. Without votes
+        // there is no per-round state to invalidate, so skip the second team snapshot.
+        if (TALLY.isEmpty()) {
+            return;
+        }
         try {
             if (!RelayBridge.isAvailable()) {
                 return;
@@ -465,12 +470,7 @@ public final class RelayVoteManager {
             }
 
             boolean added = TALLY.cast(player.getUUID(), team.teamIndex());
-            if (!added) {
-                reply(source, "你已经投过票了（队伍 " + team.teamName() + "），等待其它队伍投票。");
-            } else {
-                String text = "[接力投票] " + player.getScoreboardName() + "（队伍 " + team.teamName()
-                        + "）投票跳过当前维度。";
-                broadcast(source.getServer(), text, ChatFormatting.YELLOW);
+            if (added) {
                 LOG.info("[gameplay] /relay vote：{}（队伍 #{} {}）投了一票，当前共 {} 票",
                         player.getScoreboardName(), team.teamIndex(), team.teamName(), TALLY.size());
             }
@@ -479,8 +479,11 @@ public final class RelayVoteManager {
                     TALLY.evaluate(gate.infos(), gate.config().relay.voteSkipVotesPerTeam);
             if (evaluation.passed()) {
                 triggerVoteSkip(source, gate, evaluation);
+            } else if (added) {
+                broadcast(source.getServer(), "投票 · " + player.getScoreboardName() + " 提议换维  "
+                        + evaluation.progressFor(team.teamIndex()), ChatFormatting.YELLOW);
             } else {
-                replyProgress(source, team, evaluation);
+                reply(source, "你已投票  " + evaluation.progressFor(team.teamIndex()));
             }
             return 1;
         } catch (Throwable t) {
@@ -496,19 +499,15 @@ public final class RelayVoteManager {
         try {
             RelayDimensionManager.SoloSwitchResult result = RelayDimensionManager.get().soloSwitchNow(source);
             if (!result.accepted()) {
-                fail(source, result.message());
+                source.sendFailure(Component.literal("换维 · " + result.message()));
                 return 0;
             }
-            reply(source, result.message());
-            ServerPlayer player = source.getPlayer();
-            String actor = player == null ? "管理员" : player.getScoreboardName();
-            broadcast(source.getServer(), "[单独切维] " + actor + "（队伍 #" + (result.teamIndex() + 1)
-                    + " " + result.teamName() + "）使用了本轮单独切维机会，即将进入新的随机维度。",
-                    ChatFormatting.YELLOW);
+            source.sendSuccess(() -> Component.literal("换维 · " + result.teamName()
+                    + " 已使用本轮机会").withStyle(ChatFormatting.AQUA), false);
             return 1;
         } catch (Throwable t) {
             LOG.warn("[gameplay] /relay switch 处理异常: {}", t.toString());
-            fail(source, "单独切维处理异常，已忽略本次操作（详情见服务器日志）。");
+            source.sendFailure(Component.literal("换维 · 操作失败，请查看服务器日志。"));
             return 0;
         }
     }
@@ -579,7 +578,7 @@ public final class RelayVoteManager {
                 return 0;
             }
             TALLY.cancel(player.getUUID());
-            String teamName = "队伍#" + voteTeam;
+            String teamName = "队伍 #" + (voteTeam + 1);
             List<RelayTeamState> teams = RelayBridge.snapshot();
             VoteTally.TeamInfo info = VoteTally.findTeamOf(teamInfos(teams), player.getUUID());
             if (info != null) {
@@ -611,12 +610,9 @@ public final class RelayVoteManager {
         TALLY.clear();
         cooldownUntilTick = voteTick + VoteSkipPolicy.cooldownTicks(gate.config().relay.voteSkipCooldownSeconds);
         String teamNames = describeTeamNames(evaluation.teams());
-        LOG.info("[gameplay] /relay vote 全票通过（{}）：{} 支队伍已排队立即跳维；冷却 {} 秒；"
-                        + "本回合接力者与回合计时保持不变",
+        LOG.info("[gameplay] /relay vote 全票通过（{}）：{} 支队伍已排队立即跳维；冷却 {} 秒",
                 teamNames, result.queuedTeams(), Math.max(0, gate.config().relay.voteSkipCooldownSeconds));
-        broadcast(currentServer, "[接力投票] 全票通过（" + teamNames
-                + "）：跳过当前维度 → 全体队伍将在本 tick 结束时进入新的随机维度"
-                + "（本回合接力者与回合计时不变）。", ChatFormatting.GREEN);
+        broadcast(currentServer, "投票 · " + result.message(), ChatFormatting.GREEN);
     }
 
     private static String describeTeamNames(List<VoteTally.TeamResult> results) {
@@ -648,7 +644,7 @@ public final class RelayVoteManager {
 
         for (VoteTally.TeamResult result : evaluation.teams()) {
             StringBuilder line = new StringBuilder();
-            line.append('#').append(result.teamIndex()).append(' ').append(result.teamName()).append("：")
+            line.append('#').append(result.teamIndex() + 1).append(' ').append(result.teamName()).append("：")
                     .append(result.votesText()).append(" 票（在线 ").append(result.onlineMembers()).append(" 人）");
             if (result.offlineBlocked()) {
                 line.append(" —— 没有在线队员，无法同意");
@@ -678,31 +674,6 @@ public final class RelayVoteManager {
         lines.add("用法：/relay vote 投票；/relay vote status 查看；/relay vote cancel 撤回本票。"
                 + "旁观者/未分队玩家不能投票。");
         return lines;
-    }
-
-    private static void replyProgress(CommandSourceStack source, VoteTally.TeamInfo team,
-            VoteTally.Evaluation evaluation) {
-        VoteTally.TeamResult own = null;
-        for (VoteTally.TeamResult result : evaluation.teams()) {
-            if (result.teamIndex() == team.teamIndex()) {
-                own = result;
-                break;
-            }
-        }
-        StringBuilder sb = new StringBuilder();
-        sb.append("投票成功。当前 ").append(evaluation.satisfiedTeams()).append('/')
-                .append(evaluation.totalTeams()).append(" 支队伍已同意（共 ")
-                .append(evaluation.totalVotes()).append(" 票）");
-        if (own != null) {
-            sb.append("；你所在队伍 ").append(own.teamName()).append("：")
-                    .append(own.votesText()).append(" 票");
-        }
-        sb.append("。");
-        reply(source, sb.toString());
-        List<String> offline = evaluation.offlineTeamNames();
-        if (!offline.isEmpty()) {
-            reply(source, "以下队伍没有在线队员，暂时无法通过：" + String.join("、", offline) + "。");
-        }
     }
 
     /** 投票前置条件（配置 / relay 对局 / 队伍快照）。返回 {@code allowed=false} 时带着中文原因。 */
@@ -753,11 +724,11 @@ public final class RelayVoteManager {
     // ------------------------------------------------------------------------------------
 
     private static void reply(CommandSourceStack source, String text) {
-        source.sendSuccess(() -> Component.literal("[接力投票] " + text).withStyle(ChatFormatting.GREEN), false);
+        source.sendSuccess(() -> Component.literal("投票 · " + text).withStyle(ChatFormatting.AQUA), false);
     }
 
     private static void fail(CommandSourceStack source, String text) {
-        source.sendFailure(Component.literal("[接力投票] " + text));
+        source.sendFailure(Component.literal("投票 · " + text));
     }
 
     private static void broadcast(MinecraftServer currentServer, String text, ChatFormatting color) {

@@ -4,9 +4,9 @@
 
 | 内嵌 jar | 组件 |
 | --- | --- |
-| `infinity-0.1.1+mc26.3.jar` | 主模组（本仓库 `mod/`） |
-| `infinity-gameplay-0.9.34.jar` | 玩法子模组（本仓库 `gameplay/`） |
-| `relay-survival-1.48.1.jar` | 接力生存（独立仓库） |
+| `infinity-0.1.2+mc26.3.jar` | 主模组（本仓库 `mod/`） |
+| `infinity-gameplay-0.9.35.jar` | 玩法子模组（本仓库 `gameplay/`） |
+| `relay-survival-1.51.0.jar` | 接力生存（独立仓库） |
 | `bingo-2.15.1+mc26.3.jar` | Yet Another Minecraft Bingo（第三方，LGPL-3.0-only） |
 | `Ping-Wheel-1.12.2-fabric-26.3.jar` | Ping Wheel（第三方，MIT） |
 
@@ -23,14 +23,14 @@ relay-survival 编译产物与 Bingo jar（第三方，不随本仓库分发）�
 cd bundle
 ./build-bundle.ps1
 # 自定义输入：
-./build-bundle.ps1 -Infinity ..\mod\build\libs\infinity-0.1.1+mc26.3.jar `
-                   -Gameplay ..\gameplay\build\libs\infinity-gameplay-0.9.34.jar `
-                   -Relay ..\..\relay-survival\build\libs\relay-survival-1.48.1.jar `
+./build-bundle.ps1 -Infinity ..\mod\build\libs\infinity-0.1.2+mc26.3.jar `
+                   -Gameplay ..\gameplay\build\libs\infinity-gameplay-0.9.35.jar `
+                   -Relay ..\..\relay-survival\build\libs\relay-survival-1.51.0.jar `
                    -Bingo ..\gameplay\run\mods\bingo-2.15.1+mc26.3.jar `
                    -PingWheel .\work\Ping-Wheel-1.12.2-fabric-26.3.jar
 ```
 
-默认输出 `bundle/dist/JH∞Infinity-0.1.0+mc26.3.jar`（文件名中的 `∞` 用字符码写入脚本，避免 PowerShell 编码问题）。
+默认输出 `bundle/dist/JH∞Infinity-0.1.2+mc26.3.jar`（文件名中的 `∞` 用字符码写入脚本，避免 PowerShell 编码问题）。
 
 ## 注意
 

@@ -205,20 +205,37 @@ public final class PlayerRespawnPoints {
         boolean inRandom = levelId != DimensionManager.NO_ID;
         boolean pointInThisDimension = inRandom && current != null
                 && level.dimension().equals(current.respawnData().dimension());
-        boolean pointSafe = current != null && current.forced() && pointInThisDimension
-                && SpawnFinder.isSafeStand(level, current.respawnData().pos());
+        boolean active = enabled();
+        boolean owned = active && pointInThisDimension && current.forced();
+        boolean poll = trigger == RespawnPolicy.Trigger.TICK;
+        DimensionManager manager = managerFor(level.getServer());
+        BlockPos arrival = owned && poll && manager != null ? manager.cachedSpawn(levelId) : null;
+        if (owned && poll) {
+            // Do not keep the arrival column loaded behind a travelling player. Death,
+            // entry and login are still synchronous and have their own validation.
+            BlockPos pos = current.respawnData().pos();
+            if (level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) == null) {
+                return;
+            }
+        }
+        boolean matches = owned && (poll
+                ? RespawnPolicy.matchesArrival(current.respawnData().pos(), arrival,
+                        RespawnPolicy.ARRIVAL_MATCH_HORIZONTAL, RespawnPolicy.ARRIVAL_MATCH_VERTICAL)
+                : trigger == RespawnPolicy.Trigger.LEVEL_CHANGE
+                        && matchesArrival(current, levelId, level.getServer()));
+        boolean pointSafe = owned && poll && SpawnFinder.isSafeStand(level, current.respawnData().pos());
         Saved saved = SAVED.get(player.getUUID());
         RespawnPolicy.View view = new RespawnPolicy.View(
-                enabled(),
+                active,
                 trigger,
                 inRandom ? levelId : -1,
                 current == null ? null : pointId(current.respawnData().dimension()),
                 current != null && current.forced(),
                 pointSafe,
-                pointInThisDimension && matchesArrival(current, levelId, level.getServer()),
+                matches,
                 saved != null,
                 saved != null && saved.config() == null,
-                managerFor(level.getServer()) != null);
+                manager != null);
         RespawnPolicy.Decision decision = RespawnPolicy.decide(view);
         apply(player, level, trigger, decision);
     }

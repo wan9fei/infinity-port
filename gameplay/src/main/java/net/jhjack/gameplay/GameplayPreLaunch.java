@@ -223,9 +223,8 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
         boolean enableBedAndAnchor = readSwitch(gameplayJson, "enableBedAndAnchorRespawn", true);
         summary.append(patchInfinityBedRespawn(configDir, loader, enableBedAndAnchor));
 
-        // ---- 0b) relay-survival：Bingo 模式不把旁观者拴回本队接力者 ----
-        // 旁观者需要能跨维度去观战另一队的接力者；周一到 relay 的 bingoLeash 会把他们拉回本队接力者身边。
-        boolean freeBingoSpectators = readSwitch(gameplayJson, "freeBingoSpectators", true);
+        // Leave the Relay setting untouched unless the administrator explicitly opts in.
+        boolean freeBingoSpectators = freeBingoSpectators(gameplayJson);
         summary.append(patchRelayBingoSpectators(configDir, loader, freeBingoSpectators));
 
         if (!loader.isModLoaded(BINGO_MOD_ID)) {
@@ -428,6 +427,10 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
         return sb.toString();
     }
 
+    static boolean freeBingoSpectators(String gameplayJson) {
+        return readSwitch(gameplayJson, "freeBingoSpectators", false);
+    }
+
     /** 从 gameplay 配置文本里读一个布尔开关；缺键/读不到时返回 {@code fallback}。 */
     static boolean readSwitch(String json, String key, boolean fallback) {
         if (json == null) {
@@ -510,12 +513,15 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
             return "relay：未安装，跳过旁观牵引设置";
         }
         if (!freeSpectators) {
-            return "relay：bingoLeashSpectators 保持 relay 默认（gameplay 配置关闭）";
+            return "relay：保留现有 bingoLeashSpectators 设置";
         }
         Path path = configDir.resolve(RELAY_CONFIG_FILE);
         try {
             String text = readText(path);
             if (text == null) {
+                if (!Files.notExists(path)) {
+                    return "relay：无法读取现有配置，跳过旁观牵引设置";
+                }
                 writeText(path, "{\n  \"version\": 0,\n  \"" + BINGO_LEASH_SPECTATORS_KEY
                         + "\": false\n}\n");
                 return "relay：relay-survival.json 不存在，已创建并写入 "

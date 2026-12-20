@@ -10,6 +10,7 @@
     "BingoTeamShuffleMixin",
     "CardViewServiceMixin",
     "SomeOfObjectiveManagerMixin",
+    "ItemObjectiveManagerMixin",
     "ScoredItemCheckMixin",
     "CardLoreCountsMixin"
   ],

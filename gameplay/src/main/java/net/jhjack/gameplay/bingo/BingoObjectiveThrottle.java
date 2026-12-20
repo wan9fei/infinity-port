@@ -1,5 +1,8 @@
 package net.jhjack.gameplay.bingo;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import net.jhjack.gameplay.GameplayConfig;
 import net.jhjack.gameplay.GameplayManager;
 
@@ -21,9 +24,8 @@ import net.jhjack.gameplay.GameplayManager;
  *         -&gt; 每个在线玩家的整个背包（含潜影盒/收纳袋等嵌套容器）展开成 List
  * </pre>
  *
- * <p>也就是说 Bingo <b>每 tick</b> 都把每个玩家的全部物品重新展开一遍再和 25 个目标比对，
- * 即使当前没有进行对局也在扫。这是服务器「MSPT 一直 50–145 不降、视距调到 2 也没用」的固定成本：
- * 它随在线人数与背包物品数增长，和世界生成/掉落物/客户端都无关。
+ * <p>Bingo 2.15.1 在 PLAYING 期间按卡检查目标，原先每个非永久物品目标都会重新展开全员背包。
+ * 现在单次判定共享一次背包快照。按卡节流还能节约其余的匹配与计分开销。
  *
  * <h2>为什么按 tick 而不是按毫秒</h2>
  *
@@ -33,10 +35,8 @@ import net.jhjack.gameplay.GameplayManager;
  *
  * <h2>节流强度</h2>
  *
- * <p>{@code tickCard} 每 tick 会被<b>每张卡</b>各调用一次，所以实际每张卡的判定间隔是
- * {@code bingo.objectiveTickIntervalTicks × 卡数} tick。默认 3（约 0.15 s）在 4 人局里把这项
- * 固定成本降到约 1/3；计分/HUD 最多延迟 0.15 s，肉眼无感。
- * {@code bingo.objectiveTickIntervalTicks=0} 关闭节流（回到 Bingo 原行为），便于 A/B。
+ * <p>每张活跃卡按 UUID 独立计时。若共用一个上次执行时间，卡顺序固定时只有第一张会计分。
+ * 默认每 3 tick 检查一次（20 TPS 时约 0.15 秒），0 关闭节流。
  */
 public final class BingoObjectiveThrottle {
 
@@ -54,16 +54,25 @@ public final class BingoObjectiveThrottle {
     /** 当前服务器 tick 计数，由 {@code GameplayMod} 在 START_SERVER_TICK 推进。 */
     private static long gameTick;
 
-    /** 最近一次真正执行 {@code tickCard} 的 tick。 */
-    private static long lastRunTick = NEVER;
+    private static final Map<UUID, Long> lastRunByCard = new HashMap<>();
 
     /** 诊断计数：真正执行了多少次 / 跳过了多少次。 */
     private static long ranCount;
     private static long skippedCount;
+    private static long snapshotCount;
+    private static long playerScans;
+
+    static void recordSnapshot(int players) {
+        snapshotCount++;
+        playerScans += players;
+    }
 
     /** 每个服务器 tick 调用一次（{@code START_SERVER_TICK}，早于 Bingo 自己的 tick 事件）。 */
     public static void onServerTick() {
         gameTick++;
+        if (gameTick % 200L == 0 && !lastRunByCard.isEmpty()) {
+            lastRunByCard.values().removeIf(last -> gameTick - last > MAX_INTERVAL_TICKS);
+        }
     }
 
     /**
@@ -71,14 +80,15 @@ public final class BingoObjectiveThrottle {
      *
      * <p>主线程单线程调用，读-判-写无锁即可。
      */
-    public static boolean shouldSkip() {
+    public static boolean shouldSkip(UUID cardId) {
         int intervalTicks = intervalTicks();
         long now = gameTick;
+        long lastRunTick = lastRunByCard.getOrDefault(cardId, NEVER);
         if (shouldSkipAt(now, lastRunTick, intervalTicks)) {
             skippedCount++;
             return true;
         }
-        lastRunTick = now;
+        lastRunByCard.put(cardId, now);
         ranCount++;
         return false;
     }
@@ -126,14 +136,17 @@ public final class BingoObjectiveThrottle {
     /** 关服/测试用。 */
     public static void reset() {
         gameTick = 0L;
-        lastRunTick = NEVER;
+        lastRunByCard.clear();
         ranCount = 0L;
         skippedCount = 0L;
+        snapshotCount = 0L;
+        playerScans = 0L;
     }
 
     /** 诊断字符串（{@code /gameplay status} 与调试日志用）。 */
     public static String describe() {
         return "bingoThrottle[interval=" + intervalTicks() + "t ran=" + ranCount
-                + " skipped=" + skippedCount + "]";
+                + " skipped=" + skippedCount + " snapshots=" + snapshotCount
+                + " playerScans=" + playerScans + "]";
     }
 }

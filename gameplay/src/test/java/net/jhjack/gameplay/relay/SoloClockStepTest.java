@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 class SoloClockStepTest {
+    @Test void unmoddedClientsSeeTheSameClockAsTheRelayPanel() {
+        assertEquals("05:00", SoloClockStep.formatTime(SoloClockStep.secondsLeft(5999)));
+        assertEquals("00:01", SoloClockStep.formatTime(SoloClockStep.secondsLeft(1)));
+        assertEquals("00:00", SoloClockStep.formatTime(-1));
+        assertEquals("100:09", SoloClockStep.formatTime(6009));
+    }
     @Test void partialSecondsNeverDisplayZeroBeforeExpiry() {
         for (int ticks = 1; ticks <= 20; ticks++) assertEquals(1, SoloClockStep.secondsLeft(ticks));
         assertEquals(0, SoloClockStep.secondsLeft(0));

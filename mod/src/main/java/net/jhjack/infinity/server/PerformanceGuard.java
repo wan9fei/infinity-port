@@ -35,9 +35,8 @@ import net.minecraft.world.phys.Vec3;
  *
  * <h2>What it watches</h2>
  *
- * <p>One {@link net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.EndTick} listener measures
- * the wall-clock duration between two consecutive end-of-tick callbacks with {@link System#nanoTime()}
- * (that is the full tick, including {@code tickChildren}) and feeds it into a
+ * <p>One {@link net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.EndTick} listener reads
+ * the current vanilla tick sample after tallying (excluding the wait for the next tick) into a
  * {@link PerformanceGuardMath.Window} of {@value #WINDOW_TICKS} ticks.
  *
  * <h2>The four gates</h2>
@@ -73,7 +72,7 @@ import net.minecraft.world.phys.Vec3;
  *   <li>releases every ticket the port forced on that level
  *       ({@link ServerLevel#setChunkForced(int, int, boolean)} for each entry of
  *       {@link ServerLevel#getForceLoadedChunks()}). This is the part that actually stops the cost:
- *       {@code /infinity goto} and the portal path force the arrival chunk, and a forced chunk is a
+ *       {@code /infinity goto} from the console and legacy worlds can leave a forced chunk, and a forced chunk is a
  *       permanent ticket, so without this the dimension keeps generating chunks with nobody inside,</li>
  *   <li>marks the dimension id as quarantined ({@link PerformanceGuardMath.QuarantineBook}); the guard
  *       fires at most once per dimension per server session and the quarantine is lifted by the manual
@@ -201,13 +200,12 @@ public final class PerformanceGuard {
     /** One player's current dimension and the server tick they entered it. */
     private record Presence(int dimensionId, long enteredTick) {}
 
-    /** Rebuilt every tick from the player list; only the entry tick has to survive. */
-    private final Map<UUID, Presence> presence = new LinkedHashMap<>();
+    /** Entries change only when a player changes dimension or disconnects. */
+    private final Map<UUID, Presence> presence = new HashMap<>();
 
     /** {@link PerformanceLog#buildCount()} of the previous tick, to spot a build tick. */
     private int lastBuildCount;
 
-    private long lastTickNanos;
     private int consecutiveOver;
 
     /** Level builds this session, for the debug line of the quarantine decision. */
@@ -361,19 +359,11 @@ public final class PerformanceGuard {
     // ---------------------------------------------------------------------------------------
 
     private void tick(MinecraftServer server) {
-        long now = System.nanoTime();
         if (!this.enabled) {
-            // Nothing to measure; keep the reference point fresh so enabling the guard cannot produce
-            // one absurd first sample.
-            this.lastTickNanos = now;
             return;
         }
-        if (this.lastTickNanos == 0L) {
-            this.lastTickNanos = now;
-            return;
-        }
-        long duration = now - this.lastTickNanos;
-        this.lastTickNanos = now;
+        long duration = PerformanceGuardMath.completedTickNanos(
+                server.getTickTimesNanos(), server.getTickCount());
 
         this.trackPresence(server);
 
@@ -408,22 +398,20 @@ public final class PerformanceGuard {
      * still costing the same).
      */
     private void trackPresence(MinecraftServer server) {
-        Map<UUID, Presence> previous = new LinkedHashMap<>(this.presence);
-        this.presence.clear();
+        this.presence.keySet().removeIf(uuid -> server.getPlayerList().getPlayer(uuid) == null);
         long nowTick = server.getTickCount();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player == null) {
                 continue;
             }
-            Integer id = DimensionIds.of(player.level().dimension());
-            if (id == null) {
+            int id = dimensionIdOf(player.level());
+            UUID uuid = player.getUUID();
+            if (id == DimensionManager.NO_ID) {
+                this.presence.remove(uuid);
                 continue;
             }
-            UUID uuid = player.getUUID();
-            Presence before = previous.get(uuid);
-            if (before != null && before.dimensionId() == id) {
-                this.presence.put(uuid, before);
-            } else {
+            Presence before = this.presence.get(uuid);
+            if (before == null || before.dimensionId() != id) {
                 this.presence.put(uuid, new Presence(id, nowTick));
             }
         }
@@ -1098,7 +1086,7 @@ public final class PerformanceGuard {
         return guard != null && guard.quarantines.hasTriggered(id);
     }
 
-    /** The current rolling average in milliseconds, or {@code 0.0} before the guard saw two ticks. */
+    /** The current rolling average in milliseconds, or {@code 0.0} before the first sample. */
     public static double averageMillis() {
         PerformanceGuard guard = PerformanceGuard.active;
         return guard == null ? 0.0 : guard.window.averageMillis();

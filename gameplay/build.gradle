@@ -31,11 +31,12 @@ dependencies {
     // 路径相对本工程：gameplay/ -> infinity-port/ -> .Mydata/relay-survival/
     // 运行期由 run/mods/relay-survival-*.jar 提供；代码里用 RelayBridge + isModLoaded 守卫，
     // 没装 relay 时不会加载任何 relay 类（见 RelayBridge 的说明）。
-    // release jar 缺失时回退到 run/mods/ 里的同版本 jar（仅编译期）。
+    // 未提供新版同级工程时继续支持旧版编译期 jar。
     def relayJar = file(project.relay_jar_path)
     if (!relayJar.exists()) {
-        def localRelayJar = file("run/mods/relay-survival-1.46.0.jar")
-        if (localRelayJar.exists()) {
+        def localRelayJar = [file("../../relay-survival/release/relay-survival-1.48.1.jar"),
+                             file("run/mods/relay-survival-1.46.0.jar")].find { it.exists() }
+        if (localRelayJar != null) {
             logger.warn("[gameplay] relay-survival release jar 不存在，回退到 ${localRelayJar}")
             relayJar = localRelayJar
         } else {
@@ -51,9 +52,25 @@ dependencies {
     def bingoJar = file("run/mods/bingo-2.15.1+mc26.3.jar")
     if (bingoJar.exists()) {
         compileOnly files(bingoJar)
+        // Use the same Sequence interface as the bundled Bingo, without shipping Kotlin twice
+        // or requiring an additional Maven download for an offline build.
+        def kotlinStdlib = files(providers.provider {
+            def languageMod = zipTree(bingoJar).matching {
+                include 'META-INF/jars/fabric-language-kotlin-*.jar'
+            }.singleFile
+            zipTree(languageMod).matching {
+                include 'META-INF/jars/kotlin-stdlib-*.jar'
+                exclude 'META-INF/jars/kotlin-stdlib-jdk*.jar'
+            }.singleFile
+        })
+        compileOnly kotlinStdlib
+        testImplementation kotlinStdlib
+        testImplementation files(bingoJar)
     } else {
         logger.warn("[gameplay] 未找到 Bingo jar（${bingoJar}），本次构建跳过 bingo mixin 源码")
         sourceSets.main.java.exclude 'net/jhjack/gameplay/mixin/bingo/**'
+        sourceSets.main.java.exclude 'net/jhjack/gameplay/bingo/BingoInventorySnapshot.java'
+        sourceSets.test.java.exclude 'net/jhjack/gameplay/bingo/BingoInventorySnapshotTest.java'
     }
 
     // 单测 5.10.2；Gradle 9 的 test 需要 JUnit Platform launcher 才能发现测试。

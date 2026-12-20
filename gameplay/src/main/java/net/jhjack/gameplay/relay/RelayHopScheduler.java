@@ -279,6 +279,9 @@ final class RelayHopScheduler {
 
     /** 到期（{@code dueTick <= nowTick}）的队伍，按 teamIndex 升序；<b>不会</b>从队列移除。 */
     List<Integer> dueTeams(int nowTick) {
+        if (pending.isEmpty()) {
+            return List.of();
+        }
         List<Integer> due = new ArrayList<>();
         for (Map.Entry<Integer, Pending> entry : pending.entrySet()) {
             if (entry.getValue().dueTick <= nowTick) {
@@ -371,7 +374,7 @@ final class RelayHopScheduler {
                 sb.append("；");
             }
             int wait = Math.max(0, entry.getValue().dueTick - nowTick);
-            sb.append('#').append(entry.getKey()).append(' ').append(wait).append(" tick 后");
+            sb.append('#').append(entry.getKey() + 1).append(' ').append(wait).append(" tick 后");
         }
         return sb.toString();
     }

@@ -2,17 +2,29 @@ package net.jhjack.infinity.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import java.util.Optional;
 import net.jhjack.infinity.server.RandomDimensions;
 import net.jhjack.infinity.server.SpawnCensus;
 import net.jhjack.infinity.server.SpawnCensusSource;
 import net.jhjack.infinity.worldgen.RandomMobVariants;
+import net.jhjack.infinity.worldgen.random.RandomNoiseChunkGenerator;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.monster.ElderGuardian;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 随机维度的自然生成生物变种（M34，M35 泛化为全生物数据驱动表）在 {@code NaturalSpawner} 的
@@ -52,6 +64,26 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(NaturalSpawner.class)
 public class NaturalSpawnerMixin {
+
+    @Shadow
+    private static WeightedList<MobSpawnSettings.SpawnerData> mobsAt(
+            ServerLevel level, StructureManager structures, ChunkGenerator generator,
+            MobCategory category, BlockPos pos) {
+        throw new AssertionError();
+    }
+
+    // In 26.3 getRandomSpawnMobAt fetches the biome for every category, but only reads
+    // it for REDUCED_WATER_AMBIENT_SPAWNS. Keep that branch entirely vanilla, including
+    // its extra random draw. For the others use vanilla's fortress/structure/table
+    // resolver and the same RNG, without a redundant 8-corner biome lookup.
+    @Inject(method = "getRandomSpawnMobAt", at = @At("HEAD"), cancellable = true, require = 1)
+    private static void infinity$skipUnusedBiomeLookup(ServerLevel level, StructureManager structures,
+            ChunkGenerator generator, MobCategory category, RandomSource random, BlockPos pos,
+            CallbackInfoReturnable<Optional<MobSpawnSettings.SpawnerData>> cir) {
+        if (category != MobCategory.WATER_AMBIENT && generator instanceof RandomNoiseChunkGenerator) {
+            cir.setReturnValue(mobsAt(level, structures, generator, category, pos).getRandom(random));
+        }
+    }
 
     /**
      * {@code spawnCategoryForPosition(MobCategory, ServerLevel, ChunkAccess, BlockPos,

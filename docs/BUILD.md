@@ -1,6 +1,6 @@
 # 构建与环境
 
-本仓库包含三个 Gradle 工程：`mod/`（主模组）、`gameplay/`（玩法子模组）、`bundle/`（整包脚本，非 Gradle 工程）。
+本仓库包含两个 Gradle 工程和一套整包脚本，分别是`mod/`（主模组）、`gameplay/`（玩法子模组）、`bundle/`（整包脚本）。
 统一要求：**JDK 25**、Minecraft **26.3**、Fabric Loader **0.20.1**、Fabric API **0.165.2+26.3**。
 
 ## 1. 主模组 `mod/`
@@ -11,8 +11,8 @@ cd mod
 ./gradlew test           # 仅跑测试
 ```
 
-- 产物：`mod/build/libs/infinity-0.1.1+mc26.3.jar`
-- 测试：`src/test/java`，共 198 个测试类 / 1,487 项（约 30–60 s）。其中金值回归测试会从
+- 产物：`mod/build/libs/infinity-0.1.2+mc26.3.jar`
+- 测试：`src/test/java`，共 200 个测试类 / 1,494 项（约 30–60 s）。其中金值回归测试会从
   `docs/research/` 读取 `06-golden-vectors.jsonl`、`09-generator-vectors.jsonl`、`10-block-pools-116.jsonl`，
   因此请在**仓库根目录**或其子目录运行 Gradle（测试会向上查找 `docs/research/`）。
 - 开发运行：`./gradlew runClient` / `./gradlew runServer`（需要 26.3 dev 环境；首次会下载依赖）。
@@ -30,26 +30,26 @@ cd mod
 
 `gameplay` 在编译期需要三个 jar（均可选部分只影响对应功能）：
 
-1. **主模组**：先构建 `mod`，确保 `mod/build/libs/infinity-0.1.1+mc26.3.jar` 存在（`compileOnly files("../mod/build/libs/...")`）。
-2. **relay-survival**：默认路径 `../../relay-survival/release/relay-survival-1.48.1.jar`
+1. **主模组**：先构建 `mod`，确保 `mod/build/libs/infinity-0.1.2+mc26.3.jar` 存在（`compileOnly files("../mod/build/libs/...")`）。
+2. **relay-survival**：默认路径 `../../relay-survival/build/libs/relay-survival-1.51.0.jar`
    （即把 [relay-survival](https://github.com/wan9fei/relay-survival) 仓库克隆到本仓库的**同级目录**并构建/release），也可用
    `-Prelay_jar_path=<路径>` 覆盖：
    ```bash
    cd gameplay
-   ./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.48.1.jar
+   ./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.51.0.jar
    ```
 3. **Yet Another Minecraft Bingo 2.15.1+mc26.3**：放到
    `gameplay/run/mods/bingo-2.15.1+mc26.3.jar`。缺失时构建仍可通过，但会跳过 Bingo 相关 mixin 源码
    （日志有 WARN），运行时也不能使用 Bingo 玩法。Bingo 是第三方模组，本仓库不附带。
 
-- 产物：`gameplay/build/libs/infinity-gameplay-0.9.34.jar`
-- 测试：34 个测试类 / 321 项（`./gradlew test`）。
+- 产物：`gameplay/build/libs/infinity-gameplay-0.9.35.jar`
+- 测试：41 个测试类 / 340 项（`./gradlew test`）。
 - 开发服务器：`./gradlew runServer`（端口来自 `gradle.properties`：`25566`，RCON `25576`）。
 - 开发客户端：`./gradlew runClient -PgameplayClient`（quickPlay 到本地 25566）。
 
 ## 3. 整合包 `bundle/`
 
-`bundle/build-bundle.ps1` 用 JDK 的 `jar` 工具把四个模组以 Fabric 嵌套 jar（JiJ）方式打包，
+`bundle/build-bundle.ps1` 调用 Python 脚本把五个模组以 Fabric 嵌套 jar（JiJ）方式打包，
 并内嵌 `infinity-bingo` 数据包。依赖：
 
 - `mod/build/libs/infinity-*.jar`
@@ -57,15 +57,15 @@ cd mod
 - `<同级>/relay-survival/build/libs/relay-survival-*.jar`（或 `-Relay` 覆盖）
 - `gameplay/run/mods/bingo-*.jar`（或 `-Bingo` 覆盖）
 - `gameplay/datapacks/infinity-bingo.zip`
-- JDK 17+ 的 `jar` 可执行文件（JDK 25 亦可）
+- Python 3.10+ 和 `bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar`（或 `-PingWheel` 覆盖）
 
 ```powershell
 ./bundle/build-bundle.ps1
 # 自定义路径示例：
-./bundle/build-bundle.ps1 -Gameplay ..\gameplay\build\libs\infinity-gameplay-0.9.34.jar -Bingo ..\gameplay\run\mods\bingo-2.15.1+mc26.3.jar
+./bundle/build-bundle.ps1 -Gameplay ..\gameplay\build\libs\infinity-gameplay-0.9.35.jar -Bingo ..\gameplay\run\mods\bingo-2.15.1+mc26.3.jar
 ```
 
-输出默认 `bundle/dist/JH∞Infinity-0.1.0+mc26.3.jar`。**嵌套清单 `bundle/fabric.mod.json` 里的文件名
+输出默认 `bundle/dist/JH∞Infinity-0.1.2+mc26.3.jar`。**嵌套清单 `bundle/fabric.mod.json` 里的文件名
 必须与实际输入 jar 文件名一致**，否则 Fabric 无法加载嵌套模组；升级子模组版本时请同步修改
 `bundle/fabric.mod.json` 与脚本默认参数。
 
@@ -76,7 +76,7 @@ cd mod
 | 主模组 | `mod/gradle.properties` 的 `mod_version`，`mod/src/main/resources/fabric.mod.json` 用 `${version}` 注入 |
 | gameplay | `gameplay/gradle.properties` 的 `mod_version`，`gameplay/src/main/resources/fabric.mod.json` 用 `${version}` |
 | 整包 | `bundle/fabric.mod.json` 的 `version`；内嵌条目名随子模组版本 |
-| relay | 独立仓库（默认路径 `relay_jar_path` 指向其 release jar） |
+| relay | 独立仓库（默认路径 `relay_jar_path` 指向其 build/libs 产物） |
 
 发布前请确保：`mod` 与 `gameplay` 的测试全部通过、`bundle` 内嵌 jar 文件名和版本一致、
 `docs/research/` 金值向量随测试更新而更新。

@@ -1019,6 +1019,11 @@ public final class DimensionManager {
         return ServerLevelFactory.levels(server).size();
     }
 
+    /** Observation only. Periodic checks must never trigger a landing search or load chunks. */
+    public @org.jspecify.annotations.Nullable BlockPos cachedSpawn(int id) {
+        return spawnById.get(id);
+    }
+
     /**
      * The cached safe spawn of {@code id}, computing it on first use.
      *

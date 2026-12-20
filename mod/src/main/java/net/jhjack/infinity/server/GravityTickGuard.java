@@ -89,7 +89,7 @@ public final class GravityTickGuard {
     private static final boolean DEBUG = Boolean.getBoolean("infinity.debug.gravityTicks");
 
     private static final int MAX_DEBUG_LINES = 200;
-    private static final int SUMMARY_EVERY = 1_000;
+    private static final int SUMMARY_EVERY = DEBUG ? 1_000 : 100_000;
 
     /** The schedule origin of a dropped tick, for the evidence log. */
     public enum Source {

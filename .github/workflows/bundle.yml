@@ -184,8 +184,8 @@ jobs:
             --relay "${{ steps.build-relay.outputs.jar }}" \
             --bingo infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar \
             --pingwheel infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar \
-            --output "infinity-port/bundle/dist/JH∞Infinity-0.1.0+mc26.3.jar" \
-            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-0.1.0+mc26.3.jar" \
+            --output "infinity-port/bundle/dist/JH∞Infinity-0.1.2+mc26.3.jar" \
+            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-0.1.2+mc26.3.jar" \
             --write-checksums
           cat infinity-port/bundle/dist/SHA256SUMS.txt
 
