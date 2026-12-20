@@ -172,7 +172,7 @@ jobs:
           echo "jar=$GP_JAR" >> "$GITHUB_OUTPUT"
           echo "ver=$GP_VER" >> "$GITHUB_OUTPUT"
 
-      - name: Build all-in-one bundle jar
+      - name: Build server and client bundles with verified NoLoadingScreen
         run: |
           mkdir -p infinity-port/bundle/dist
           cp "${{ steps.build-mod.outputs.jar }}" infinity-port/bundle/dist/
@@ -184,8 +184,9 @@ jobs:
             --relay "${{ steps.build-relay.outputs.jar }}" \
             --bingo infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar \
             --pingwheel infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar \
-            --output "infinity-port/bundle/dist/JH∞Infinity-0.1.2+mc26.3.jar" \
-            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-0.1.2+mc26.3.jar" \
+            --output "infinity-port/bundle/dist/JH∞Infinity-0.1.3+mc26.3.jar" \
+            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-0.1.3+mc26.3.jar" \
+            --client-output "infinity-port/bundle/dist/Client-JH-Infinity-0.1.3+mc26.3.jar" \
             --write-checksums
           cat infinity-port/bundle/dist/SHA256SUMS.txt
 
@@ -204,6 +205,12 @@ jobs:
           INF_SHA=$(git -C infinity-port rev-parse --short HEAD)
           {
             echo "## Automated Bundle Build"
+            echo ""
+            echo '**Client** — `Client-JH-Infinity-*.jar` includes the original [NoLoadingScreen 1.3.2 by 小布丁 (BingKKni)](https://github.com/BingKKni/NoLoadingScreen).'
+            echo ""
+            echo '**Dedicated server** — install one of `JH-Infinity-*.jar` or `JH∞Infinity-*.jar`. They are identical and omit NoLoadingScreen.'
+            echo ""
+            echo 'Use one bundle per installation with Fabric API. Do not add duplicate standalone mods.'
             echo ""
             echo "- Trigger: \`${{ github.event_name }}\` (\`${{ github.event.client_payload.relay_ref || github.ref_name }}\`)"
             echo "- \`wan9fei/infinity-port\` commit: \`$INF_SHA\`"

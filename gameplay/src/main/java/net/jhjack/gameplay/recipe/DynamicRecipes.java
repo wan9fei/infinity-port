@@ -33,7 +33,7 @@ import org.slf4j.LoggerFactory;
  *
  * <ol>
  *   <li><b>数据包模式（正常路径，0.9.25+）</b>：把两个配方写成世界数据包
- *       {@code infinity-gameplay-dynamic} 并 {@code server.reloadResources()}，之后合成、原版配方书、
+ *       {@code infinity-gameplay-dynamic}。换卡时优先定向刷新两条配方，之后合成、原版配方书、
  *       客户端同步全部走原版 {@code RecipeManager} 链路（见 {@link DynamicRecipeDatapack}）。</li>
  *   <li><b>运行期注入回退模式</b>：数据包写盘/启用失败时，{@code RecipeManager#getRecipeFor} mixin
  *       （{@link net.jhjack.gameplay.recipe.mixin.RecipeManagerMixin}）直接命中
@@ -43,21 +43,19 @@ import org.slf4j.LoggerFactory;
  *
  * <h2>原版配方书解锁（0.9.30）</h2>
  *
- * <p><b>不再做任何 REI 显示/同步</b>（0.9.18–0.9.29 的 REI 集成已整体移除，{@code fabric.mod.json}
- * 也不再注册 client entrypoint）。热重载成功完成后，在 {@code MinecraftServer} 线程上遍历在线玩家
+ * <p>定向更新或热重载成功完成后，在 {@code MinecraftServer} 线程上遍历在线玩家
  * 调用 {@link ServerPlayer#awardRecipesByKey(List)}，把
  * {@code infinity_gameplay:dynamic_silk_touch_book} / {@code dynamic_experience_bottle}
  * 解锁进原版配方书：
  *
  * <ul>
- *   <li>{@link DynamicRecipeDatapack} 的 {@code whenComplete} 成功后调用
- *       {@link #unlockForOnlinePlayers(MinecraftServer)}（{@code reloadResources()} 是异步的：
- *       必须在完成回调里解锁，重载前 {@code RecipeManager} 里还是旧配方）；</li>
+ *   <li>{@link DynamicRecipeDatapack} 的配方更新完成后调用
+ *       {@link #unlockForOnlinePlayers(MinecraftServer)}；</li>
  *   <li>{@code ServerPlayConnectionEvents.JOIN} 调用 {@link #unlockCurrentFor(ServerPlayer)}
  *       （迟到玩家进服也能拿到；原版 join 时已经发过一次全量配方书）；</li>
  *   <li>tick 每 {@value #CARD_POLL_INTERVAL_TICKS} tick 对所有在线玩家幂等补发一次
  *       （覆盖重载完成后才进服/漏发）；</li>
- *   <li>换卡后配方 id 相同、内容变化：26.3 原版 {@code PlayerList#reloadResources()} 在每次资源重载后
+ *   <li>换卡后配方 id 相同、内容变化，定向更新将替换已知条目。完整重载时，26.3 原版 {@code PlayerList#reloadResources()} 在每次资源重载后
  *       会对全部在线玩家 {@code sendInitialRecipeBook} 全量重发（客户端配方书因此刷新到新内容），
  *       本模组再在重载完成后 award 一次把尚未解锁的玩家补上（幂等，已解锁的玩家不重复发包）。</li>
  * </ul>
@@ -152,6 +150,7 @@ public final class DynamicRecipes {
     }
 
     private static void reset() {
+        DynamicRecipeDatapack.reset();
         server = null;
         pool = null;
         silkTouch = null;
@@ -169,7 +168,7 @@ public final class DynamicRecipes {
     }
 
     /**
-     * {@code END_SERVER_TICK}：每 40 tick 轮询 Bingo 换卡（换卡时重算并写数据包热重载）；
+     * {@code END_SERVER_TICK}：每 40 tick 轮询 Bingo 换卡（换卡时重算并同步动态配方）；
      * 同时给在线玩家幂等补发一次原版配方书解锁（覆盖迟到玩家/漏发）。
      */
     public static void tick(MinecraftServer currentServer) {
@@ -219,12 +218,12 @@ public final class DynamicRecipes {
             current = set;
             boolean identityChanged = previous == null || !previous.identity().equals(set.identity());
             if (identityChanged) {
-                // 换局/换内容：等本次数据包热重载完成后的批量解锁（unlockForOnlinePlayers）。
+                // 换局/换内容：等本次更新完成后的批量解锁（unlockForOnlinePlayers）。
                 lastUnlockIdentity = null;
             }
-            // 数据包模式：把配方写成真正的原版配方（crafting_shapeless）并热重载。
+            // 数据包模式：持久化原版无序配方，已安装时优先定向更新两条记录。
             // 世界种子兜底（无 Bingo 局）不写数据包，避免服务器启动时触发一次无意义的热重载。
-            // 热重载成功完成后（DynamicRecipeDatapack.whenComplete）会自动解锁原版配方书。
+            // 两条应用路径完成校验或重载后都会自动解锁原版配方书。
             boolean datapackApplied = source != DynamicRecipeSet.SOURCE_WORLD
                     && DynamicRecipeDatapack.apply(server, set);
             if (source != DynamicRecipeSet.SOURCE_WORLD && !datapackApplied) {
@@ -255,10 +254,10 @@ public final class DynamicRecipes {
     }
 
     /**
-     * 数据包热重载完成 → 给所有在线玩家解锁本局两个动态配方（原版配方书）。
+     * 配方更新完成 → 给所有在线玩家解锁本局两个动态配方（原版配方书）。
      *
-     * <p>由 {@link DynamicRecipeDatapack} 的 {@code whenComplete} 在服务器线程上调用：
-     * 此时 {@code RecipeManager} 已经是重载后的新记录，{@code byKey} 能取到本局配方。
+     * <p>由 {@link DynamicRecipeDatapack} 在服务器线程上调用：
+     * 此时 {@code RecipeManager} 已经更新，{@code byKey} 能取到本局配方。
      */
     public static void unlockForOnlinePlayers(MinecraftServer currentServer) {
         if (currentServer == null) {
@@ -283,7 +282,7 @@ public final class DynamicRecipes {
             lastUnlockPlayers = players.size();
             lastUnlockAwards = awards;
         }
-        LOG.info("[gameplay] 原版配方书解锁（数据包热重载完成）：在线 {} 名玩家，{} 名收到配方解锁包",
+        LOG.info("[gameplay] 原版配方书解锁：在线 {} 名玩家，{} 名收到配方解锁包",
                 players.size(), awards);
     }
 
@@ -764,7 +763,10 @@ public final class DynamicRecipes {
             }
             @SuppressWarnings("unchecked")
             Recipe<CraftingInput> crafting = (Recipe<CraftingInput>) recipe;
-            ItemStack result = crafting.assemble(set.bookInput());
+            CraftingInput input = expectSilkTouch ? set.bookInput() : set.bottleInput();
+            DynamicRecipePatch.verify(currentServer, hit.get(),
+                    expectSilkTouch ? set.bookRecipe() : set.bottleRecipe(), input);
+            ItemStack result = crafting.assemble(input);
             if (result.isEmpty()) {
                 return "产物为空";
             }
@@ -854,7 +856,7 @@ public final class DynamicRecipes {
     /**
      * {@code /gameplay recipe resync}：强制重写数据包 + 热重载 + 重新解锁原版配方书。
      *
-     * <p>0.9.30 起与 REI 完全无关：清掉「同 identity 不重写」的记忆，强制写盘并热重载；
+     * <p>跳过同一张卡的去重和定向更新，强制写盘并完整重载；
      * 热重载完成（{@code whenComplete}）后会自动对在线玩家重新解锁原版配方书。
      */
     public static String forceResync() {

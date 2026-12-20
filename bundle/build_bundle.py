@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform Jar-in-Jar bundle builder for JH∞Infinity (infinity + gameplay + relay + bingo)."""
+"""Build the JH∞Infinity Fabric bundle and optionally its NoLoadingScreen client variant."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import pathlib
 import re
 import shutil
 import sys
+import time
+import urllib.request
 import zipfile
 
 EXCLUDED_JAR_SUFFIXES = ("-sources.jar", "-dev.jar", "-javadoc.jar", "-shadow.jar")
@@ -24,6 +26,32 @@ PINGWHEEL_SHA512 = (
     "7195d283a6fda15da5c9c3c09c2a687bb7ecac9fb477989d38e474c7fd8860b7"
     "2a39d0796442da9b1b9073e2527ed43395d46b2b690086b512a922df726d9e1c"
 )
+NLS_FILENAME = "NoLoadingScreen-1.3.2-Fabric-26.3.jar"
+NLS_URL = f"https://github.com/BingKKni/NoLoadingScreen/releases/download/v1.3.2/{NLS_FILENAME}"
+NLS_SHA256 = "d58fe20594a79d93cce278faebc59d07d49f4cc3945cc3b0ba5f02f996231806"
+
+
+def load_no_loading_screen(cache: pathlib.Path) -> bytes:
+    """Only the client bundle needs this upstream jar. Pin the exact bytes being embedded."""
+    cached = cache / NLS_FILENAME
+    if cached.is_file():
+        data = cached.read_bytes()
+    else:
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(NLS_URL, timeout=30) as response:
+                    data = response.read()
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** attempt)
+    if hashlib.sha256(data).hexdigest() != NLS_SHA256:
+        raise ValueError(f"Invalid NoLoadingScreen SHA-256. Replace {cached} with the official jar from {NLS_URL}")
+    if not cached.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        cached.write_bytes(data)
+    return data
 
 
 def parse_gradle_properties(props_path: pathlib.Path) -> dict[str, str]:
@@ -75,8 +103,8 @@ def find_latest_jar(
     return candidates[0].resolve()
 
 
-def read_mod_meta(jar_path: pathlib.Path) -> dict:
-    with zipfile.ZipFile(jar_path, "r") as zf:
+def read_mod_meta(data: bytes) -> dict:
+    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
         return json.loads(zf.read("fabric.mod.json").decode("utf-8"))
 
 
@@ -103,29 +131,14 @@ def resolve_relay_project_dir(repo_root: pathlib.Path) -> pathlib.Path | None:
     return None
 
 
-def build_bundle(
-    repo_root: pathlib.Path,
-    infinity_jar: pathlib.Path,
-    gameplay_jar: pathlib.Path,
-    relay_jar: pathlib.Path,
-    bingo_jar: pathlib.Path,
-    pingwheel_jar: pathlib.Path,
+def write_bundle(
+    meta: dict,
+    nested_inputs: dict[str, bytes],
+    licenses_path: pathlib.Path,
     datapack_zip: pathlib.Path,
     output_jar: pathlib.Path,
-    ascii_copy: pathlib.Path | None = None,
-    write_checksums: bool = False,
-) -> dict[str, str]:
-    bundle_dir = repo_root / "bundle"
-    template_meta_path = bundle_dir / "fabric.mod.json"
-    licenses_path = bundle_dir / "THIRD-PARTY-LICENSES.md"
-
-    for required in (infinity_jar, gameplay_jar, relay_jar, bingo_jar, pingwheel_jar, datapack_zip, template_meta_path, licenses_path):
-        if not required.is_file():
-            raise FileNotFoundError(f"Missing required input: {required}")
-
-    meta = json.loads(template_meta_path.read_text(encoding="utf-8"))
-    nested_inputs = [infinity_jar, gameplay_jar, relay_jar, bingo_jar, pingwheel_jar]
-    meta["jars"] = [{"file": f"META-INF/jars/{p.name}"} for p in nested_inputs]
+) -> str:
+    meta = dict(meta, jars=[{"file": f"META-INF/jars/{name}"} for name in nested_inputs])
     rendered_meta = (json.dumps(meta, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
     output_jar.parent.mkdir(parents=True, exist_ok=True)
@@ -156,13 +169,12 @@ def build_bundle(
                 write_entry(info.filename.replace("\\", "/"), zdp.read(info.filename))
 
         nested_hashes: dict[str, tuple[int, str, str]] = {}
-        for jar_path in nested_inputs:
-            data = jar_path.read_bytes()
-            arc = f"META-INF/jars/{jar_path.name}"
+        for name, data in nested_inputs.items():
+            arc = f"META-INF/jars/{name}"
             # Nested jars are already compressed; store uncompressed or deflated cleanly.
             write_entry(arc, data, compress_type=zipfile.ZIP_DEFLATED)
-            mod_info = read_mod_meta(jar_path)
-            nested_hashes[jar_path.name] = (len(data), sha256_bytes(data), f"{mod_info.get('id')}@{mod_info.get('version')}")
+            mod_info = read_mod_meta(data)
+            nested_hashes[name] = (len(data), sha256_bytes(data), f"{mod_info.get('id')}@{mod_info.get('version')}")
 
     # Full integrity verification
     with zipfile.ZipFile(output_jar, "r") as zchk:
@@ -181,23 +193,10 @@ def build_bundle(
     bundle_bytes = output_jar.read_bytes()
     bundle_sha = sha256_bytes(bundle_bytes)
 
-    if ascii_copy is not None and ascii_copy.resolve() != output_jar.resolve():
-        ascii_copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(output_jar, ascii_copy)
-
-    if write_checksums:
-        lines = [f"{bundle_sha}  {output_jar.name}"]
-        if ascii_copy is not None and ascii_copy.resolve() != output_jar.resolve():
-            lines.append(f"{bundle_sha}  {ascii_copy.name}")
-        for jar_path in nested_inputs:
-            _, h, _ = nested_hashes[jar_path.name]
-            lines.append(f"{h}  {jar_path.name}")
-        (output_jar.parent / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
     print(f"BUILT_BUNDLE: {output_jar} ({len(bundle_bytes)} bytes, SHA256={bundle_sha})")
     for name, (size, h, ident) in nested_hashes.items():
         print(f"  NESTED {ident:42s} {size:10d} B  {h}  {name}")
-    return {"bundle_sha256": bundle_sha, "bundle_size": str(len(bundle_bytes))}
+    return bundle_sha
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -209,8 +208,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bingo", type=pathlib.Path, default=None)
     parser.add_argument("--pingwheel", type=pathlib.Path, default=None)
     parser.add_argument("--datapack", type=pathlib.Path, default=repo_root / "gameplay" / "datapacks" / "infinity-bingo.zip")
-    parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.2+mc26.3.jar")
+    parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.3+mc26.3.jar")
     parser.add_argument("--ascii-copy", type=pathlib.Path, default=None)
+    parser.add_argument("--client-output", type=pathlib.Path, help="Also build a client-only jar with NoLoadingScreen")
     parser.add_argument("--write-checksums", action="store_true")
     args = parser.parse_args(argv)
 
@@ -220,18 +220,37 @@ def main(argv: list[str] | None = None) -> int:
     bingo_jar = args.bingo or find_latest_jar([repo_root / "gameplay" / "run" / "mods"], prefix="bingo-")
     pingwheel_jar = args.pingwheel or find_latest_jar([repo_root / "bundle" / "work", repo_root / "gameplay" / "run" / "mods"], prefix="Ping-Wheel-")
 
-    build_bundle(
-        repo_root=repo_root,
-        infinity_jar=infinity_jar,
-        gameplay_jar=gameplay_jar,
-        relay_jar=relay_jar,
-        bingo_jar=bingo_jar,
-        pingwheel_jar=pingwheel_jar,
-        datapack_zip=args.datapack,
-        output_jar=args.output,
-        ascii_copy=args.ascii_copy,
-        write_checksums=args.write_checksums,
-    )
+    if args.client_output and args.client_output.resolve() in {
+        path.resolve() for path in (args.output, args.ascii_copy) if path
+    }:
+        parser.error("--client-output must differ from --output and --ascii-copy")
+    bundle_dir = repo_root / "bundle"
+    meta = json.loads((bundle_dir / "fabric.mod.json").read_text(encoding="utf-8"))
+    licenses = bundle_dir / "THIRD-PARTY-LICENSES.md"
+    inputs = (infinity_jar, gameplay_jar, relay_jar, bingo_jar, pingwheel_jar)
+    jars = {p.name: p.read_bytes() for p in inputs}
+    if len(jars) != len(inputs):
+        parser.error("Nested jars must have distinct filenames")
+    if not args.datapack.is_file() or not licenses.is_file():
+        parser.error("Missing datapack or THIRD-PARTY-LICENSES.md")
+    nls = load_no_loading_screen(bundle_dir / "work") if args.client_output else None
+    server_sha = write_bundle(meta, jars, licenses, args.datapack, args.output)
+    sums = {args.output.name: server_sha}
+    if args.ascii_copy and args.ascii_copy.resolve() != args.output.resolve():
+        args.ascii_copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(args.output, args.ascii_copy)
+        sums[args.ascii_copy.name] = server_sha
+    if args.client_output:
+        client_meta = dict(meta, environment="client", name="20w14∞ All-in-One (Client)",
+                           description="客户端整合包，含 NoLoadingScreen 1.3.2，作者小布丁 (BingKKni)。"
+                                       "https://github.com/BingKKni/NoLoadingScreen",
+                           depends=dict(meta["depends"], minecraft="=26.3"))
+        jars[NLS_FILENAME] = nls
+        sums[args.client_output.name] = write_bundle(client_meta, jars, licenses, args.datapack, args.client_output)
+    if args.write_checksums:
+        sums.update({name: sha256_bytes(data) for name, data in jars.items()})
+        lines = "".join(f"{digest}  {name}\n" for name, digest in sums.items())
+        (args.output.parent / "SHA256SUMS.txt").write_text(lines, encoding="utf-8")
     return 0
 
 

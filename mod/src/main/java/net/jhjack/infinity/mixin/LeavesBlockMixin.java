@@ -1,6 +1,7 @@
 package net.jhjack.infinity.mixin;
 
 import net.jhjack.infinity.InfinityMod;
+import net.jhjack.infinity.server.WorldgenUpdateFreeze;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -42,13 +43,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * protected void randomTick(BlockState, ServerLevel, BlockPos, RandomSource)
  * </pre>
  *
- * <p>Only the decay lives in {@code randomTick}; {@code tick} only re-propagates {@code DISTANCE} and
- * drops nothing, so cancelling here is sufficient and does not leave "zombie" leaves that never
- * update. Vanilla dimensions are untouched (the namespace check is the whole condition), and the
- * leaves of the overworld still decay normally.
+ * <p>The separate scheduled tick only re-propagates DISTANCE. In unobserved random terrain
+ * its setBlockAndUpdate can start a chain across hundreds of blocks of a packed mansion.
+ * Keep local updates, regular dimensions, waterlogging and the freeze opt-out intact.
  */
 @Mixin(LeavesBlock.class)
 public abstract class LeavesBlockMixin {
+
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 1)
+    private void infinity$skipDistantDistanceUpdate(BlockState state, ServerLevel level, BlockPos pos,
+                                                    RandomSource random, CallbackInfo ci) {
+        if (WorldgenUpdateFreeze.unobserved(level, pos)) ci.cancel();
+    }
 
     /**
      * {@code protected void randomTick(BlockState, ServerLevel, BlockPos, RandomSource)}.

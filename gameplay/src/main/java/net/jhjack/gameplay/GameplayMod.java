@@ -1,6 +1,7 @@
 package net.jhjack.gameplay;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -12,6 +13,7 @@ import net.jhjack.gameplay.command.GameplayCommands;
 import net.jhjack.gameplay.recipe.DynamicRecipes;
 import net.jhjack.gameplay.recipe.GameStartRecipeUnlock;
 import net.jhjack.gameplay.relay.RelayBridge;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -50,7 +52,11 @@ public final class GameplayMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTED.register(manager::onServerStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> manager.onServerStopping());
-        ServerTickEvents.END_SERVER_TICK.register(manager::onEndServerTick);
+        // Read the runner after Relay has finished handing off inventory and spectator state.
+        // The order must not depend on which nested jar Fabric initialized first.
+        Identifier afterRelay = Identifier.fromNamespaceAndPath(MOD_ID, "after_relay");
+        ServerTickEvents.END_SERVER_TICK.addPhaseOrdering(Event.DEFAULT_PHASE, afterRelay);
+        ServerTickEvents.END_SERVER_TICK.register(afterRelay, manager::onEndServerTick);
         boolean bingoLoaded = FabricLoader.getInstance().isModLoaded(GameplayPreLaunch.BINGO_MOD_ID);
         if (bingoLoaded) {
             // Bingo 的目标判定钩子在 START_SERVER_TICK，所以计数器必须在那之前推进。

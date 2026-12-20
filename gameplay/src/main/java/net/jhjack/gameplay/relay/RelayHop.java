@@ -28,7 +28,7 @@ import org.slf4j.LoggerFactory;
  *
  * <ol>
  *   <li>挑一个 31-bit 随机 id：跳过硬编码 G 维度、本队最近用过的、其他队当前占用的、已访问过的；</li>
- *   <li>{@code DimensionManager.getOrCreateNow(id)} 建世界（同步，可能 0.1–1.3 s）；</li>
+ *   <li>定时换维复用已准备的世界，紧急换维保留同步创建路径；</li>
  *   <li>{@code PerformanceGuard.ensurePublished} 保证维度已发布，使用临时传送票保护实际落点；</li>
  *   <li>{@code spawnFor(id)} 取安全落点；主模组契约（两格可通过 + 下方可站立）成立时
  *       {@link GameplaySupport#ensureFooting} <b>不动任何方块</b>，只有落点真的不可站时才清理/兜底；</li>
@@ -53,10 +53,10 @@ public final class RelayHop {
     /**
      * 给一支队伍分配并传送进一个新的随机维度。
      *
-     * @param forbidden 不能选的维度 id（其他队当前维度 + 本队当前维度）
+     * @param id 已预热的目标（紧急切维则由调用方直接挑选），不得在这里重新抽取
      * @param recent    本队最近用过的维度（会被追加本次结果；调用方负责裁剪长度）
      */
-    public static Result hopTeam(MinecraftServer server, RelayTeamState team, Set<Integer> forbidden,
+    public static Result hopTeam(MinecraftServer server, RelayTeamState team, int id,
             Deque<Integer> recent, GameplayConfig.Relay cfg) {
         DimensionManager manager = InfinityMod.manager();
         if (manager == null || manager.server() != server) {
@@ -69,7 +69,6 @@ public final class RelayHop {
         }
         ServerPlayer runner = team.member(team.runnerId);
 
-        int id = pickDimensionId(manager, team.teamIndex, forbidden, recent, cfg);
         LOG.info("[gameplay] relay 队伍 {}（{}）选定新维度 id={}（{}），接力者 {}",
                 team.teamIndex, team.teamName, id, DimensionManager.dimensionName(id), runner.getScoreboardName());
 
@@ -93,23 +92,26 @@ public final class RelayHop {
             return null;
         }
 
-        int moved = 0;
+        // Commit the assignment only once the runner has arrived. Leave spectators and the
+        // respawn anchor untouched if a third-party teleport hook refuses the transfer.
+        if (runner.isRemoved() || !teleport(runner, level, spawn, "接力换维")) return null;
+        int moved = 1;
         int skipped = 0;
         for (ServerPlayer member : team.members) { // immutable RelayTeamState snapshot
             if (member == null || member.isRemoved()) {
                 continue;
             }
-            boolean isRunner = member.getUUID().equals(team.runnerId);
-            if (!isRunner && !cfg.moveSpectators) {
+            if (member.getUUID().equals(team.runnerId)) continue;
+            if (!cfg.moveSpectators) {
                 skipped++;
                 continue;
             }
-            if (!isRunner && member.gameMode() != GameType.SPECTATOR) {
+            if (member.gameMode() != GameType.SPECTATOR) {
                 // 同队但不是接力者、也不是旁观（等待中的队友）：不动，交给 relay 自己管理。
                 skipped++;
                 continue;
             }
-            if (teleport(member, level, spawn, isRunner ? "接力换维" : "队友随行（旁观）")) {
+            if (teleport(member, level, spawn, "队友随行（旁观）")) {
                 moved++;
             }
         }
@@ -139,7 +141,7 @@ public final class RelayHop {
      * <p>排除：硬编码 G 维度（可配）、本队最近用过的、其他队当前占用的、主模组已注册/已建好的
      * （= 本次服务器会话里已经访问过的）。兜底：128 次都失败时放宽到「只排除 special 与其他队占用」。
      */
-    private static int pickDimensionId(DimensionManager manager, int teamIndex, Set<Integer> forbidden,
+    static int pickDimensionId(DimensionManager manager, int teamIndex, Set<Integer> forbidden,
             Deque<Integer> recent, GameplayConfig.Relay cfg) {
         for (int attempt = 0; attempt < PICK_ATTEMPTS; attempt++) {
             int candidate = ThreadLocalRandom.current().nextInt() & 0x7FFFFFFF;
@@ -169,7 +171,7 @@ public final class RelayHop {
             }
             return candidate;
         }
-        return ThreadLocalRandom.current().nextInt() & 0x7FFFFFFF;
+        throw new IllegalStateException("Could not reserve a distinct dimension for team " + teamIndex);
     }
 
     /** 主模组没有缓存落点时的兜底（正常路径不会走到这里）。 */
@@ -206,6 +208,18 @@ public final class RelayHop {
                 LOG.warn("[gameplay] relay 传送 {} 到 {} 返回 null（{}）",
                         player.getScoreboardName(), level.dimension().identifier(), reason);
                 return false;
+            }
+            // Vanilla has sent respawn, position and cache center and registered
+            // the tracking view. Flush its nearest-first batch in this tick if
+            // the central chunk is pending. Respect the client's batch credit.
+            // A transport failure must never roll back an already committed move.
+            try {
+                var sender = moved.connection.chunkSender;
+                if (moved.level() == level && sender.isPending(moved.chunkPosition().pack())) {
+                    sender.sendNextChunks(moved);
+                }
+            } catch (RuntimeException ex) {
+                LOG.warn("[gameplay] 首批区块交给常规发送队列继续处理", ex);
             }
             LOG.info("[gameplay] relay 传送 {} -> {} @ ({}, {}, {})（{}）",
                     player.getScoreboardName(), level.dimension().identifier(),

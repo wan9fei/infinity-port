@@ -16,9 +16,10 @@ param(
     [string]$PingWheel = "",
     [string]$DataPack  = "",
     # U+221E INFINITY SIGN is written via char code so Windows PowerShell 5.1 never mangles it.
-    [string]$Output    = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.2+mc26.3.jar",
+    [string]$Output    = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.3+mc26.3.jar",
     [string]$AsciiCopy = "",
-    [switch]$WriteChecksums
+    [switch]$WriteChecksums,
+    [string]$ClientOutput = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,7 @@ if ($Bingo)     { $cli += @('--bingo', $Bingo) }
 if ($PingWheel) { $cli += @('--pingwheel', $PingWheel) }
 if ($DataPack)  { $cli += @('--datapack', $DataPack) }
 if ($AsciiCopy) { $cli += @('--ascii-copy', $AsciiCopy) }
+if ($ClientOutput) { $cli += @('--client-output', $ClientOutput) }
 if ($WriteChecksums) { $cli += '--write-checksums' }
 
 & $py.Source @cli

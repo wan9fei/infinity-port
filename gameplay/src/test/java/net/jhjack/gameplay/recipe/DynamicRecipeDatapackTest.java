@@ -58,7 +58,7 @@ class DynamicRecipeDatapackTest {
         assertNotNull(DynamicRecipeDatapack.statusText());
         assertFalse(DynamicRecipeDatapack.statusText().isEmpty());
         assertFalse(DynamicRecipeDatapack.isActive(), "未 apply 前不应标记为数据包模式");
-        DynamicRecipeDatapack.resetForTest();
+        DynamicRecipeDatapack.reset();
         assertFalse(DynamicRecipeDatapack.isActive());
         assertFalse(DynamicRecipeDatapack.isReloadPending());
     }

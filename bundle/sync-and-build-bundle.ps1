@@ -15,7 +15,8 @@ param(
     [switch]$SyncToPcl,
     [string]$RelayDir   = "",
     [string]$PclModsDir = "D:\.MinecraftJHJack\PCL.PCL2\.minecraft\versions\26.3-Fabric-hsds\mods",
-    [string]$Output     = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.2+mc26.3.jar"
+    [string]$Output     = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.3+mc26.3.jar",
+    [string]$ClientOutput = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -123,20 +124,33 @@ function Ensure-PingWheelJar([string]$TargetPath) {
 if ($FromGitHubRelease) {
     Write-Host "[release] Fetching bundle-latest metadata from wan9fei/infinity-port..."
     $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/wan9fei/infinity-port/releases/tags/bundle-latest' -Headers @{ 'User-Agent' = 'infinity-bundle-sync' }
-    $asset = $rel.assets | Where-Object { $_.name -like 'JH*Infinity*.jar' } | Select-Object -First 1
-    if (-not $asset) { throw 'No bundle jar asset found in GitHub release bundle-latest' }
-    Write-Host "[release] Downloading $($asset.name) ($($asset.size) B)..."
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $Output -UseBasicParsing
+    $targets = @(@{ Pattern = 'JH-Infinity-*.jar'; Path = $Output })
+    if ($ClientOutput) {
+        if ([IO.Path]::GetFullPath($Output) -eq [IO.Path]::GetFullPath($ClientOutput)) { throw 'Client and server outputs must differ' }
+        $targets += @{ Pattern = 'Client-JH-Infinity-*.jar'; Path = $ClientOutput }
+    }
     $sumAsset = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
-    if ($sumAsset) {
-        $sumsPath = Join-Path $distDir 'SHA256SUMS.txt'
-        Invoke-WebRequest -Uri $sumAsset.browser_download_url -OutFile $sumsPath -UseBasicParsing
-        $expectedLine = Get-Content -LiteralPath $sumsPath | Where-Object { $_ -match "\s$([regex]::Escape($asset.name))$" } | Select-Object -First 1
-        if ($expectedLine) {
-            $expectedHash = ($expectedLine -split '\s+')[0].ToUpperInvariant()
-            $actualHash = (Get-FileHash -LiteralPath $Output -Algorithm SHA256).Hash.ToUpperInvariant()
+    if (-not $sumAsset) { throw 'Missing release SHA256SUMS.txt' }
+    $sumsPath = Join-Path $distDir 'SHA256SUMS.txt'
+    Invoke-WebRequest -Uri $sumAsset.browser_download_url -OutFile $sumsPath -UseBasicParsing
+    foreach ($target in $targets) {
+        $asset = $rel.assets | Where-Object { $_.name -like $target.Pattern } | Select-Object -First 1
+        if (-not $asset) { throw "No release found for $($target.Pattern)" }
+        $expectedLine = Get-Content -Encoding UTF8 -LiteralPath $sumsPath | Where-Object { $_ -match "\s$([regex]::Escape($asset.name))$" } | Select-Object -First 1
+        if (-not $expectedLine) { throw "Missing checksum for $($asset.name)" }
+        $expectedHash = ($expectedLine -split '\s+')[0].ToUpperInvariant()
+        Write-Host "[release] Downloading $($asset.name) ($($asset.size) B)..."
+        $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($target.Path)
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        $temp = "$destination.$([guid]::NewGuid()).tmp"
+        try {
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $temp -UseBasicParsing
+            $actualHash = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash.ToUpperInvariant()
             if ($actualHash -ne $expectedHash) { throw "Bundle SHA-256 mismatch: $actualHash != $expectedHash" }
+            Move-Item -LiteralPath $temp -Destination $destination -Force
             Write-Host "[release] Verified bundle SHA-256: $actualHash"
+        } finally {
+            if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
         }
     }
     if ($SyncToPcl) {
@@ -223,6 +237,8 @@ Write-Host "`n[bundle] Packaging bundle jar..."
 $py = Get-Command python -ErrorAction SilentlyContinue
 if (-not $py) { $py = Get-Command python3 -ErrorAction SilentlyContinue }
 if (-not $py) { throw 'python is required to run bundle/build_bundle.py' }
+$extraArgs = @()
+if ($ClientOutput) { $extraArgs += @('--client-output', $ClientOutput) }
 & $py.Source (Join-Path $PSScriptRoot 'build_bundle.py') `
     --infinity $infinityJar `
     --gameplay $gameplayJar `
@@ -230,7 +246,7 @@ if (-not $py) { throw 'python is required to run bundle/build_bundle.py' }
     --bingo $bingoPath `
     --pingwheel $pingWheelPath `
     --output $Output `
-    --write-checksums
+    --write-checksums @extraArgs
 if ($LASTEXITCODE -ne 0) { throw 'bundle packaging failed' }
 
 if ($SyncToPcl) {

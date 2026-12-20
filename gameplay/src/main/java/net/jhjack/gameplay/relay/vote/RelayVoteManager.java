@@ -502,8 +502,7 @@ public final class RelayVoteManager {
                 source.sendFailure(Component.literal("换维 · " + result.message()));
                 return 0;
             }
-            source.sendSuccess(() -> Component.literal("换维 · " + result.teamName()
-                    + " 已使用本轮机会").withStyle(ChatFormatting.AQUA), false);
+            source.sendSuccess(() -> Component.literal("换维 · " + result.message()).withStyle(ChatFormatting.AQUA), false);
             return 1;
         } catch (Throwable t) {
             LOG.warn("[gameplay] /relay switch 处理异常: {}", t.toString());
@@ -610,7 +609,7 @@ public final class RelayVoteManager {
         TALLY.clear();
         cooldownUntilTick = voteTick + VoteSkipPolicy.cooldownTicks(gate.config().relay.voteSkipCooldownSeconds);
         String teamNames = describeTeamNames(evaluation.teams());
-        LOG.info("[gameplay] /relay vote 全票通过（{}）：{} 支队伍已排队立即跳维；冷却 {} 秒",
+        LOG.info("[gameplay] /relay vote 全票通过（{}）：{} 支队伍已排队 5 秒后跳维；冷却 {} 秒",
                 teamNames, result.queuedTeams(), Math.max(0, gate.config().relay.voteSkipCooldownSeconds));
         broadcast(currentServer, "投票 · " + result.message(), ChatFormatting.GREEN);
     }
@@ -667,7 +666,7 @@ public final class RelayVoteManager {
         }
 
         if (evaluation.passed()) {
-            lines.add("全部队伍已同意：等待跳维（本 tick 结束时执行，仅换维度、不结束回合）。");
+            lines.add("全部队伍已同意，换维前将预热 5 秒。");
         } else {
             lines.add("尚未全票通过：" + evaluation.summary() + "。");
         }

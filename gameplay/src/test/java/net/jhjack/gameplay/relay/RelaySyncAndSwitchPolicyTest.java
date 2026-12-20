@@ -82,8 +82,8 @@ class RelaySyncAndSwitchPolicyTest {
             }
             // 第 1500 tick 触发全员 /relay vote
             if (tick == 1500) {
-                scheduler.queueNow(0, tick, RelayHopScheduler.HopReason.VOTE);
-                scheduler.queueNow(1, tick, RelayHopScheduler.HopReason.VOTE);
+                scheduler.queueCommand(0, tick, RelayHopScheduler.HopReason.VOTE);
+                scheduler.queueCommand(1, tick, RelayHopScheduler.HopReason.VOTE);
             }
             // 单人队走表
             soloLeft--;

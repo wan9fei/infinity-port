@@ -285,8 +285,8 @@ class RelayHopSchedulerTest {
         queue.queue(0, 130);
         queue.queue(1, 90);
         String text = queue.describe(50);
-        assertTrue(text.contains("#1 80 tick"), text);
-        assertTrue(text.contains("#2 40 tick"), text);
+        assertTrue(text.contains("#1 HANDOVER 80 tick"), text);
+        assertTrue(text.contains("#2 HANDOVER 40 tick"), text);
         assertTrue(text.contains("40 tick"), text);   // 90 - 50
         assertTrue(text.contains("80 tick"), text);   // 130 - 50
     }

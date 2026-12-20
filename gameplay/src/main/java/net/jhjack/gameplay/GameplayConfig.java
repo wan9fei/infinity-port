@@ -411,18 +411,16 @@ public final class GameplayConfig {
         /** 每支队伍最近用过的维度不重复（按队伍记录，0 = 不去重）。 */
         public int avoidRecentPerTeam = 3;
 
-        /** 交接后延迟多少 tick 再跳维（给 relay 自己的交接传送/旁观切换让路）。 */
+        /** 未提前预热的交接需要等多少 tick 再尝试换维。已预热的交接直接检查落点。 */
         public int hopDelayTicks = 10;
 
         /**
          * 最小换维间隔（秒）：<b>只对非 Bingo 模式生效</b>（{@code relay.bingoOnly=false} 且当前不是
          * Bingo 时）。0.9.18 起语义从「丢弃交接」改为「延后执行」：同一队伍相邻两次交接间隔小于该值时，
          * 本次交接<b>仍然会排队</b>，但要等到 {@code 上次跳维 tick + 该值 * 20} 才真正换新维度；
-         * Bingo 模式下本项被忽略（每回合换新维度是硬规则，手动 {@code /relay skip} 连发也必须每次换维）。
+         * Bingo 模式下本项被忽略。手动 skip/back/remove 不触发自然交接换维。
          *
-         * <p>每次新建维度都要同步生成到达区块（实测平均 885 ms，占整个 build 的 98%），
-         * 再加上整队 5 人同时到新区域流式加载区块；非 Bingo 模式每 20 秒一次就会顶到 watchdog，
-         * 因此保留这个性能节流。设为 {@code 0} = 完全关闭节流（任何模式每次交接都立刻换新世界）。
+         * <p>设为 {@code 0} 可关闭节流。到达区块仍需预热完成，服务器才会传送队伍。
          */
         public int hopMinIntervalSeconds = 30;
 

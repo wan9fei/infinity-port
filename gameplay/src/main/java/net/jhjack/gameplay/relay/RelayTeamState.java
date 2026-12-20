@@ -44,6 +44,9 @@ public final class RelayTeamState {
 
     /** 本回合总时长 tick；无法获取时为 -1。 */
     public final int turnTotalTicks;
+    final int startCountdownSeconds;
+    /** Identity only, for a stop/restart inside one server tick. No static reference to Relay. */
+    final Object runtime;
 
     public RelayTeamState(int teamIndex, String teamName, UUID runnerId, boolean running, boolean waiting,
             List<ServerPlayer> members, List<UUID> order) {
@@ -59,6 +62,15 @@ public final class RelayTeamState {
     public RelayTeamState(int teamIndex, String teamName, UUID runnerId, boolean running, boolean waiting,
             List<ServerPlayer> members, List<UUID> order, String phase,
             int remainingTicks, int turnTotalTicks) {
+        this(teamIndex, teamName, runnerId, running, waiting, members, order, phase, remainingTicks,
+                turnTotalTicks, 0, null);
+    }
+
+    RelayTeamState(int teamIndex, String teamName, UUID runnerId, boolean running, boolean waiting,
+            List<ServerPlayer> members, List<UUID> order, String phase,
+            int remainingTicks, int turnTotalTicks, int startCountdownSeconds, Object runtime) {
+        this.startCountdownSeconds = startCountdownSeconds;
+        this.runtime = runtime;
         this.phase = phase;
         this.teamIndex = teamIndex;
         this.teamName = teamName == null ? ("team" + teamIndex) : teamName;

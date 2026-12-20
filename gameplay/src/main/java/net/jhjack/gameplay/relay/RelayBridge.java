@@ -126,10 +126,31 @@ public final class RelayBridge {
                     runtime.isWaiting(),
                     runtime.onlineMembers(),
                     runtime.order(), runtime.phase().name(),
-                    remTicks, totalTicks));
+                    remTicks, totalTicks, runtime.countdownSeconds(), runtime));
         }
         out.sort((a, b) -> Integer.compare(a.teamIndex, b.teamIndex));
         return out;
+    }
+
+    private static final class SwitchHudApi {
+        static final java.lang.reflect.Method UPDATE = find();
+        private static java.lang.reflect.Method find() {
+            try {
+                return RelayRuntime.class.getMethod("updateDimensionSwitchCountdown", int.class);
+            } catch (ReflectiveOperationException | LinkageError ex) {
+                return null;
+            }
+        }
+    }
+
+    static boolean publishSwitchCountdown(Object runtime, int seconds) {
+        if (runtime == null || SwitchHudApi.UPDATE == null) return false;
+        try {
+            return Boolean.TRUE.equals(SwitchHudApi.UPDATE.invoke(runtime, seconds));
+        } catch (ReflectiveOperationException ex) {
+            LOG.debug("[gameplay] relay switch HUD unavailable", ex);
+            return false;
+        }
     }
 
     // Resolve both optional hooks together: a legacy relay must retain its actionbar fallback.

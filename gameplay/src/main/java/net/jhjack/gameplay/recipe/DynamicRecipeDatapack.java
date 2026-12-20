@@ -16,7 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 把「每局动态配方」写成<b>世界数据包</b>并热重载（0.9.25；0.9.30 起配原版配方书解锁）。
+ * 把「每局动态配方」写成<b>世界数据包</b>，已有的两条配方在主线程定向更新。
  *
  * <h2>为什么用数据包</h2>
  *
@@ -25,7 +25,7 @@ import org.slf4j.LoggerFactory;
  * {@code RecipeManager} 的 {@code byKey} 里、{@code isSpecial()=true}、无法解锁进原版配方书。
  *
  * <p>数据包方案让两个配方成为<b>真正的原版配方</b>（{@code minecraft:crafting_shapeless}）：
- * 合成、原版配方书、客户端配方同步全部走原版链路；每局只需要「重写 2 个 JSON + 一次数据包热重载」。
+ * 合成、原版配方书、客户端配方同步全部走原版链路，换种时沿用固定的配方和显示 ID。
  *
  * <h2>内容</h2>
  *
@@ -39,14 +39,14 @@ import org.slf4j.LoggerFactory;
  *       玻璃瓶 + N 种材料 → {@code experience_bottle}。</li>
  * </ul>
  *
- * <p>写入后：{@code PackRepository#reload()} 重新发现 → {@code addPack} 启用 → {@code MinecraftServer#reloadResources}
+ * <p>首次加载、手动 resync 或定向校验失败时：{@code PackRepository#reload()} 重新发现 → {@code addPack} 启用 → {@code MinecraftServer#reloadResources}
  * 热重载（会重建 {@code RecipeManager} 并把配方同步给所有客户端）。
  *
- * <h2>0.9.30：热重载完成后解锁原版配方书（不再有 REI 逻辑）</h2>
+ * <h2>原版配方书同步</h2>
  *
- * <p>{@code reloadResources()} 是<b>异步</b>的：调用返回时 {@code RecipeManager} 里可能还是旧配方，
- * 因此解锁动作必须放在返回 future 的 {@code whenComplete} 回调里（本类已经 {@code server.execute}
- * 切回服务器主线程）。回调成功后调用 {@link DynamicRecipes#unlockForOnlinePlayers(MinecraftServer)}：
+ * <p>26.3 在主线程调用 {@code reloadResources()} 时会阻塞到加载完成。
+ * 定向更新跳过整服重载，已解锁条目用增量配方书包刷新。两条路径完成后都调用
+ * {@link DynamicRecipes#unlockForOnlinePlayers(MinecraftServer)}：
  *
  * <ul>
  *   <li>遍历在线玩家 {@code ServerPlayer#awardRecipesByKey(book/bottle key)}，解锁进原版配方书；</li>
@@ -76,7 +76,6 @@ public final class DynamicRecipeDatapack {
     private static volatile boolean active;
     private static volatile boolean reloadPending;
     private static String lastWrittenIdentity;
-    private static long lastApplyAtMs;
 
     private DynamicRecipeDatapack() {}
 
@@ -93,36 +92,32 @@ public final class DynamicRecipeDatapack {
     /** 状态行（{@code /gameplay recipe} 用）。 */
     public static String statusText() {
         if (active) {
-            return "数据包模式（" + DIR_NAME + "，第 " + (lastWrittenIdentity == null ? "?" : "1")
-                    + " 局）" + (reloadPending ? "，热重载进行中" : "");
+            return "数据包模式（" + DIR_NAME + "）" + (reloadPending ? "，热重载进行中" : "");
         }
         return "运行期注入模式（数据包未启用，回退到 mixin）";
     }
 
     /**
-     * 写入数据包并热重载。
+     * 持久化并应用配方。连续换卡不能因时间间隔过短而丢掉最后一张卡。
      *
      * @return 是否写入成功（失败时回退到 mixin 路径）
      */
     public static boolean apply(MinecraftServer server, DynamicRecipeSet set) {
+        return apply(server, set, false);
+    }
+
+    private static boolean apply(MinecraftServer server, DynamicRecipeSet set, boolean forceReload) {
         if (server == null || set == null) {
             return false;
         }
         String identity = set.identity();
-        if (identity.equals(lastWrittenIdentity)) {
-            return active;
+        if (!forceReload && active && identity.equals(lastWrittenIdentity)) {
+            return true;
         }
-        // 简单节流：两次写入至少间隔 3 秒，避免换卡瞬间连续两次全量重载。
-        long now = System.currentTimeMillis();
-        if (now - lastApplyAtMs < 3_000L && lastWrittenIdentity != null) {
-            return active;
-        }
-        lastApplyAtMs = now;
 
         try {
             Path root = server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(DIR_NAME);
             writePack(root, set);
-            lastWrittenIdentity = identity;
         } catch (Throwable t) {
             LOG.warn("[gameplay] 写入动态配方数据包失败，回退到运行期注入：{}", t.toString());
             active = false;
@@ -130,6 +125,22 @@ public final class DynamicRecipeDatapack {
         }
 
         try {
+            if (!forceReload && isEnabled(server) && !reloadPending) {
+                long start = System.nanoTime();
+                // Suppress the special-recipe fallback while testing native RecipeManager lookups.
+                active = true;
+                try {
+                    DynamicRecipePatch.apply(server, set);
+                    lastWrittenIdentity = identity;
+                    LOG.info("[gameplay] 动态配方定向更新 2/2（seed={}，{} ms），保留原版配方书显示 ID",
+                            set.seed(), (System.nanoTime() - start) / 1_000_000L);
+                    DynamicRecipes.unlockForOnlinePlayers(server);
+                    ReiDynamicRecipeSync.onDatapackReloaded(server);
+                    return true;
+                } catch (RuntimeException | LinkageError ex) {
+                    LOG.warn("[gameplay] 无法验证两条动态配方，改用完整数据包重载：{}", ex.toString());
+                }
+            }
             PackRepository repo = server.getPackRepository();
             repo.reload();
             boolean alreadySelected = repo.getSelectedIds().contains(PACK_ID);
@@ -147,12 +158,10 @@ public final class DynamicRecipeDatapack {
                             active = false;
                             return;
                         }
+                        lastWrittenIdentity = identity;
                         LOG.info("[gameplay] 动态配方数据包已热重载（{}）：{}；{}",
                                 set.seedSourceText(), set.bookMaterialLine(), set.bottleMaterialLine());
-                        // 0.9.30：热重载完成后用原版 API 解锁配方书（REI 显示/同步逻辑已整体移除）。
-                        // 必须在 whenComplete 里做：reloadResources 是异步的，调用前 RecipeManager 还是旧记录；
-                        // whenComplete 时原版 PlayerList#reloadResources 已对在线玩家重发过全量配方书，
-                        // 这里 awardRecipesByKey 只补解锁「还没解锁这两个配方」的玩家（幂等）。
+                        // 原版已刷新全部已解锁的条目，只需补齐尚未解锁的配方。
                         DynamicRecipes.unlockForOnlinePlayers(server);
                         ReiDynamicRecipeSync.onDatapackReloaded(server);
                     }));
@@ -226,9 +235,7 @@ public final class DynamicRecipeDatapack {
 
     /** 强制重写（忽略「同 identity 不重写」记忆），{@code /gameplay recipe resync} 用。 */
     public static void forceRewrite(MinecraftServer server, DynamicRecipeSet set) {
-        lastWrittenIdentity = null;
-        lastApplyAtMs = 0L;
-        apply(server, set);
+        apply(server, set, true);
     }
 
     /** 该数据包是否已被启用（诊断用）。 */
@@ -239,11 +246,10 @@ public final class DynamicRecipeDatapack {
         return server.getPackRepository().getSelectedIds().contains(PACK_ID);
     }
 
-    /** 单测/重载用。 */
-    static void resetForTest() {
+    /** 世界切换时不能沿用上一服的已安装标记。 */
+    static void reset() {
         active = false;
         reloadPending = false;
         lastWrittenIdentity = null;
-        lastApplyAtMs = 0L;
     }
 }

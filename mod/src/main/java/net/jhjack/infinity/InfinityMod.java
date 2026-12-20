@@ -352,6 +352,7 @@ public final class InfinityMod implements ModInitializer {
         if (current == null || current.server() != server) {
             return;
         }
+        current.beginWarmupTick();
         current.flushPortalRequests();
     }
 
@@ -365,6 +366,7 @@ public final class InfinityMod implements ModInitializer {
         // tick. Now that tickChildren has finished iterating MinecraftServer.levels, creating the
         // level synchronously and teleporting the entity is safe (and happens in this same tick).
         PendingTeleports.flush(server);
+        current.tickWarmups();
     }
 
     private static void onServerStopping(MinecraftServer server) {

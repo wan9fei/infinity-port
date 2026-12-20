@@ -138,6 +138,15 @@ public final class WorldgenUpdateFreeze {
         return !(nearestPlayerDistanceSqr <= limit);
     }
 
+    /** Same observation boundary as shape/flow freezing. Used only by random terrain. */
+    public static boolean unobserved(ServerLevel level, BlockPos pos) {
+        if (!InfinityConfig.worldgenUpdateFreeze() || !RandomDimensions.isRandomDimension(level)) {
+            return false;
+        }
+        int radius = InfinityConfig.worldgenFreezeRadius();
+        return radius > 0 && farFromPlayers(radius, GravityFreezeRadius.nearestPlayerDistanceSqr(level, pos));
+    }
+
     // ---------------------------------------------------------------------------------------
     // The in-game entry points
     // ---------------------------------------------------------------------------------------

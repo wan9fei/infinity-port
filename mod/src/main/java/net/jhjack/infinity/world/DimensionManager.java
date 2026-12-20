@@ -189,6 +189,7 @@ public final class DimensionManager {
      * available (a data-pack-less test setup); the dimension then simply gets vanilla structure sets.
      */
     private final GeneratedStructureRegistry generatedStructures;
+    private final ArrivalWarmups warmups = new ArrivalWarmups(this);
 
     public DimensionManager(MinecraftServer server, InfinityStore store) {
         this.server = server;
@@ -634,7 +635,9 @@ public final class DimensionManager {
             return present;
         }
 
-        ServerLevel level = build(id, computeSpawn);
+        // Restore fixed special-dimension platforms exactly as before. Only the
+        // separate warmup path defers them until its loading ticket is ready.
+        ServerLevel level = build(id, computeSpawn || SpecialDimensions.forId(id) != null);
         insertIntoLevels(level);
         if (markSeen) {
             store.markVisitedAndSave(id);
@@ -742,7 +745,7 @@ public final class DimensionManager {
      * (G06: a platform at y=30 in the void); otherwise {@link SpawnFinder} runs exactly as it does for
      * a random dimension.
      */
-    private ServerLevel buildSpecial(int id, SpecialDimension special) {
+    private ServerLevel buildSpecial(int id, SpecialDimension special, boolean computeSpawn) {
         long startedAt = System.nanoTime();
         DimensionSpec spec = DimensionSpec.from(id);
         Holder.Reference<DimensionType> holder = ensureType(id);
@@ -778,14 +781,17 @@ public final class DimensionManager {
         builtById.put(id, level);
         long levelAt = System.nanoTime();
 
-        BlockPos spawn = special.spawn();
-        if (spawn != null) {
-            if (special.platformAtSpawn()) {
-                placePlatform(level, spawn, special.platformBlock());
+        BlockPos spawn = null;
+        if (computeSpawn) {
+            spawn = special.spawn();
+            if (spawn != null) {
+                if (special.platformAtSpawn()) {
+                    placePlatform(level, spawn, special.platformBlock());
+                }
+                spawnById.put(id, spawn);
+            } else {
+                spawn = safeSpawn(level, id);
             }
-            spawnById.put(id, spawn);
-        } else {
-            spawn = safeSpawn(level, id);
         }
         long spawnAt = System.nanoTime();
 
@@ -876,7 +882,7 @@ public final class DimensionManager {
     private ServerLevel build(int id, boolean computeSpawn) {
         SpecialDimension special = SpecialDimensions.forId(id);
         if (special != null) {
-            return buildSpecial(id, special);
+            return buildSpecial(id, special, computeSpawn);
         }
         long startedAt = System.nanoTime();
         DimensionSpec spec = DimensionSpec.from(id);
@@ -991,6 +997,86 @@ public final class DimensionManager {
             }
         }
         return names.isEmpty() ? "none" : String.join(", ", names);
+    }
+
+    /** Queue only. All registry changes run on this server's thread after the level loop. */
+    public void requestWarmup(int id) { warmups.request(id); }
+    public boolean warmupReady(int id) { return warmups.ready(id); }
+    public boolean warmupFailed(int id) { return warmups.failed(id); }
+    public void cancelWarmup(int id) { warmups.cancel(id); }
+    public void beginWarmupTick() { warmups.beginTick(); }
+    public void tickWarmups() { warmups.tick(); }
+
+    // Registration and insertion must never happen in chunk workers. Limit each batch
+    // of generated biomes, including their wrapper structures and client updates.
+    List<Integer> warmupBiomes(int id) {
+        ensureType(id);
+        SpecialDimension special = SpecialDimensions.forId(id);
+        if (!RandomBiomeRegistry.generatedEnabled()
+                || (special != null && !special.usesGeneratedBiomes())) {
+            return List.of();
+        }
+        return biomePlan(DimensionSpec.from(id)).generatedOldIds();
+    }
+
+    void warmupBatch(int id, List<Integer> ids) {
+        broadcastBiomes(generatedBiomes.ensureAll(ids));
+        if (generatedStructures != null && GeneratedStructureRegistry.enabled()
+                && !planFor(id).packedVoid()) {
+            for (int oldId : ids) {
+                Holder.Reference<Biome> biome = generatedBiomes.lookup(oldId);
+                if (biome != null) generatedStructures.ensure(oldId, biome);
+            }
+        }
+    }
+
+    ServerLevel openForWarmup(int id) {
+        ServerLevel level = levelDirect(id);
+        if (level == null) {
+            level = build(id, false);
+            insertIntoLevels(level);
+        }
+        // Only the eventual getOrCreateNow on transfer updates visited history.
+        return level;
+    }
+
+    BlockPos warmupOrigin(int id) {
+        BlockPos cached = spawnById.get(id);
+        if (cached != null) return cached;
+        SpecialDimension special = SpecialDimensions.forId(id);
+        return special != null && special.spawn() != null ? special.spawn() : BlockPos.ZERO;
+    }
+
+    ArrivalPortal.LandingScan warmupScan(ServerLevel level, int id, BlockPos origin) {
+        SpecialDimension special = SpecialDimensions.forId(id);
+        if (special != null && special.spawn() != null) {
+            if (special.platformAtSpawn() && !spawnById.containsKey(id)) {
+                placePlatform(level, origin, special.platformBlock());
+            }
+            if (SpawnFinder.isLandingSafe(level, origin)) {
+                spawnById.put(id, origin);
+                return null;
+            }
+        }
+        if (spawnById.containsKey(id) && SpawnFinder.isLandingSafe(level, origin)) return null;
+        ArrivalHeight.Kind kind = arrivalKindFor(id, level);
+        int target = arrivalTargetY(level, id, kind);
+        return new ArrivalPortal.LandingScan(level, new BlockPos(origin.getX(), target, origin.getZ()), kind);
+    }
+
+    void finishWarmup(ServerLevel level, int id, ArrivalPortal.LandingScan scan) {
+        BlockPos feet = scan.best();
+        if (feet == null || !SpawnFinder.isLandingSafe(level, feet)) {
+            BlockPos anchor = scan.anchor();
+            feet = SpawnFinder.safeLanding(level, anchor);
+            if (feet == null || !SpawnFinder.isLandingSafe(level, feet)) {
+                feet = carveSpawn(level, anchor.getX(), anchor.getZ(), anchor.getY());
+            }
+        }
+        if (!SpawnFinder.isLandingSafe(level, feet)) {
+            throw new IllegalStateException("no safe landing for " + dimensionName(id));
+        }
+        spawnById.put(id, feet);
     }
 
     /** The level if this manager or {@code MinecraftServer.levels} already has it; never calls getLevel. */
@@ -1671,6 +1757,7 @@ public final class DimensionManager {
 
     /** Clears per-server state; called on {@code SERVER_STOPPING} after the store is flushed. */
     public void shutdown() {
+        warmups.clear();
         // M39: a plan recorded but not yet persisted (e.g. a level that failed between the plan
         // record and the visit save) is flushed here; store.save() always writes the whole v3 file.
         persistPlans();

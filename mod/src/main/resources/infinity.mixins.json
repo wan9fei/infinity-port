@@ -17,6 +17,8 @@
     "BlockUpdateOrDestroyMixin",
     "LevelDestroyBlockMixin",
     "LeavesBlockMixin",
+    "DiodeBlockMixin",
+    "SpreadingSnowyBlockMixin",
     "DropDebugMixin",
     "FluidTickDebugMixin",
     "FlowingFluidRunDebugMixin",

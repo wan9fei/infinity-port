@@ -19,7 +19,7 @@ import java.util.Set;
  *
  * <ul>
  *   <li><b>Bingo 模式不节流</b>（{@link #minIntervalTicks}）：Bingo 每回合换新维度是硬规则，
- *       {@code hopMinIntervalSeconds} 在 Bingo 下直接视为 0，交接立即按 {@code hopDelayTicks} 排队；</li>
+ *       {@code hopMinIntervalSeconds} 在 Bingo 下直接视为 0，预热交接按当前 tick 排队；</li>
  *   <li><b>非 Bingo 模式节流改为延后、不丢弃</b>（{@link #handoverDueTick}）：到期 tick =
  *       {@code max(now + hopDelayTicks, lastHopTick + minIntervalTicks)}，到点由 tick 循环自动执行，
  *       即使期间没有新交接；</li>
@@ -33,6 +33,8 @@ import java.util.Set;
  * <p>线程：只在服务器线程访问（{@code END_SERVER_TICK} 与命令线程，沿用 0.3.0 起的约定）。
  */
 final class RelayHopScheduler {
+    static final int WARMUP_TICKS = 5 * 20;
+    static final int READY_TIMEOUT_TICKS = 30 * 20;
 
     /** 排队到期但暂时没有在线接力者时的重试间隔（tick）。 */
     static final int MISSING_RUNNER_RETRY_TICKS = 20;
@@ -49,7 +51,9 @@ final class RelayHopScheduler {
         WATCHDOG,
         /** {@code /relay vote} 全票通过跳过当前维度。 */
         VOTE,
-        /** {@code /gameplay hop} / {@code /gameplay switch} 手动切维。 */
+        /** {@code /relay switch} 或 {@code /gameplay switch}。 */
+        SWITCH,
+        /** {@code /gameplay hop} 管理员立即切维。 */
         MANUAL
     }
 
@@ -58,6 +62,7 @@ final class RelayHopScheduler {
 
     private static final class Pending {
         int dueTick;
+        int pausedAt = -1;
         boolean missingRunnerLogged;
         HopReason reason;
 
@@ -91,7 +96,7 @@ final class RelayHopScheduler {
     /**
      * 一次交接（接力者变化）对应的跳维到期 tick。
      *
-     * @param nowTick          当前 tick（{@link RelayDimensionManager} 自己的 tickCounter）
+     * @param nowTick          当前服务端 tick
      * @param hopDelayTicks    交接后延迟（给 relay 自己的交接传送让路）
      * @param lastHopTick      该队上一次成功跳维的 tick；从未跳过为 {@code null}
      * @param minIntervalTicks 有效节流间隔（{@link #minIntervalTicks} 的结果，0 = 不节流）
@@ -145,7 +150,7 @@ final class RelayHopScheduler {
             case SOLO_TIMER, HANDOVER -> true;
             case VOTE -> totalPlayers <= 1;
             case START -> !alreadyRunningSolo;
-            case WATCHDOG, MANUAL -> false;
+            case WATCHDOG, MANUAL, SWITCH -> false;
         };
     }
 
@@ -253,6 +258,8 @@ final class RelayHopScheduler {
         if (existing == null) {
             pending.put(teamIndex, new Pending(dueTick, resolved));
         } else {
+            // A handover during a command countdown uses that same destination and deadline.
+            if (isCommand(existing.reason)) return;
             if (dueTick < existing.dueTick) {
                 existing.dueTick = dueTick;
                 existing.reason = resolved;
@@ -268,7 +275,62 @@ final class RelayHopScheduler {
     }
 
     void queueNow(int teamIndex, int nowTick, HopReason reason) {
-        queue(teamIndex, nowTick, reason);
+        if (immediate(reason)) {
+            pending.put(teamIndex, new Pending(nowTick, reason));
+        } else {
+            queue(teamIndex, nowTick, reason);
+        }
+    }
+
+    static boolean isCommand(HopReason reason) {
+        return reason == HopReason.VOTE || reason == HopReason.SWITCH;
+    }
+
+    static boolean immediate(HopReason reason) {
+        return reason == HopReason.WATCHDOG || reason == HopReason.MANUAL;
+    }
+
+    /** Command countdowns cannot be restarted by repeats or cut short by a natural turn. */
+    boolean queueCommand(int teamIndex, int nowTick, HopReason reason) {
+        if (!isCommand(reason)) throw new IllegalArgumentException("Expected a delayed switch");
+        if (!acceptsCommand(teamIndex)) return false;
+        pending.put(teamIndex, new Pending(nowTick + WARMUP_TICKS, reason));
+        return true;
+    }
+
+    boolean acceptsCommand(int teamIndex) {
+        HopReason current = reasonOf(teamIndex);
+        return !isCommand(current) && !immediate(current);
+    }
+
+    int remaining(int teamIndex, int nowTick) {
+        Pending entry = pending.get(teamIndex);
+        return entry == null ? Integer.MAX_VALUE : entry.dueTick - nowTick;
+    }
+
+    void pause(int teamIndex, int nowTick) {
+        Pending entry = pending.get(teamIndex);
+        if (entry == null || immediate(entry.reason) || entry.pausedAt == nowTick) return;
+        // Freeze the countdown and the ready timeout. An already overdue entry must also
+        // skip the runner-missing retry path or reconnecting would replay the last second.
+        entry.pausedAt = nowTick;
+        entry.dueTick++;
+    }
+
+    /** A speculative warmup never authorizes a hop. Only an actual event puts it in pending. */
+    static boolean forecast(int orderSize, int turnTicks, int soloTicks, int startSeconds, boolean hopOnStart) {
+        if (startSeconds > 0) return hopOnStart && startSeconds <= WARMUP_TICKS / 20;
+        int left = orderSize > 1 ? turnTicks : soloTicks;
+        return orderSize > 0 && left > 0 && left <= WARMUP_TICKS;
+    }
+
+    enum Destination { WAIT, READY, FAILED, TIMEOUT }
+
+    static Destination destination(int remainingTicks, boolean ready, boolean failed) {
+        if (remainingTicks > 0) return Destination.WAIT;
+        if (failed) return Destination.FAILED;
+        if (ready) return Destination.READY;
+        return remainingTicks <= -READY_TIMEOUT_TICKS ? Destination.TIMEOUT : Destination.WAIT;
     }
 
     /** 查看当前排队的跳维原因；不存在返回 {@code null}。 */
@@ -284,7 +346,7 @@ final class RelayHopScheduler {
         }
         List<Integer> due = new ArrayList<>();
         for (Map.Entry<Integer, Pending> entry : pending.entrySet()) {
-            if (entry.getValue().dueTick <= nowTick) {
+            if (entry.getValue().dueTick <= nowTick && entry.getValue().pausedAt != nowTick) {
                 due.add(entry.getKey());
             }
         }
@@ -374,7 +436,8 @@ final class RelayHopScheduler {
                 sb.append("；");
             }
             int wait = Math.max(0, entry.getValue().dueTick - nowTick);
-            sb.append('#').append(entry.getKey() + 1).append(' ').append(wait).append(" tick 后");
+            sb.append('#').append(entry.getKey() + 1).append(' ').append(entry.getValue().reason)
+                    .append(' ').append(wait).append(" tick 后");
         }
         return sb.toString();
     }

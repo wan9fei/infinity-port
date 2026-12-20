@@ -349,6 +349,92 @@ public final class ArrivalPortal {
         return new Ground(frame, best.pos());
     }
 
+    /**
+     * Incremental ground search for a fresh relay destination. The caller holds a 3x3
+     * square of FULL chunks. Pick feet in its central chunk, so all eight neighbours
+     * are ready for client lighting and rendering. No portal POI lookup or terrain
+     * synthesis is needed here. Use the loaded heightmap and the same ranking, window
+     * and dry-landing tests as the normal portal search.
+     */
+    public static final class LandingScan {
+        private final ServerLevel level;
+        private final BlockPos anchor;
+        private final ArrivalHeight.Kind kind;
+        private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        private final int min, max;
+        private java.util.Iterator<BlockPos.MutableBlockPos> columns;
+        private boolean widened;
+        private Spot best;
+
+        public LandingScan(ServerLevel level, BlockPos anchor, ArrivalHeight.Kind kind) {
+            this.level = level;
+            this.anchor = anchor;
+            this.kind = kind;
+            min = level.getMinY() + 2;
+            max = Math.max(min + 1, Math.min(level.getMaxY(),
+                    level.getMinY() + level.dimensionType().logicalHeight() - 1) - PLACEABLE_MARGIN);
+            columns = spiral();
+        }
+
+        private java.util.Iterator<BlockPos.MutableBlockPos> spiral() {
+            return BlockPos.spiralAround(anchor, SEARCH_RADIUS - 1, Direction.EAST, Direction.SOUTH).iterator();
+        }
+
+        public BlockPos anchor() { return anchor; }
+        public @Nullable BlockPos best() { return best == null ? null : best.pos(); }
+
+        /** Yield between columns. A second pass only runs if no safe spot was found. */
+        public boolean advance(long deadlineNanos) {
+            do {
+                if (!columns.hasNext()) {
+                    if (widened || best != null) return true;
+                    widened = true;
+                    columns = spiral();
+                }
+                BlockPos column = columns.next();
+                if (insideCenter(column.getX(), anchor.getX()) && insideCenter(column.getZ(), anchor.getZ())
+                        && level.getWorldBorder().isWithinBounds(column)) scan(column.getX(), column.getZ());
+            } while (System.nanoTime() - deadlineNanos < 0);
+            return false;
+        }
+
+        static boolean insideCenter(int block, int origin) {
+            return (block >> 4) == (origin >> 4);
+        }
+
+        private void scan(int x, int z) {
+            int target = anchor.getY();
+            int top = max;
+            int bottom = min;
+            if (!widened) {
+                switch (kind) {
+                    case CAVES -> { top = target + CAVES_SCAN_UP; bottom = target - CAVES_SCAN_DOWN; }
+                    case FLOATING, NOODLE, VOID -> { top = target + OPEN_SCAN; bottom = target - OPEN_SCAN; }
+                    default -> {
+                        int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                        if (surface < min || surface >= level.getMaxY() - 1) surface = target;
+                        top = surface + SURFACE_SCAN_ABOVE;
+                        bottom = surface - SURFACE_SCAN_BELOW;
+                    }
+                }
+            }
+            if (best != null) {
+                top = Math.min(top, target + best.delta());
+                bottom = Math.max(bottom, target - best.delta());
+            }
+            for (int y = Math.min(top, max); y >= Math.max(bottom, min); y--) {
+                if (!isGroundSpot(level, x, y, z, cursor)) continue;
+                Spot candidate = spot(level, new BlockPos(x, y, z), target, anchor, Direction.EAST,
+                        Direction.SOUTH, cursor);
+                if ((best == null || compareSpots(candidate, best) < 0)
+                        && SpawnFinder.isLandingSafe(level, candidate.pos())) {
+                    best = candidate;
+                    bottom = Math.max(bottom, target - candidate.delta());
+                }
+            }
+        }
+    }
+
     /** The windowed pass: each column scans the band its preset allows. */
     private static List<Spot> collect(ServerLevel level, BlockPos anchor, Direction direction,
                                       Direction clockWise, WorldBorder border,

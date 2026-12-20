@@ -1,40 +1,38 @@
-# 整合包（All-in-One Bundle）
+# JH∞Infinity 整合包
 
-通过 Fabric 的**嵌套 jar（JiJ）**机制，把以下五个模组打进一个可分发 jar：
+**客户端**使用 `Client-JH-Infinity-0.1.3+mc26.3.jar`。其中原样收录了小布丁 (BingKKni) 的 [NoLoadingScreen](https://github.com/BingKKni/NoLoadingScreen) 1.3.2，采用[原项目许可证](https://github.com/BingKKni/NoLoadingScreen/blob/v1.3.2/LICENSE)。
 
-| 内嵌 jar | 组件 |
-| --- | --- |
-| `infinity-0.1.2+mc26.3.jar` | 主模组（本仓库 `mod/`） |
-| `infinity-gameplay-0.9.35.jar` | 玩法子模组（本仓库 `gameplay/`） |
-| `relay-survival-1.51.0.jar` | 接力生存（独立仓库） |
-| `bingo-2.15.1+mc26.3.jar` | Yet Another Minecraft Bingo（第三方，LGPL-3.0-only） |
-| `Ping-Wheel-1.12.2-fabric-26.3.jar` | Ping Wheel（第三方，MIT） |
+**专用服务器**使用 `JH-Infinity-0.1.3+mc26.3.jar` 或同内容的 `JH∞Infinity-0.1.3+mc26.3.jar`。服务端无需安装 NoLoadingScreen。想保留原版加载画面的客户端也可以使用这一版。
 
-另外把 `gameplay/datapacks/infinity-bingo.zip` 的 `data/` 内嵌为模组内置数据，因此使用整合包时：
-`mods/` 里只放这一个 jar（+ Fabric API），**不要**再放单独的 `infinity-*.jar` / `relay-survival-*.jar` / `bingo-*.jar`，
-世界目录也不需要再放 `infinity-bingo.zip`。
+安装 Minecraft 26.3、Java 25、Fabric Loader 0.20.1 或更高版本及相应的 Fabric API。每个实例只在 `mods/` 里放一份整合包。请移除以下组件的重复副本。两份包均内置 `gameplay/datapacks/infinity-bingo.zip` 的数据，无需放入世界目录。
+
+| 组件 | 版本 | 使用范围 |
+| --- | --- | --- |
+| Infinity Port | 0.1.3+mc26.3 | 两份包 |
+| Infinity Gameplay | 0.9.36 | 两份包 |
+| Relay Survival | 1.51.1 | 两份包 |
+| Yet Another Minecraft Bingo | 2.15.1+mc26.3 | 两份包 |
+| Ping Wheel | 1.12.2-fabric-26.3 | 两份包 |
+| NoLoadingScreen | 1.3.2-Fabric-26.3 | 仅客户端包 |
+
+多人切换维度时，NoLoadingScreen 默认隐藏加载页。同服换维期间，如果目的地区块仍在传输，可能短暂看到天空和 HUD。首次进服默认仍显示加载页。可以在客户端输入 `/nls` 调整“加载新世界”等设置。实际等待时间取决于区块生成、网络和本地渲染。
 
 ## 构建
 
-前置：先用 Gradle 构建 `mod` 与 `gameplay`（见 [docs/BUILD.md](../docs/BUILD.md)），并准备
-relay-survival 编译产物与 Bingo jar（第三方，不随本仓库分发）。
+按 [构建说明](../docs/BUILD.md) 用 Gradle 构建本仓库的 `mod`、`gameplay` 和相邻仓库的 `relay-survival`。准备 `gameplay/run/mods/bingo-2.15.1+mc26.3.jar` 和 `bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar`。在仓库根目录运行以下任一命令。
 
 ```powershell
-cd bundle
-./build-bundle.ps1
-# 自定义输入：
-./build-bundle.ps1 -Infinity ..\mod\build\libs\infinity-0.1.2+mc26.3.jar `
-                   -Gameplay ..\gameplay\build\libs\infinity-gameplay-0.9.35.jar `
-                   -Relay ..\..\relay-survival\build\libs\relay-survival-1.51.0.jar `
-                   -Bingo ..\gameplay\run\mods\bingo-2.15.1+mc26.3.jar `
-                   -PingWheel .\work\Ping-Wheel-1.12.2-fabric-26.3.jar
+./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.3+mc26.3.jar -WriteChecksums
 ```
 
-默认输出 `bundle/dist/JH∞Infinity-0.1.2+mc26.3.jar`（文件名中的 `∞` 用字符码写入脚本，避免 PowerShell 编码问题）。
+```sh
+python3 bundle/build_bundle.py --client-output bundle/dist/Client-JH-Infinity-0.1.3+mc26.3.jar --write-checksums
+```
 
-## 注意
+不指定客户端输出路径时只构建原有五组件整合包，无需下载 NoLoadingScreen。指定后，脚本从 [v1.3.2 官方发布页](https://github.com/BingKKni/NoLoadingScreen/releases/tag/v1.3.2) 获取 Fabric 26.3 原包，校验 SHA-256，再原样嵌套。离线构建可将原件放到 `bundle/work/NoLoadingScreen-1.3.2-Fabric-26.3.jar`。缓存同样需要通过校验。
 
-- `bundle/fabric.mod.json` 中 `jars` 条目的文件名**必须**与内嵌 jar 实际文件名一致；升级子模组版本时要同步改清单与脚本默认参数。
-- 整合包只分发本项目代码 +（用户自行提供的）第三方 jar 原样嵌套，不修改第三方二进制；分发时请保留
-  [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。
-- Bingo（LGPL-3.0-only）与 relay-survival（MIT）各自保留许可证；Bingo 源码可通过其官方仓库获取。
+`bundle/sync-and-build-bundle.ps1` 也支持 `-ClientOutput`。使用 `-FromGitHubRelease` 时，会按指定的输出下载并校验对应的发布包。GitHub Actions 同时构建两份包，并额外提供服务端包的 ASCII 文件名副本。
+
+## 分发
+
+请保留 [第三方许可证说明](THIRD-PARTY-LICENSES.md) 和所有内嵌原件。转发客户端包时，请在整合包说明页、发布页或下载页显著标注作者“小布丁 (BingKKni)”并附上 [NoLoadingScreen 官方仓库](https://github.com/BingKKni/NoLoadingScreen) 链接，不得单独收费或设置付费下载门槛。
