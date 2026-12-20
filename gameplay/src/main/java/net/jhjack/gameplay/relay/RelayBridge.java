@@ -133,13 +133,38 @@ public final class RelayBridge {
     }
 
     private static final class SwitchHudApi {
-        static final java.lang.reflect.Method UPDATE = find();
-        private static java.lang.reflect.Method find() {
+        static final java.lang.reflect.Method UPDATE = find("updateDimensionSwitchCountdown", int.class);
+        static final java.lang.reflect.Method WAITING = find("setDimensionWaiting", boolean.class);
+        static final java.lang.reflect.Method IS_WAITING = find("isDimensionWaiting");
+        private static java.lang.reflect.Method find(String name, Class<?>... parameters) {
             try {
-                return RelayRuntime.class.getMethod("updateDimensionSwitchCountdown", int.class);
+                return RelayRuntime.class.getMethod(name, parameters);
             } catch (ReflectiveOperationException | LinkageError ex) {
                 return null;
             }
+        }
+    }
+
+    /** A null result preserves the one-shot fallback for Relay versions without this API. */
+    static Boolean dimensionWaiting(Object runtime) {
+        if (runtime == null || SwitchHudApi.IS_WAITING == null || SwitchHudApi.WAITING == null) return null;
+        try {
+            return (Boolean) SwitchHudApi.IS_WAITING.invoke(runtime);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            LOG.debug("[gameplay] 无法读取接力队的等待换维状态", ex);
+            return null;
+        }
+    }
+
+    /** Relay 1.51.2+ owns movement, turn freeze and title. Never change its global WAITING phase. */
+    static boolean setDimensionWaiting(Object runtime, boolean waiting) {
+        if (runtime == null || SwitchHudApi.WAITING == null) return false;
+        try {
+            SwitchHudApi.WAITING.invoke(runtime, waiting);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            LOG.warn("[gameplay] 无法更新接力队的等待换维状态 ({})", waiting, ex);
+            return false;
         }
     }
 

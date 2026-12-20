@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.36** · Infinity 0.1.3+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.37** · Infinity 0.1.4+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -33,11 +33,11 @@
 
 ### 换维预加载
 
-在双人及以上队伍自然交接、单人队定时切换前的最后 100 tick，服务器会为每支队伍预留一个独立的随机维度并准备落点。开局有倒计时且启用 `relay.hopOnStart` 时也会提前准备。已预热的交接在 Relay 交棒后即可换维，无需额外等待 `relay.hopDelayTicks`。非 Bingo 的最短换维间隔仍生效。
+多人队自然交接、单人队定时换维前的最后 1200 tick（20 TPS 时为 60 秒），服务器会为每支队伍预留一个独立的随机维度并准备落点，每 100 tick 续期一次。提前准备不会改变换维时间。开局有倒计时且启用 `relay.hopOnStart` 时也会提前准备。已预热的交接在 Relay 交棒后即可换维，无需额外等待 `relay.hopDelayTicks`。非 Bingo 的最短换维间隔仍生效。
 
-`/relay vote` 通过、`/relay switch`、`/gameplay switch`（含 `all`）会安排 100 tick 倒计时。20 TPS 时为 5 秒。倒计时期间重复指令不会重置计时，恰逢自然交接也只执行一次。Relay 1.51.1 会在右上角显示倒计时，旧版回退到动作栏。等待掉线玩家或暂停时也暂停切维。管理员的 `/gameplay hop` 和性能守卫隔离仍可立即换维。
+`/relay vote` 通过、`/relay switch`、`/gameplay switch`（含 `all`）均倒计时 100 tick（20 TPS 时为 5 秒），即使当前队伍的落点已准备好也一样。已有预热时沿用该目标。倒计时期间重复指令不会重置计时，恰逢自然交接也只执行一次。等待掉线玩家或暂停时也暂停切维。管理员的 `/gameplay hop` 和性能守卫隔离仍可立即换维。
 
-倒计时结束后，若落点仍未就绪，队员会留在原维度等待，服务器继续运行。额外等待达到 600 tick 或准备失败时，本次切换取消并提示队员。`/gameplay relay status` 可查看目标编号、准备状态与排队时间。对局结束、队伍离场和传送完成后会释放预热资源。
+倒计时结束后，若落点仍未就绪，该队进入“等待换维”，暂留原维度。Relay 1.51.2 会显示等待标题并暂停该队回合，其他队伍继续游戏。单人时钟也会暂停。旧版 Relay 仅支持已有的计时提示，无法提供完整的队伍暂停。额外等待达到 600 tick 或准备失败时，本次切换取消并提示队员。`/gameplay relay status` 可查看目标编号、准备状态与排队时间。取消、对局结束、队伍离场和传送完成后都会解除等待并释放预热资源。
 
 首次启动保留 Relay 已有的旁观牵引设置。仅显式配置 `relay.freeBingoSpectators=true` 时，Gameplay 才会在启动时把 Relay 的 `bingoLeashSpectators` 设为 `false`。已有服务器不会自动恢复曾经被关闭的牵引。
 
@@ -70,7 +70,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.36.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.37.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

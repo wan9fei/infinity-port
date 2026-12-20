@@ -33,7 +33,9 @@ import java.util.Set;
  * <p>线程：只在服务器线程访问（{@code END_SERVER_TICK} 与命令线程，沿用 0.3.0 起的约定）。
  */
 final class RelayHopScheduler {
-    static final int WARMUP_TICKS = 5 * 20;
+    static final int NATURAL_WARMUP_TICKS = 60 * 20;
+    static final int COMMAND_COUNTDOWN_TICKS = 5 * 20;
+    private static final int START_WARMUP_SECONDS = 5;
     static final int READY_TIMEOUT_TICKS = 30 * 20;
 
     /** 排队到期但暂时没有在线接力者时的重试间隔（tick）。 */
@@ -259,7 +261,7 @@ final class RelayHopScheduler {
             pending.put(teamIndex, new Pending(dueTick, resolved));
         } else {
             // A handover during a command countdown uses that same destination and deadline.
-            if (isCommand(existing.reason)) return;
+            if (isCommand(existing.reason) || immediate(existing.reason)) return;
             if (dueTick < existing.dueTick) {
                 existing.dueTick = dueTick;
                 existing.reason = resolved;
@@ -294,7 +296,7 @@ final class RelayHopScheduler {
     boolean queueCommand(int teamIndex, int nowTick, HopReason reason) {
         if (!isCommand(reason)) throw new IllegalArgumentException("Expected a delayed switch");
         if (!acceptsCommand(teamIndex)) return false;
-        pending.put(teamIndex, new Pending(nowTick + WARMUP_TICKS, reason));
+        pending.put(teamIndex, new Pending(nowTick + COMMAND_COUNTDOWN_TICKS, reason));
         return true;
     }
 
@@ -319,9 +321,20 @@ final class RelayHopScheduler {
 
     /** A speculative warmup never authorizes a hop. Only an actual event puts it in pending. */
     static boolean forecast(int orderSize, int turnTicks, int soloTicks, int startSeconds, boolean hopOnStart) {
-        if (startSeconds > 0) return hopOnStart && startSeconds <= WARMUP_TICKS / 20;
+        if (startSeconds > 0) return hopOnStart && startSeconds <= START_WARMUP_SECONDS;
         int left = orderSize > 1 ? turnTicks : soloTicks;
-        return orderSize > 0 && left > 0 && left <= WARMUP_TICKS;
+        return orderSize > 0 && left > 0 && left <= NATURAL_WARMUP_TICKS;
+    }
+
+    static boolean preparePending(HopReason reason, int left) {
+        if (reason == null || immediate(reason)) return false;
+        return left <= (isCommand(reason) ? COMMAND_COUNTDOWN_TICKS : NATURAL_WARMUP_TICKS);
+    }
+
+    /** Disabling an automatic trigger must not cancel a vote, explicit switch or emergency. */
+    static boolean disabled(HopReason reason, boolean hopOnStart, boolean soloTimer, int orderSize) {
+        return (reason == HopReason.START && !hopOnStart)
+                || (reason == HopReason.SOLO_TIMER && (!soloTimer || orderSize != 1));
     }
 
     enum Destination { WAIT, READY, FAILED, TIMEOUT }

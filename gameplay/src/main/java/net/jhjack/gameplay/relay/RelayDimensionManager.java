@@ -286,6 +286,7 @@ public final class RelayDimensionManager {
             assignedDim.remove(team.teamIndex);
             assignedSpawn.remove(team.teamIndex);
             // 立即执行：到期 tick = 当前 tick，本 tick 的 runPendingHops 就会处理（不等 hopDelayTicks）。
+            releaseDestination(team.teamIndex);
             hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.WATCHDOG);
             LOG.warn("[gameplay] 主模组 watchdog 隔离了维度 #{}（{}）：队伍 {}（{}）立即跳往下一个维度"
                             + "（不等待接力轮换）",
@@ -341,6 +342,9 @@ public final class RelayDimensionManager {
                 continue;
             }
             lastRunner.put(team.teamIndex, team.runnerId);
+            // The next runner must never inherit the previous runner's lock or pending title.
+            // An explicit request still belongs to the team and can re-enter the wait below.
+            if (warmups.isWaiting(team.teamIndex)) endWaiting(team.teamIndex);
             if (abnormal && previous != null) {
                 LOG.info("[gameplay] relay 队伍 {}（{}）发生非正常切换（skip/back/remove），本次不换维",
                         team.teamIndex, team.teamName);
@@ -388,25 +392,68 @@ public final class RelayDimensionManager {
         return RelayHop.pickDimensionId(manager, index, forbidden, recentDims.get(index), cfg);
     }
 
-    private void prepare(int index, GameplayConfig.Relay cfg) {
-        if (warmups.id(index) != null) return;
+    private void prepare(int index, GameplayConfig.Relay cfg, boolean command) {
         DimensionManager manager = InfinityMod.manager();
         if (manager == null || manager.server() != server) return;
-        int id = chooseDestination(manager, index, cfg);
-        warmups.reserve(index, id);
-        manager.requestWarmup(id);
-        LOG.info("[gameplay] 预热换维 team={} id={} tick={}", index, id, server.getTickCount());
+        int tick = server.getTickCount();
+        Integer id = warmups.id(index);
+        if (id == null) {
+            id = chooseDestination(manager, index, cfg);
+            warmups.reserve(index, id);
+            LOG.info("[gameplay] 预热换维 team={} id={} tick={}", index, id, tick);
+        }
+        if (warmups.requestDue(index, tick, command)) {
+            try {
+                manager.requestWarmup(id);
+            } catch (RuntimeException ex) {
+                // The next heartbeat retries. A due transfer still obeys the ready timeout.
+                LOG.warn("[gameplay] 请求预热维度 {} 失败，将在下次续期重试", id, ex);
+            }
+        }
+    }
+
+    private void clearSwitchCountdown(int index) {
+        if (warmups.displayChanged(index, 0)) {
+            RelayBridge.publishSwitchCountdown(teamRuntimes.get(index), 0);
+        }
+    }
+
+    private void beginWaiting(RelayTeamState team) {
+        int index = team.teamIndex;
+        if (!warmups.waitingChanged(index, true)) {
+            // A pause/resume or a reconnect can clear Relay's flag between two snapshots.
+            // Reassert only if Relay explicitly reports false. Do not restart the timeout.
+            if (Boolean.FALSE.equals(RelayBridge.dimensionWaiting(team.runtime))) {
+                RelayBridge.setDimensionWaiting(team.runtime, true);
+            }
+            return;
+        }
+        clearSwitchCountdown(index);
+        if (!RelayBridge.setDimensionWaiting(team.runtime, true)) displaySwitch(team, -1);
+        LOG.info("[gameplay] 等待换维 team={} id={} tick={}", index, warmups.id(index), tickCounter);
+    }
+
+    private void endWaiting(int index) {
+        if (!warmups.waitingChanged(index, false)) return;
+        RelayBridge.setDimensionWaiting(teamRuntimes.get(index), false);
+        clearSwitchCountdown(index);
+        LOG.info("[gameplay] 结束等待换维 team={} id={} tick={}", index, warmups.id(index),
+                server == null ? tickCounter : server.getTickCount());
     }
 
     private void releaseDestination(int index) {
+        endWaiting(index);
+        clearSwitchCountdown(index);
         if (warmups.id(index) != null) {
             warmups.release(index, id -> {
                 DimensionManager manager = InfinityMod.manager();
-                if (manager != null && manager.server() == server) manager.cancelWarmup(id);
+                if (manager == null || manager.server() != server) return;
+                try {
+                    manager.cancelWarmup(id);
+                } catch (RuntimeException ex) {
+                    LOG.warn("[gameplay] 释放维度 {} 的预热票失败", id, ex);
+                }
             });
-        }
-        if (warmups.displayChanged(index, 0)) {
-            RelayBridge.publishSwitchCountdown(teamRuntimes.get(index), 0);
         }
     }
 
@@ -425,20 +472,25 @@ public final class RelayDimensionManager {
         for (RelayTeamState team : teams) {
             int index = team.teamIndex;
             var reason = hopQueue.reasonOf(index);
+            if (RelayHopScheduler.disabled(reason, config.relay.hopOnStart, config.relay.soloTurnTimer,
+                    team.orderSize)) {
+                hopQueue.onHopFailed(index);
+                releaseDestination(index);
+                reason = null;
+            }
             boolean starting = "COUNTDOWN".equals(team.phase);
-            boolean running = "RUNNING".equals(team.phase) && team.hasRunner() && !frozen;
+            boolean running = "RUNNING".equals(team.phase) && team.hasRunner() && !team.isWaiting() && !frozen;
             if (!running && reason != null) hopQueue.pause(index, tickCounter);
             int left = hopQueue.remaining(index, tickCounter);
-            boolean forecast = (running || starting) && RelayHopScheduler.forecast(team.orderSize,
+            boolean forecast = (running || (starting && !frozen)) && RelayHopScheduler.forecast(team.orderSize,
                     starting ? 0 : team.remainingTicks, starting ? 0 : soloTicksLeft.getOrDefault(index, 0),
                     team.startCountdownSeconds, config.relay.hopOnStart);
-            boolean needed = reason == null ? forecast
-                    : running && !RelayHopScheduler.immediate(reason) && left <= RelayHopScheduler.WARMUP_TICKS;
+            boolean needed = reason == null ? forecast : running && RelayHopScheduler.preparePending(reason, left);
             if (!needed) {
                 releaseDestination(index);
                 continue;
             }
-            prepare(index, config.relay);
+            prepare(index, config.relay, false);
             if (left > 0 && RelayHopScheduler.isCommand(reason)) {
                 displaySwitch(team, SoloClockStep.secondsLeft(left));
             }
@@ -492,10 +544,17 @@ public final class RelayDimensionManager {
             }
             if (!RelayHopScheduler.immediate(hopQueue.reasonOf(teamIndex))) {
                 Integer id = warmups.id(teamIndex);
-                var state = RelayHopScheduler.destination(hopQueue.remaining(teamIndex, tickCounter),
-                        id != null && manager.warmupReady(id), id == null || manager.warmupFailed(id));
+                RelayHopScheduler.Destination state;
+                try {
+                    state = RelayHopScheduler.destination(hopQueue.remaining(teamIndex, tickCounter),
+                            id != null && manager.warmupReady(id), id == null || manager.warmupFailed(id));
+                } catch (RuntimeException ex) {
+                    LOG.warn("[gameplay] 检查队伍 {} 的预热落点失败", teamIndex, ex);
+                    failHop(team, "检查落点失败");
+                    continue;
+                }
                 if (state == RelayHopScheduler.Destination.WAIT) {
-                    displaySwitch(team, -1);
+                    beginWaiting(team);
                     continue;
                 }
                 if (state != RelayHopScheduler.Destination.READY) {
@@ -521,6 +580,9 @@ public final class RelayDimensionManager {
                 RelayHop.Result result;
                 try {
                     result = RelayHop.hopTeam(server, team, id, recent, config.relay);
+                } catch (RuntimeException ex) {
+                    LOG.error("[gameplay] 队伍 {} 传送异常", teamIndex, ex);
+                    result = null;
                 } finally {
                     releaseDestination(teamIndex);
                 }
@@ -603,7 +665,8 @@ public final class RelayDimensionManager {
             Integer prevOrder = lastOrderSize.put(team.teamIndex, team.orderSize);
             boolean shrankFromMulti = prevOrder != null && prevOrder > 1 && team.orderSize == 1;
             ServerPlayer runner = team.orderSize == 1 && team.runnerId != null ? team.member(team.runnerId) : null;
-            SoloClockStep step = SoloClockStep.decide(team.orderSize, team.isRunning(), team.phase, waiting, runner != null);
+            SoloClockStep step = SoloClockStep.decide(team.orderSize, team.isRunning(), team.phase,
+                    waiting || warmups.isWaiting(team.teamIndex), runner != null);
             if (step == SoloClockStep.CLEAR) {
                 abnormalSwitchTracker.consumeOrderShrinkToSolo(team.teamIndex);
                 if (soloTicksLeft.remove(team.teamIndex) != null) {
@@ -690,11 +753,11 @@ public final class RelayDimensionManager {
 
     /** 接力者跑出本队分配的维度时拉回来（末地/下界/主世界都算跑出去）。 */
     private void enforceAssignedDimensions(List<RelayTeamState> teams) {
-        if (assignedDim.isEmpty()) {
+        if (assignedDim.isEmpty() || RelayBridge.isWaiting()) {
             return;
         }
         for (RelayTeamState team : teams) {
-            if (!team.hasRunner()) {
+            if (!team.hasRunner() || !"RUNNING".equals(team.phase) || warmups.isWaiting(team.teamIndex)) {
                 continue;
             }
             Integer dimensionId = assignedDim.get(team.teamIndex);
@@ -756,9 +819,11 @@ public final class RelayDimensionManager {
             return "relay 没有在运行，先 /relay bingo 或 /relay start。";
         }
         List<RelayTeamState> teams = RelayBridge.snapshot();
+        pruneStale(teams);
         int queued = 0;
         for (RelayTeamState team : teams) {
-            if (team.hasRunner()) {
+            if (team.isRunning() && team.hasRunner()) {
+                releaseDestination(team.teamIndex);
                 hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.MANUAL);
                 queued++;
             }
@@ -773,10 +838,11 @@ public final class RelayDimensionManager {
     private boolean scheduleCommand(RelayTeamState team, RelayHopScheduler.HopReason reason, GameplayConfig cfg) {
         if (!team.isRunning() || server == null
                 || !hopQueue.queueCommand(team.teamIndex, server.getTickCount(), reason)) return false;
+        endWaiting(team.teamIndex);
         teamRuntimes.put(team.teamIndex, team.runtime);
         if (team.hasRunner() && "RUNNING".equals(team.phase) && !RelayBridge.isWaiting()) {
-            prepare(team.teamIndex, cfg.relay);
-            displaySwitch(team, RelayHopScheduler.WARMUP_TICKS / 20);
+            prepare(team.teamIndex, cfg.relay, true);
+            displaySwitch(team, RelayHopScheduler.COMMAND_COUNTDOWN_TICKS / 20);
         }
         return true;
     }
@@ -1049,6 +1115,7 @@ public final class RelayDimensionManager {
         if (next == null) return current;
         DimensionManager manager = InfinityMod.manager();
         String state = manager == null || manager.warmupFailed(next) ? "失败"
+                : warmups.isWaiting(teamIndex) ? "等待换维"
                 : manager.warmupReady(next) ? "就绪" : "准备中";
         return current + " → #" + next + "（" + state + "）";
     }
