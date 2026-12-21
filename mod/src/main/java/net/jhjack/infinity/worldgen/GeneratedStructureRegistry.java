@@ -15,6 +15,9 @@ import net.jhjack.infinity.worldgen.structure.BiomeWrapperStructure;
 import net.jhjack.infinity.worldgen.structure.StrongholdEyeTag;
 import net.jhjack.infinity.worldgen.structure.UndergroundLandmark;
 import net.jhjack.infinity.worldgen.structure.UndergroundSites;
+import net.jhjack.infinity.worldgen.structure.LandmarkMode;
+import net.jhjack.infinity.worldgen.structure.LandmarkProfiles;
+import net.jhjack.infinity.worldgen.structure.RegionalLandmarks;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
@@ -294,32 +297,60 @@ public final class GeneratedStructureRegistry {
     private int biomeCount = -1;
 
     /**
-     * A single spread placement shared by all random levels, with a biome-dependent acceptance
-     * test inside the structure. Eight more registry entries total, regardless of world count.
+     * In the all pool each vanilla type has three serializable placements shared across dimensions.
+     * Legacy keeps the original underground grid. Publish snapshots before a new generator starts.
      */
     public void ensureUnderground(Registry<Biome> biomes) {
         if (biomeCount == biomes.size() || !enabled()) return;
         HolderSet<Biome> eligible = HolderSet.direct(biomes.listElements().toList());
         if (biomeCount < 0) {
             var entries = new ArrayList<StructureSet.StructureSelectionEntry>();
-            for (String name : UndergroundSites.TYPES) {
+            boolean regional = InfinityConfig.structurePoolAll();
+            // A stored start is deserialized by structure key, independently of whether
+            // the grid is still enabled. Bind all structures first and all placements second.
+            var additions = new LinkedHashMap<ResourceKey<Structure>, Structure>();
+            var variants = new LinkedHashMap<ResourceKey<Structure>, ResourceKey<StructureSet>>();
+            for (String name : LandmarkProfiles.TYPES) {
                 var delegate = structures.get(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(name)));
                 if (delegate.isEmpty()) continue;
-                var key = ResourceKey.create(Registries.STRUCTURE, InfinityMod.id("underground_" + name));
-                var wrapper = structures.get(key).orElseGet(() -> RegistryBridge.register(structures, key,
-                        new UndergroundLandmark(delegate.get(), eligible)));
-                if (wrapper.value() instanceof UndergroundLandmark landmark) {
-                    underground.add(landmark);
-                    entries.add(StructureSet.entry(wrapper));
+                for (var mode : LandmarkMode.values()) {
+                    String path = RegionalLandmarks.setName(name, mode);
+                    var key = ResourceKey.create(Registries.STRUCTURE, InfinityMod.id(
+                            mode == LandmarkMode.UNDERGROUND ? "underground_" + name : path));
+                    variants.put(key, ResourceKey.create(Registries.STRUCTURE_SET, InfinityMod.id(path)));
+                    if (!structures.containsKey(key)) {
+                        additions.put(key, new UndergroundLandmark(delegate.get(), eligible, mode));
+                    }
                 }
             }
+            RegistryBridge.registerBatch(structures, additions);
+            var grids = new LinkedHashMap<ResourceKey<StructureSet>, StructureSet>();
+            for (var variant : variants.entrySet()) {
+                var wrapper = structures.getOrThrow(variant.getKey());
+                if (!(wrapper.value() instanceof UndergroundLandmark landmark)) continue;
+                underground.add(landmark);
+                String name = landmark.typeName();
+                if (!regional) {
+                    if (landmark.mode() == LandmarkMode.UNDERGROUND && UndergroundSites.TYPES.contains(name)) {
+                        entries.add(StructureSet.entry(wrapper));
+                    }
+                    continue;
+                }
+                var id = variant.getValue();
+                if (structureSets.containsKey(id)) continue;
+                var spread = new RandomSpreadStructurePlacement(LandmarkProfiles.spacing(name),
+                        LandmarkProfiles.separation(name), RandomSpreadType.LINEAR, LandmarkProfiles.salt(name));
+                grids.put(id, new StructureSet(List.of(StructureSet.entry(wrapper)), spread));
+                if (STRONGHOLD_MODERN_ID.equals(name)) StrongholdEyeTag.add(structures, wrapper);
+            }
+            RegistryBridge.registerBatch(structureSets, grids);
             var group = ResourceKey.create(Registries.STRUCTURE_SET, InfinityMod.id("underground_landmarks"));
             if (!entries.isEmpty() && !structureSets.containsKey(group)) {
                 var placement = new SpreadPlacement(UndergroundSites.SPACING, UndergroundSites.SEPARATION,
                         1.0F, FrequencyReductionMethod.DEFAULT, UndergroundSites.SALT, Vec3i.ZERO);
                 RegistryBridge.register(structureSets, group, new StructureSet(List.copyOf(entries), placement.toPlacement()));
             }
-            InfinityMod.LOGGER.info("[structure] registered {} underground variants", entries.size());
+            InfinityMod.LOGGER.info("[structure] registered {} landmark variants, regional={}", underground.size(), regional);
         }
         for (var structure : underground) structure.updateBiomes(eligible);
         biomeCount = biomes.size();

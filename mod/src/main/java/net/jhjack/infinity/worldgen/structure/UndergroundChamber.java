@@ -25,7 +25,52 @@ public final class UndergroundChamber {
     private static final int MARGIN = 8;
     private static final BlockState AIR = Blocks.CAVE_AIR.defaultBlockState();
 
-    public static void carve(WorldGenLevel level, RandomNoiseChunkGenerator generator,
+    public static void prepare(WorldGenLevel level, RandomNoiseChunkGenerator generator,
+            List<StructurePiece> pieces, int floor, BoundingBox clip, ChunkPos pos, UndergroundLandmark landmark) {
+        String type = landmark.typeName();
+        boolean buried = type.equals("trail_ruins");
+        if (landmark.mode() == LandmarkMode.UNDERGROUND) {
+            carve(level, generator, pieces, floor, clip, pos);
+        }
+        // Keep the tower and dig site embedded even when its floor is hanging in the sky.
+        // Floating buildings get a shallow footprint instead of columns down to minY.
+        if (buried || landmark.mode() == LandmarkMode.FLOATING
+                && (type.startsWith("abandoned_camp_") || type.startsWith("village_")
+                || type.endsWith("_pyramid") || type.equals("pillager_outpost") || type.equals("igloo"))) {
+            foundationSlice(level, generator, pieces, floor, clip, pos, buried);
+        }
+    }
+
+    private static void foundationSlice(WorldGenLevel level, RandomNoiseChunkGenerator generator,
+            List<StructurePiece> pieces, int floor, BoundingBox clip, ChunkPos pos, boolean buried) {
+        int x0 = pos.getMinBlockX(), z0 = pos.getMinBlockZ();
+        int[] depths = new int[256];
+        for (var piece : pieces) {
+            var b = piece.getBoundingBox();
+            int depth = buried ? Math.max(2, Math.min(40, floor - b.minY() + 1)) : 2;
+            for (int z = Math.max(z0, b.minZ() - 1); z <= Math.min(z0 + 15, b.maxZ() + 1); z++) {
+                for (int x = Math.max(x0, b.minX() - 1); x <= Math.min(x0 + 15, b.maxX() + 1); x++) {
+                    int index = (z - z0) * 16 + x - x0;
+                    depths[index] = Math.max(depths[index], depth);
+                }
+            }
+        }
+        var support = foundation(generator.settings().defaultBlock());
+        var chunk = level.getChunk(pos.x(), pos.z());
+        var cursor = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < 256; i++) {
+            int x = x0 + (i & 15), z = z0 + (i >>> 4);
+            for (int y = floor - depths[i]; y < floor; y++) {
+                if (!clip.isInside(cursor.set(x, y, z))) continue;
+                var old = chunk.getBlockState(cursor);
+                if (old.isAir() || !old.getFluidState().isEmpty() && !old.hasBlockEntity()) {
+                    level.setBlock(cursor, support, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                }
+            }
+        }
+    }
+
+    private static void carve(WorldGenLevel level, RandomNoiseChunkGenerator generator,
             List<StructurePiece> pieces, int floor, BoundingBox clip, ChunkPos pos) {
         int x0 = pos.getMinBlockX(), z0 = pos.getMinBlockZ();
         int[] heights = new int[256];

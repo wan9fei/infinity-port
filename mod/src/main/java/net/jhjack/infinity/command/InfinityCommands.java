@@ -2051,7 +2051,7 @@ public final class InfinityCommands {
                             + " chorusOnEndStone=" + InfinityConfig.chorusOnEndStone()
                             + " (structurePool: all = unified 0-6, legacy = 20w14 0-4;"
                             + " featurePool: all = 20w14 + modern, legacy = 20w14 only)",
-                    "infinity info | structures=" + structureSummary(spec),
+                    "infinity info | structures=" + structureSummary(spec, live),
                     "infinity info | fogColor=" + DimensionTypeFactory.fogColorHex(spec)
                             + " fogB=" + java.util.Arrays.toString(spec.fogB())
                             + " foggy=" + spec.foggy()
@@ -2131,21 +2131,33 @@ public final class InfinityCommands {
         }
     }
 
-    /**
-     * The {@code structures=} half of {@code /infinity info} (M65).
-     *
-     * <p>One entry per <b>generated</b> biome: {@code _generated:<oldId>=[structure ids...]}
-     * from {@link GeneratedStructureRegistry#structureIds(int, boolean)}. That method is pure (a replay of
-     * the 20w14 RNG plus the independent M65 supplement), so the line is available even for a
-     * dimension whose level was never built, and it lists exactly what
-     * {@link GeneratedStructureRegistry#ensure(int, Holder)} will register. The wrapper structure id of
-     * an entry is {@code infinity:gen_<oldId>_<structurePath>} (the path part of the printed id).
-     *
-     * @param spec the dimension spec
-     * @return {@code ;}-separated per-biome lists, or {@code <none>} when no biome is generated
-     */
-    private static String structureSummary(DimensionSpec spec) {
+    /** Show the installed grid plan, including vanilla biomes. An unbuilt level has only a draw preview. */
+    private static String structureSummary(DimensionSpec spec, @Nullable ServerLevel live) {
         try {
+            if (live != null && live.getChunkSource().getGenerator() instanceof RandomNoiseChunkGenerator noise
+                    && noise.regionalLandmarks() != null) {
+                var regional = noise.regionalLandmarks();
+                var lines = new java.util.TreeMap<String, String>();
+                for (var biome : noise.getBiomeSource().possibleBiomes()) {
+                    if (biome.unwrapKey().isEmpty()) continue;
+                    var key = biome.unwrapKey().get();
+                    var entries = new java.util.ArrayList<String>();
+                    for (var rule : regional.rules(biome)) {
+                        String mode = switch (rule.mode()) {
+                            case SURFACE -> "地面";
+                            case UNDERGROUND -> "地下";
+                            case FLOATING -> "浮空";
+                        };
+                        entries.add(rule.type() + "/" + mode + "/" + rule.chance() + "%/"
+                                + net.jhjack.infinity.worldgen.structure.LandmarkProfiles.spacing(rule.type()) + "区块");
+                    }
+                    if (RandomBiomeRegistry.isGeneratedKey(key)
+                            && GeneratedStructureRegistry.structureIds(Integer.parseInt(key.identifier().getPath()), true)
+                            .contains("infinity:ship")) entries.add("infinity:ship");
+                    if (!entries.isEmpty()) lines.put(key.identifier().toString(), entries.toString());
+                }
+                return lines.isEmpty() ? "<none>" : lines.toString();
+            }
             DimensionManager.BiomePlan plan = DimensionManager.biomePlan(spec);
             StringBuilder text = new StringBuilder();
             for (int i = 0; i < plan.keys().size() && i < plan.oldIds().size(); i++) {
@@ -2160,7 +2172,7 @@ public final class InfinityCommands {
                 text.append(key.identifier().getPath()).append('=')
                         .append(GeneratedStructureRegistry.structureIds(oldId, InfinityConfig.structurePoolAll()));
             }
-            return text.length() == 0 ? "<none>" : text.toString();
+            return text.length() == 0 ? "<none>" : (live == null ? "preview " : "") + text;
         } catch (Throwable t) {
             InfinityMod.LOGGER.warn("[info] could not summarize the structures: {}", t.toString());
             return "<error: " + t + ">";

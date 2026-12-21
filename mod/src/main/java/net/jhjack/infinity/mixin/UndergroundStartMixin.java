@@ -21,12 +21,13 @@ abstract class UndergroundStartMixin {
     private void infinity$placeCavern(WorldGenLevel level, StructureManager structures, ChunkGenerator generator,
             RandomSource random, BoundingBox bounds, ChunkPos pos, Operation<Void> original) {
         StructureStart self = (StructureStart) (Object) this;
-        if (self.getStructure() instanceof UndergroundLandmark && !self.getPieces().isEmpty()
+        if (self.getStructure() instanceof UndergroundLandmark landmark && !self.getPieces().isEmpty()
                 && generator instanceof RandomNoiseChunkGenerator noise) {
             var pieces = self.getPieces();
-            int floor = UndergroundLandmark.floor(pieces.getFirst());
-            UndergroundChamber.carve(level, noise, pieces, floor, bounds, pos);
-            ScopedValue.where(UndergroundLandmark.FLOOR, floor).run(
+            int floor = landmark.floor(pieces);
+            UndergroundChamber.prepare(level, noise, pieces, floor, bounds, pos, landmark);
+            ScopedValue.where(UndergroundLandmark.FLOOR, floor)
+                    .where(UndergroundLandmark.PLACEMENT, landmark.mode()).run(
                     () -> original.call(level, structures, generator, random, bounds, pos));
         } else original.call(level, structures, generator, random, bounds, pos);
     }

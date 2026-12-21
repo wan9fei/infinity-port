@@ -82,6 +82,24 @@ public final class RegistryBridge {
         return holder;
     }
 
+    /** Bind a related group in a single freeze pass. Call only on the registry owner thread. */
+    public static <T> void registerBatch(Registry<T> registry, java.util.Map<ResourceKey<T>, T> entries) {
+        if (entries.isEmpty()) return;
+        requireMappedRegistry(registry);
+        @SuppressWarnings("unchecked")
+        WritableRegistry<T> writable = (WritableRegistry<T>) registry;
+        java.util.Map<Holder.Reference<T>, T> added = new java.util.LinkedHashMap<>();
+        unfreeze(registry);
+        try {
+            entries.forEach((key, value) -> added.put(writable.register(key, value, RegistrationInfo.BUILT_IN), value));
+        } finally {
+            if (!refreeze(registry)) throw new IllegalStateException("Could not freeze " + describe(registry));
+        }
+        added.forEach((holder, value) -> {
+            if (!holder.isBound()) bindValueDirect(holder, value);
+        });
+    }
+
     /**
      * Restores the frozen state: resets {@code allTags} to {@code TagSet.unbound()} (otherwise
      * {@code freeze()} throws "Tags already present before freezing") and calls {@code freeze()}.

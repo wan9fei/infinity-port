@@ -16,7 +16,7 @@ param(
     [string]$PingWheel = "",
     [string]$DataPack  = "",
     # U+221E INFINITY SIGN is written via char code so Windows PowerShell 5.1 never mangles it.
-    [string]$Output    = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.7+mc26.3.jar",
+    [string]$Output    = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.8+mc26.3.jar",
     [string]$AsciiCopy = "",
     [switch]$WriteChecksums,
     [string]$ClientOutput = ""

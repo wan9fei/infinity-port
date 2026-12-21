@@ -19,6 +19,8 @@ import net.jhjack.infinity.worldgen.spawn.DimensionSpawnTuning;
 import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature;
 import net.jhjack.infinity.worldgen.structure.PackedStructures;
 import net.jhjack.infinity.worldgen.structure.UndergroundLandmark;
+import net.jhjack.infinity.worldgen.structure.RegionalLandmarks;
+import net.jhjack.infinity.worldgen.structure.RegionalPieces;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -155,6 +157,9 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     private String terrainVariant = "";
     private boolean randomizedDistricts;
     private @Nullable Megastructures monuments;
+    private volatile @Nullable RegionalLandmarks regionalLandmarks;
+
+    public @Nullable RegionalLandmarks regionalLandmarks() { return regionalLandmarks; }
 
     RandomNoiseChunkGenerator terrain(String variant, boolean randomized) {
         terrainVariant = variant;
@@ -544,6 +549,7 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     @Override
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor heightAccessor,
                                      RandomState randomState) {
+        if (RegionalPieces.MODEL.isBound()) return RegionalPieces.MODEL.get();
         NoiseColumn column = this.delegate.getBaseColumn(x, z, heightAccessor, randomState);
         return inverted() ? MirrorTerrain.mirrorColumn(column, getMinY(), getGenDepth(), false) : column;
     }
@@ -569,17 +575,17 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
 
     @Override
     public int getGenDepth() {
-        return this.delegate.getGenDepth();
+        return RegionalPieces.MODEL.isBound() ? 384 : this.delegate.getGenDepth();
     }
 
     @Override
     public int getMinY() {
-        return this.delegate.getMinY();
+        return RegionalPieces.MODEL.isBound() ? -64 : this.delegate.getMinY();
     }
 
     @Override
     public int getSeaLevel() {
-        return this.delegate.getSeaLevel();
+        return RegionalPieces.MODEL.isBound() ? 63 : this.delegate.getSeaLevel();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -644,9 +650,17 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         // lookup when its registration is missing). The structure instance's own dimension gate is
         // the second layer, so a filtering bug degrades to "no structure", not to a leak.
         if (structureSets instanceof HolderLookup.RegistryLookup<StructureSet> lookup) {
+            if (!packedVoid() && !inverted() && net.jhjack.infinity.InfinityConfig.structurePoolAll()
+                    && net.jhjack.infinity.worldgen.GeneratedStructureRegistry.enabled()
+                    && lookup.listElements().anyMatch(h -> h.key().identifier().getNamespace().equals("infinity")
+                    && h.key().identifier().getPath().startsWith("regional_"))) {
+                var rules = new RegionalLandmarks(seed, getBiomeSource().possibleBiomes());
+                regionalLandmarks = rules;
+                return super.createState(rules.filter(lookup), randomState, legacyLevelSeed);
+            }
             HolderLookup<StructureSet> filtered = packedVoid()
                     ? PackedStructures.onlyOwnPacked(lookup, this.packedDimensionId)
-                    : PackedStructures.withoutPacked(lookup);
+                    : PackedStructures.withoutPacked(RegionalLandmarks.withoutRegional(lookup));
             return super.createState(filtered, randomState, legacyLevelSeed);
         }
         return super.createState(structureSets, randomState, legacyLevelSeed);

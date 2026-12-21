@@ -142,6 +142,14 @@ public final class BiomeWrapperStructure extends Structure {
     }
 
     @Override
+    public void afterPlace(net.minecraft.world.level.WorldGenLevel level,
+            net.minecraft.world.level.StructureManager manager, net.minecraft.world.level.chunk.ChunkGenerator generator,
+            net.minecraft.util.RandomSource random, net.minecraft.world.level.levelgen.structure.BoundingBox clip,
+            ChunkPos chunk, net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer pieces) {
+        delegate.value().afterPlace(level, manager, generator, random, clip, chunk, pieces);
+    }
+
+    @Override
     public StructureType<?> type() {
         return TYPE;
     }

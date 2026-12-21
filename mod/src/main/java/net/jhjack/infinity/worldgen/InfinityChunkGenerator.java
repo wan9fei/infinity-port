@@ -242,13 +242,11 @@ public final class InfinityChunkGenerator extends ChunkGenerator {
     @Override
     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSets,
                                                     RandomState randomState, long legacyLevelSeed) {
-        if (InfinityStructureSelection.legacyEnabled()
-                && structureSets instanceof HolderLookup.RegistryLookup<?>) {
-            @SuppressWarnings("unchecked")
-            HolderLookup.RegistryLookup<StructureSet> lookup =
-                    (HolderLookup.RegistryLookup<StructureSet>) structureSets;
-            HolderLookup<StructureSet> selected = InfinityStructureSelection.select(
-                    lookup, getBiomeSource().possibleBiomes(), structureSeed);
+        if (structureSets instanceof HolderLookup.RegistryLookup<StructureSet> lookup) {
+            var legacy = net.jhjack.infinity.worldgen.structure.RegionalLandmarks.withoutRegional(lookup);
+            HolderLookup<StructureSet> selected = InfinityStructureSelection.legacyEnabled()
+                    ? InfinityStructureSelection.select(legacy, getBiomeSource().possibleBiomes(), structureSeed)
+                    : legacy;
             return super.createState(selected, randomState, legacyLevelSeed);
         }
         return super.createState(structureSets, randomState, legacyLevelSeed);
