@@ -10,7 +10,26 @@ public record MountainField(long seed, int bottom, int height, int sea) {
     }
 
     /** Elevation of the last solid block, before caves, structures and decoration. */
-    public double elevation(int x, int z) {
+    public double elevation(int wx, int wz) {
+        if (height == CityDistrict.HEIGHT) {
+            var district = CityDistrict.at(seed, wx, wz);
+            double width = Math.clamp(690 + 98 * noise(26, wx, wz, 768), 540, 840);
+            double relief = district.relief(seed, wx, wz, width);
+            if (relief < 1) {
+                double basin = sea + CityDistrict.DECK - 7 + 4.2 * noise(24, wx, wz, 255)
+                        + 1.5 * noise(25, wx, wz, 101);
+                if (relief == 0) return basin;
+                return mix(basin, natural(wx, wz), relief);
+            }
+        }
+        return natural(wx, wz);
+    }
+
+    private double natural(int wx, int wz) {
+        // A taller world also needs broader catchments. Retain the original slope distribution.
+        double scale = Math.min(1.0, 384.0 / height);
+        double x = wx * scale;
+        double z = wz * scale;
         double u = 0.8 * x - 0.6 * z;
         double v = 0.6 * x + 0.8 * z;
         double a = u + 295 * noise(1, u, v, 1050) + 42 * noise(2, u, v, 277);
@@ -40,7 +59,7 @@ public record MountainField(long seed, int bottom, int height, int sea) {
 
         // Enter on an uninterrupted valley floor. A high headwall behind the first colonnade
         // gives a sense of scale inside normal server view distances. Blend into the field.
-        double distance = Math.sqrt((double) x * x + (double) z * z);
+        double distance = Math.sqrt(x * x + z * z);
         if (distance < 720) {
             double apron = .046 + .009 * noise(19, x, z, 167);
             double scarp = smooth(82, 388, distance + .19 * z + 54 * noise(20, u, v, 266));

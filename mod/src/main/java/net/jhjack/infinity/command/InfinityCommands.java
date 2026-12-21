@@ -25,6 +25,8 @@ import net.jhjack.infinity.server.SpawnCensus;
 import net.jhjack.infinity.world.DimensionManager;
 import net.jhjack.infinity.world.PackedTestDimensions;
 import net.jhjack.infinity.world.TestDimensions;
+import net.jhjack.infinity.world.SampleArrival;
+import net.jhjack.infinity.worldgen.random.SampleDimensions;
 import net.jhjack.infinity.worldgen.BlockMapper;
 import net.jhjack.infinity.worldgen.GeneratedStructureRegistry;
 import net.jhjack.infinity.worldgen.InfinityBiomeSource;
@@ -185,6 +187,11 @@ public final class InfinityCommands {
                                 .executes(ctx -> testDimension(ctx, "normal", null))
                                 .then(Commands.argument("offset", StringArgumentType.word())
                                         .suggests((context, builder) -> {
+                                            if (SampleDimensions.MEGASTRUCTURE.equals(
+                                                    StringArgumentType.getString(context, "preset"))) {
+                                                for (SampleArrival.Stop stop : SampleArrival.Stop.values()) builder.suggest(stop.command);
+                                                return builder.buildFuture();
+                                            }
                                             for (String name : new String[]{"normal", "smooth",
                                                     "steep", "extreme", "0.01", "0.02", "0.05"}) {
                                                 builder.suggest(name);
@@ -593,6 +600,10 @@ public final class InfinityCommands {
         CommandSourceStack source = ctx.getSource();
         String preset = StringArgumentType.getString(ctx, "preset");
         try {
+            if (SampleDimensions.MEGASTRUCTURE.equals(preset) && modifiersArg == null) {
+                SampleArrival.Stop stop = SampleArrival.Stop.parse(offsetArg);
+                if (stop != null) return TestDimensions.request(source, preset, null, stop);
+            }
             net.jhjack.infinity.world.TestOptions options =
                     TestDimensions.parseOptions(preset, offsetArg, modifiersArg);
             return TestDimensions.request(source, preset, options);

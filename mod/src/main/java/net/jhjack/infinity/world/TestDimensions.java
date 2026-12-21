@@ -20,7 +20,6 @@ import net.jhjack.infinity.core.DimHash;
 import net.jhjack.infinity.worldgen.BlendedTuning;
 import net.jhjack.infinity.worldgen.ReliefTuning;
 import net.jhjack.infinity.worldgen.SpawnFinder;
-import net.jhjack.infinity.worldgen.random.InvertedSamplePlacement;
 import net.jhjack.infinity.worldgen.random.RailCorridor;
 import net.jhjack.infinity.worldgen.random.RailCorridorGenerator;
 import net.jhjack.infinity.worldgen.random.RandomWorldPlan;
@@ -75,8 +74,8 @@ import net.minecraft.world.level.portal.TeleportTransition;
  *   <li><b>void</b> - {@link RandomWorldPlan#voidRouter()} with a stone platform at y=64;</li>
  *   <li><b>flat</b> - a ground plane at y=64 that now also gets real noise caves by default;</li>
  *   <li><b>inverted</b> - mirrored random terrain with a single matching foothold below it.</li>
- *   <li><b>megastructure</b> - smooth mountains, broad valleys and six forms of monumental
- *       architecture with the random biome, material, feature and structure pipeline.</li>
+ *   <li><b>megastructure</b> - five city districts, smooth mountains, broad valleys and six
+ *       highland monuments with random materials, biomes, features and structures.</li>
  *   <li><b>rails</b> - M42-G sample "endless three-track tunnel": a static-geometry cobblestone
  *       corridor along +X with three parallel rails, deterministic rail breaks and periodic switch
  *       stations (no entities/structures/features); see
@@ -170,6 +169,10 @@ public final class TestDimensions {
 
     /** Creates (or reuses) a test dimension and teleports the command source's player to it. */
     public static int request(CommandSourceStack source, String preset, TestOptions options) {
+        return request(source, preset, options, SampleArrival.Stop.AVENUE);
+    }
+
+    public static int request(CommandSourceStack source, String preset, TestOptions options, SampleArrival.Stop stop) {
         ensureEvents();
         if (!PRESETS.contains(preset)) {
             throw new IllegalArgumentException("unknown test preset: " + preset);
@@ -185,8 +188,14 @@ public final class TestDimensions {
         MinecraftServer server = source.getServer();
         ResourceKey<Level> key = keyFor(preset, effective);
         ServerPlayer player = source.getEntity() instanceof ServerPlayer sp ? sp : null;
+        boolean sample = SampleDimensions.hasRandomPalette(preset);
+        SampleArrival.Stop destination = SampleDimensions.INVERTED.equals(preset) ? null : stop;
         ServerLevel existing = ServerLevelFactory.levels(server).get(key);
         if (existing != null) {
+            if (sample && player != null) {
+                SampleArrival.request(player, key, destination);
+                return 1;
+            }
             Created created = CREATED.get(key);
             String detail = created == null
                     ? "parameters were fixed when it was created"
@@ -208,6 +217,10 @@ public final class TestDimensions {
             pending = null;
         }
         if (pending != null) {
+            if (sample && player != null) {
+                SampleArrival.request(player, key, destination);
+                return 1;
+            }
             PENDING.put(key, new Pending(pending.level(), preset, effective,
                     player == null ? null : player.getUUID()));
             source.sendSuccess(() -> Component.literal("infinity: test dimension "
@@ -223,6 +236,10 @@ public final class TestDimensions {
             CREATED.put(key, new Created(preset, effective));
             PENDING.put(key, new Pending(level, preset, effective,
                     player == null ? null : player.getUUID()));
+            if (sample) {
+                SampleArrival.request(player, key, destination);
+                if (player != null) return 1;
+            }
             source.sendSuccess(() -> Component.literal("infinity: creating test dimension "
                     + key.identifier() + " (preset=" + preset + ", " + effective.describe() + ")"),
                     false);
@@ -384,6 +401,7 @@ public final class TestDimensions {
         });
         REMOVALS.removeIf(removal -> removal.server() == server);
         CREATED.clear();
+        SampleArrival.reset();
     }
 
     private static void closeQuietly(ServerLevel level) {
@@ -401,6 +419,7 @@ public final class TestDimensions {
         while ((removal = REMOVALS.poll()) != null) {
             removeNow(server, removal);
         }
+        SampleArrival.tick(server);
         if (PENDING.isEmpty()) {
             return;
         }
@@ -422,6 +441,10 @@ public final class TestDimensions {
                     // Race with another request: never publish (or teleport into) the loser.
                     closeQuietly(level);
                     level = winner;
+                }
+                if (SampleDimensions.hasRandomPalette(pending.preset())) {
+                    InfinityMod.LOGGER.info("[test] published {}", level.dimension().identifier());
+                    continue;
                 }
                 BlockPos spawn = spawnFor(level, pending.preset(), pending.options());
                 if (pending.player() != null) {
@@ -515,12 +538,6 @@ public final class TestDimensions {
 
     /** Prepares the arrival area and returns the feet position. */
     private static BlockPos spawnFor(ServerLevel level, String preset, TestOptions options) {
-        if (SampleDimensions.INVERTED.equals(preset)) {
-            level.getChunk(0, 0);
-            BlockPos spawn = InvertedSamplePlacement.arrival(level, 0, 0);
-            InfinityMod.LOGGER.info("[test] inverted foothold {} at {}", level.getBlockState(spawn.below()), spawn);
-            return spawn;
-        }
         if (SampleDimensions.RAILS.equals(preset)) {
             // The corridor already provides its walkable floor; the station centred on x=0 is the
             // arrival point (the chunk must be generated before the player is teleported into it).
@@ -631,13 +648,15 @@ public final class TestDimensions {
         Registry<Biome> biomes = access.lookupOrThrow(Registries.BIOME);
 
         String typeName = switch (preset) {
+            case SampleDimensions.INVERTED, SampleDimensions.MEGASTRUCTURE -> preset;
             case "nether" -> "the_nether";
             case "end" -> "the_end";
             default -> "overworld";
         };
         Holder<DimensionType> type = dimensionTypes.getOrThrow(
                 ResourceKey.create(Registries.DIMENSION_TYPE,
-                        Identifier.fromNamespaceAndPath("minecraft", typeName)));
+                        Identifier.fromNamespaceAndPath(SampleDimensions.hasRandomPalette(preset)
+                                ? "infinity" : "minecraft", typeName)));
 
         if (SampleDimensions.hasRandomPalette(preset)) {
             return new LevelStem(type, InfinityMod.requireManager().sampleGenerator(preset,

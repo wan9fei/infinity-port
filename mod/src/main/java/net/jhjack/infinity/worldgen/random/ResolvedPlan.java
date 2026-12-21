@@ -131,10 +131,11 @@ public record ResolvedPlan(
     public boolean inverted() { return SampleDimensions.INVERTED.equals(terrainVariant); }
     public boolean megastructure() { return SampleDimensions.MEGASTRUCTURE.equals(terrainVariant); }
 
-    /** Both variants use surface biomes, features and climate. Test stems use the overworld's box. */
+    /** Both variants use surface biomes, features and climate. The type bounds and density router must agree. */
     public ResolvedPlan withTerrain(String variant, int bottom, int size) {
         if (!SampleDimensions.hasRandomPalette(variant)) throw new IllegalArgumentException(variant);
-        int sea = SampleDimensions.MEGASTRUCTURE.equals(variant) ? bottom + size * 7 / 25
+        int sea = SampleDimensions.MEGASTRUCTURE.equals(variant)
+                ? bottom + (size == CityDistrict.HEIGHT ? size * 3 / 16 : size * 7 / 25)
                 : Math.clamp(63, bottom + 1, bottom + size - 1);
         return new ResolvedPlan(planVersion, net.jhjack.infinity.core.DimensionSpec.GENERATOR_SURFACE,
                 false, false, false, false, false, false, singleBiome, false, true, 128,
