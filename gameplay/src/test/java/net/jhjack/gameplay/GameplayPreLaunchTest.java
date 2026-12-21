@@ -239,6 +239,58 @@ class GameplayPreLaunchTest {
     // ---- M39b/M40: gameplay 默认样板权重（M39b 等式 + M40 packed=2） ----
 
     @Test
+    void migrateOnlyTheGeneratedWeightNotesAndRespectTheLastAssignment() {
+        String old = "# M39b/M40 权重（gameplay 默认）：surface(+amplified)=caves=floating=2*noodle=3*void=3*lineplane，"
+                + "另加 packed void 权重 2；归一化 8 路 22/22/22/11/7/7/7（flat=0）。"
+                + "主模组需 plan.mode=weighted；改这里即可整体改比例";
+        String source = old + "\r\nplan.mode=weighted\r\n\r\n" + old + "\r\nplan.weight.caves=6\r\n"
+                + old + " 自用\r\nplan.weight.caves : 77\r\nplan.weight.surface=\r\n"
+                + "plan.weight.inverted=10\r\n";
+        String output = GameplayPreLaunch.applyMainModDefaults(source, false);
+        assertFalse(output.contains(old + "\r\n"));
+        assertTrue(output.contains(old + " 自用\r\n"));
+        assertTrue(output.contains("plan.weight.surface=6\r\nplan.weight.inverted=10"));
+        assertEquals("77", GameplayPreLaunch.planDefaults(output).get("plan.weight.caves"));
+        assertTrue(GameplayPreLaunch.isMainModDefaultsSet(output, false));
+        assertEquals(output, GameplayPreLaunch.applyMainModDefaults(output, false));
+        assertFalse(GameplayPreLaunch.isMainModDefaultsSet(output + "\n" + old, false));
+    }
+
+    @Test
+    void weightedTemplatesSurviveSubsequentLaunchesAndCanRunTheNewWorldAlone() {
+        String first = GameplayPreLaunch.applyMainModDefaults("", true);
+        assertTrue(first.contains("plan.weight.megastructure=0"));
+        assertTrue(first.contains("plan.weight.inverted=0"));
+        String custom = first.replaceAll("(?m)^plan[.]weight[.](\\w+)=\\d+$", "plan.weight.$1=0")
+                .replace("plan.weight.megastructure=0", "plan.weight.megastructure=1");
+        var settings = GameplayPreLaunch.planDefaults(custom);
+        assertEquals(11, settings.size());
+        assertEquals("1", settings.get("plan.weight.megastructure"));
+        assertTrue(settings.entrySet().stream().filter(entry -> entry.getKey().startsWith("plan.weight."))
+                .filter(entry -> !entry.getKey().equals("plan.weight.megastructure"))
+                .allMatch(entry -> entry.getValue().equals("0")));
+        assertEquals(custom, GameplayPreLaunch.applyMainModDefaults(custom, true));
+        assertTrue(GameplayPreLaunch.isMainModDefaultsSet(custom, true));
+    }
+
+    @Test
+    void updateOnlyMissingOrInvalidWeightsAndRespectOptInsDuringMigration() {
+        String weighted = "plan.mode=weighted\nplan.weight.caves=15\nplan.weight.noodle=-1\n"
+                + "plan.weight.inverted=3\nplan.weight.flat=bad\nplan.weight.surface=1001\n";
+        String patch = GameplayPreLaunch.applyMainModDefaults(weighted, false);
+        assertTrue(patch.contains("plan.weight.caves=15"));
+        assertTrue(patch.contains("plan.weight.noodle=3"));
+        assertTrue(patch.contains("plan.weight.flat=0"));
+        assertTrue(patch.contains("plan.weight.surface=6"));
+        assertTrue(patch.contains("plan.weight.megastructure=0"));
+        assertTrue(patch.contains("plan.weight.inverted=3"));
+        assertEquals(patch, GameplayPreLaunch.applyMainModDefaults(patch, false));
+        String legacy = "plan.mode=legacy\nplan.weight.surface=333\nplan.weight.inverted=7\n";
+        assertEquals("7", GameplayPreLaunch.planDefaults(legacy).get("plan.weight.inverted"));
+        assertEquals("6", GameplayPreLaunch.planDefaults(legacy).get("plan.weight.surface"));
+    }
+
+    @Test
     void mainModPlanWeightsOverwriteOldValues() {
         String out = GameplayPreLaunch.applyMainModDefaults(
                 "plan.mode=legacy\nplan.weight.surface=333\nplan.weight.caves=333\n"
