@@ -29,7 +29,7 @@
   - 随机维度 + Bingo（配合 [Yet Another Minecraft Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 与 `infinity-bingo` 数据包）；
   - 接力生存 × 随机维度 × Bingo（配合独立仓库 [relay-survival](https://github.com/wan9fei/relay-survival)，可单人切换维度计时、每回合换维等）。
 - **工程与运维**：`/infinity` 诊断/清理、逐维度 tick 测量、性能守卫、`/gameplay defaults` 一键服务器默认配置。
-- 用 `/infinity test inverted` 进入倒置世界，或用 `/infinity test megastructure` 探索巨构世界。两项默认权重均为 0。巨构世界有 1,024 格建筑高度，13 个试游地点，入口长街贯穿 160 个区块。用 `/infinity test megastructure ring` 前往环城广场。
+- 用 `/infinity test inverted` 进入倒置世界，或用 `/infinity test megastructure` 探索巨构世界。Gameplay 新配置的巨构权重为 2，普通虚空和倒置世界均为 0，密集结构虚空仍为 2。巨构世界有 1,024 格建筑高度，13 个试游地点，入口长街贯穿 160 个区块。用 `/infinity test megastructure ring` 前往环城广场。
 - 随机维度的地下也能出现不同村庄、前哨站和神殿。
 - **测试**。构建时自动运行单元测试，3 项历史存档测试需要本地数据。
 

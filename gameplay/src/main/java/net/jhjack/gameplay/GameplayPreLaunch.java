@@ -119,27 +119,22 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
                     + "end_city,mansion,monument";
 
     /**
-     * M39b/M40 主模组样板权重默认（gameplay 注入）：
-     * M39b 的等式 {@code surface(+amplified) = caves = floating = 2*noodle = 3*void = 3*lineplane}
-     * （取 6:6:6:3:2:2）保留；M40 在其后追加第 8 种样板「packed void」权重 2。
-     *
-     * <p>归一化后（总权重 25 + 2 = 27）：surface(+amplified) / caves / floating 各 6/27 ≈ 22.2%，
-     * noodle 3/27 ≈ 11.1%，void / lineplane / packed 各 2/27 ≈ 7.4%；flat 权重 0（不再生成板状维度）。
-     * amplified 仍是 surface 分支内的二次硬币（{@code plan.weight.amplified=50}，约 1.1% 总体），
-     * 计入「surface + amplified」组。主模组需要 {@code plan.mode=weighted} 才读取这些权重。
+     * Gameplay 新配置的样板权重合计 27。巨构占 2，普通虚空为 0，密集结构虚空独立保留 2。
+     * 地表内的放大化概率由 plan.weight.amplified 单独决定。
+     * 已启用加权模式的配置继续沿用管理员设置的各项有效权重。
      */
     private static final String[] MAIN_MOD_PLAN_DEFAULTS = {
             "plan.mode=weighted",
             "plan.weight.surface=6",
             "plan.weight.caves=6",
             "plan.weight.floating=6",
-            "plan.weight.void=2",
+            "plan.weight.void=0",
             "plan.weight.flat=0",
             "plan.weight.noodle=3",
             "plan.weight.linePlane=2",
             "plan.weight.packed=2",
             "plan.weight.inverted=0",
-            "plan.weight.megastructure=0",
+            "plan.weight.megastructure=2",
     };
 
     private static final String PLAN_NOTE =

@@ -174,7 +174,7 @@ class GameplayPreLaunchTest {
         assertTrue(GameplayConfig.cardGoalJson("full_card").contains("\"items\": 25"));
     }
 
-    // ---- M39/M40：主模组默认项（奖励箱替换 + 单物品奖励箱 + 更小群系 + 8 路样板权重）--------
+    // ---- M39/M40：主模组默认项（奖励箱替换 + 单物品奖励箱 + 更小群系 + 样板权重）--------
 
     @Test
     void mainModDefaultsAddLootChestAndBiomeSize() {
@@ -191,7 +191,7 @@ class GameplayPreLaunchTest {
         assertTrue(out.contains("plan.weight.surface=6"), out);
         assertTrue(out.contains("plan.weight.caves=6"), out);
         assertTrue(out.contains("plan.weight.floating=6"), out);
-        assertTrue(out.contains("plan.weight.void=2"), out);
+        assertTrue(out.contains("plan.weight.void=0"), out);
         assertTrue(out.contains("plan.weight.flat=0"), out);
         assertTrue(out.contains("plan.weight.noodle=3"), out);
         assertTrue(out.contains("plan.weight.linePlane=2"), out);
@@ -236,7 +236,7 @@ class GameplayPreLaunchTest {
         assertTrue(out.contains("biome.size.min=256"), out);
     }
 
-    // ---- M39b/M40: gameplay 默认样板权重（M39b 等式 + M40 packed=2） ----
+    // ---- Gameplay 默认样板权重与已有配置迁移 ----
 
     @Test
     void migrateOnlyTheGeneratedWeightNotesAndRespectTheLastAssignment() {
@@ -257,9 +257,27 @@ class GameplayPreLaunchTest {
     }
 
     @Test
+    void newWorldWeightsKeepTotalAndPreserveExplicitOverrides() {
+        var defaults = GameplayPreLaunch.planDefaults(null);
+        assertEquals("2", defaults.get("plan.weight.megastructure"));
+        assertEquals("0", defaults.get("plan.weight.void"));
+        assertEquals("2", defaults.get("plan.weight.packed"));
+        assertEquals(27, defaults.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith("plan.weight."))
+                .mapToInt(entry -> Integer.parseInt(entry.getValue())).sum());
+
+        String custom = "plan.mode=weighted\nplan.weight.void=2\nplan.weight.megastructure=0\n";
+        String once = GameplayPreLaunch.applyMainModDefaults(custom, true);
+        var restored = GameplayPreLaunch.planDefaults(once);
+        assertEquals("2", restored.get("plan.weight.void"));
+        assertEquals("0", restored.get("plan.weight.megastructure"));
+        assertEquals(once, GameplayPreLaunch.applyMainModDefaults(once, true));
+    }
+
+    @Test
     void weightedTemplatesSurviveSubsequentLaunchesAndCanRunTheNewWorldAlone() {
         String first = GameplayPreLaunch.applyMainModDefaults("", true);
-        assertTrue(first.contains("plan.weight.megastructure=0"));
+        assertTrue(first.contains("plan.weight.megastructure=2"));
         assertTrue(first.contains("plan.weight.inverted=0"));
         String custom = first.replaceAll("(?m)^plan[.]weight[.](\\w+)=\\d+$", "plan.weight.$1=0")
                 .replace("plan.weight.megastructure=0", "plan.weight.megastructure=1");
@@ -282,7 +300,7 @@ class GameplayPreLaunchTest {
         assertTrue(patch.contains("plan.weight.noodle=3"));
         assertTrue(patch.contains("plan.weight.flat=0"));
         assertTrue(patch.contains("plan.weight.surface=6"));
-        assertTrue(patch.contains("plan.weight.megastructure=0"));
+        assertTrue(patch.contains("plan.weight.megastructure=2"));
         assertTrue(patch.contains("plan.weight.inverted=3"));
         assertEquals(patch, GameplayPreLaunch.applyMainModDefaults(patch, false));
         String legacy = "plan.mode=legacy\nplan.weight.surface=333\nplan.weight.inverted=7\n";
