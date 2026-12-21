@@ -84,6 +84,8 @@ public final class PlanTuning {
      * zero weight leaves every existing id -> kind mapping unchanged.
      */
     private static final String PLAN_WEIGHT_PACKED = "plan.weight.packed";
+    private static final String PLAN_WEIGHT_INVERTED = "plan.weight.inverted";
+    private static final String PLAN_WEIGHT_MEGASTRUCTURE = "plan.weight.megastructure";
     private static final String PLAN_FORCE_REROLL = "plan.forceRerollExisting";
 
     // ---------------------------------------------------------------------------------------
@@ -232,6 +234,10 @@ public final class PlanTuning {
                         + " shipped default). A packed dimension is a void world whose single structure"
                         + " fills the full height (see the packed.* keys); 0 keeps every existing id's"
                         + " shape bit-identical. Example: 1000 = about 0.1% of the new ids.");
+        TuningSupport.define(PLAN_WEIGHT_INVERTED, "0",
+                "Relative weight of upside-down terrain. Zero leaves it available via /infinity test inverted.");
+        TuningSupport.define(PLAN_WEIGHT_MEGASTRUCTURE, "0",
+                "Relative weight of mountain ranges and giant buildings. Zero keeps /infinity test megastructure.");
         TuningSupport.define(PLAN_WEIGHT_PACKED, "0",
                 "M40: weighted-only relative weight of the packed-void kind (0 = never, the shipped"
                         + " default). Non-zero moves it into the same normalised draw as the other kinds,"
@@ -413,7 +419,8 @@ public final class PlanTuning {
                 + " void=" + weightVoid() + " flat=" + weightFlat()
                 + " ampl=" + weightAmplified() + " single=" + weightSingleBiome()
                 + " noodle=" + weightNoodle() + " linePlane=" + weightLinePlane()
-                + " packed=" + weightPacked() + "]"
+                + " packed=" + weightPacked() + " inverted=" + weightInverted()
+                + " megastructure=" + weightMegastructure() + "]"
                 + " dropToMinY=" + floatingDropToMinY()
                 + " featureCount=" + featureCountRange()[0] + ".." + featureCountRange()[1]
                 + " biomeSize=" + biomeSizeRange()[0] + ".." + biomeSizeRange()[1]
@@ -487,6 +494,14 @@ public final class PlanTuning {
     /** M40: weighted-only relative weight of the packed-void kind ({@code 0} = never). */
     public static int weightPacked() {
         return TuningSupport.integer(PLAN_WEIGHT_PACKED, 0, 0, 1000);
+    }
+
+    public static int weightInverted() {
+        return TuningSupport.integer(PLAN_WEIGHT_INVERTED, 0, 0, 1000);
+    }
+
+    public static int weightMegastructure() {
+        return TuningSupport.integer(PLAN_WEIGHT_MEGASTRUCTURE, 0, 0, 1000);
     }
 
     /**

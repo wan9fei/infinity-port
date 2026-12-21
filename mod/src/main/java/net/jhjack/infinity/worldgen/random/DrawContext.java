@@ -136,6 +136,7 @@ public final class DrawContext {
         if (state.isAir()) {
             return Blocks.STONE.defaultBlockState();
         }
+        if (ShapeMaterial.expensiveInBulk(state)) return ShapeMaterial.solidFallback(state);
         return persistentLeaves(state);
     }
 

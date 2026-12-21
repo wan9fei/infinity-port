@@ -56,6 +56,22 @@ class InfinityStorePlanTest {
     }
 
     @Test
+    void optionalTerrainSurvivesSavingAndRestoringThePlan() throws Exception {
+        var writer = store();
+        var inverted = planFor(97).withTerrain(SampleDimensions.INVERTED, -64, 384);
+        var giant = planFor(4242).withTerrain(SampleDimensions.MEGASTRUCTURE, -64, 384);
+        assertTrue(writer.recordPlan(97, inverted));
+        assertTrue(writer.recordPlan(4242, giant));
+        writer.save();
+        var reader = store();
+        reader.load();
+        assertEquals(inverted, reader.planOf(97));
+        assertEquals(giant, reader.planOf(4242));
+        assertTrue(reader.planOf(4242).megastructure());
+        assertTrue(reader.planOf(97).inverted());
+    }
+
+    @Test
     void plansRoundTripThroughTheV3File() throws Exception {
         InfinityStore writer = store();
         writer.markVisitedAndSave(7);

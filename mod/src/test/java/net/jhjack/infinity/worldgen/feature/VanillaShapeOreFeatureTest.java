@@ -34,6 +34,18 @@ import org.junit.jupiter.api.Test;
  * diagnostic counters.
  */
 class VanillaShapeOreFeatureTest {
+    @Test
+    void directSectionWritesPreserveOrdinaryMaterialsAndAvoidUnregisteredWorkstations() {
+        for (var block : new Block[]{Blocks.CARTOGRAPHY_TABLE, Blocks.SMITHING_TABLE, Blocks.LODESTONE,
+                Blocks.LOOM, Blocks.CHEST, Blocks.SUSPICIOUS_GRAVEL}) {
+            var replacement = VanillaShapeOreFeature.sectionMaterial(block.defaultBlockState());
+            assertFalse(OrePalette.indexed(replacement));
+            assertSame(replacement, VanillaShapeOreFeature.sectionMaterial(block.defaultBlockState()));
+        }
+        for (var block : new Block[]{Blocks.GLASS, Blocks.GOLD_ORE, Blocks.BLACKSTONE, Blocks.MAGMA_BLOCK}) {
+            assertSame(block.defaultBlockState(), VanillaShapeOreFeature.sectionMaterial(block.defaultBlockState()));
+        }
+    }
 
     private static final int BLOCKS_PER_VEIN = 24;
 

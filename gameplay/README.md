@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.37** · Infinity 0.1.4+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.38** · Infinity 0.1.5+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -37,7 +37,7 @@
 
 `/relay vote` 通过、`/relay switch`、`/gameplay switch`（含 `all`）均倒计时 100 tick（20 TPS 时为 5 秒），即使当前队伍的落点已准备好也一样。已有预热时沿用该目标。倒计时期间重复指令不会重置计时，恰逢自然交接也只执行一次。等待掉线玩家或暂停时也暂停切维。管理员的 `/gameplay hop` 和性能守卫隔离仍可立即换维。
 
-倒计时结束后，若落点仍未就绪，该队进入“等待换维”，暂留原维度。Relay 1.51.2 会显示等待标题并暂停该队回合，其他队伍继续游戏。单人时钟也会暂停。旧版 Relay 仅支持已有的计时提示，无法提供完整的队伍暂停。额外等待达到 600 tick 或准备失败时，本次切换取消并提示队员。`/gameplay relay status` 可查看目标编号、准备状态与排队时间。取消、对局结束、队伍离场和传送完成后都会解除等待并释放预热资源。
+倒计时结束后，若落点仍未就绪，该队进入“等待换维”，暂留原维度。Relay 1.52.0 会显示等待标题并暂停该队回合，其他队伍继续游戏。单人时钟也会暂停。旧版 Relay 仅支持已有的计时提示，无法提供完整的队伍暂停。额外等待达到 600 tick 或准备失败时，本次切换取消并提示队员。`/gameplay relay status` 可查看目标编号、准备状态与排队时间。取消、对局结束、队伍离场和传送完成后都会解除等待并释放预热资源。
 
 首次启动保留 Relay 已有的旁观牵引设置。仅显式配置 `relay.freeBingoSpectators=true` 时，Gameplay 才会在启动时把 Relay 的 `bingoLeashSpectators` 设为 `false`。已有服务器不会自动恢复曾经被关闭的牵引。
 
@@ -70,7 +70,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.37.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.38.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

@@ -370,6 +370,7 @@ public final class InfinityStore {
                 // parses as false/"" (the historical value).
                 .append(",\"packed\":").append(plan.packedVoid())
                 .append(",\"packedStructure\":\"").append(escapeJson(plan.packedStructureId()))
+                .append("\",\"terrainVariant\":\"").append(escapeJson(plan.terrainVariant()))
                 .append("\"}");
     }
 
@@ -526,7 +527,7 @@ public final class InfinityStore {
         return new ResolvedPlan(planVersion, generatorType, noodle, linePlane, voidPreset,
                 flatPreset, amplified, lush, singleBiome, skyIslands, overworldShape, ceiling, minY,
                 height, logical, sea, drop, biomeSize, featureCount, lpDecor, lpMaterial, modern,
-                modernBiomes, noodleSurface, packed, packedStructure);
+                modernBiomes, noodleSurface, packed, packedStructure, string(object, "terrainVariant", ""));
     }
 
     private static int scalar(String object, String key, int fallback) {

@@ -4,33 +4,30 @@ import java.util.Set;
 import java.util.function.IntPredicate;
 
 /**
- * Registry-free description of the M42-G <b>sample dimensions</b> ({@code /infinity test inverted}
- * and {@code /infinity test rails}).
+ * Names and arrival geometry for the explicit test presets.
  *
- * <h2>Zero weight, by construction</h2>
- *
- * <p>A sample dimension is a <b>test dimension</b>: it is created by
- * {@code net.jhjack.infinity.world.TestDimensions} from an explicit {@code /infinity test}
- * command, its level key is {@code infinity:test_<preset>_*}, and no random-dimension code path
- * ({@code DimensionManager}, {@code RandomWorldPlan}, {@code ResolvedPlanResolver}, {@code PlanTuning},
- * {@code InfinityStore}) ever enumerates or creates these keys. The random pool only contains
- * {@code infinity:dim_<numeric id>}. That is the "weight 0": no configuration value can make the
- * sampler pick a sample preset, and the plan/kind output of every existing id is untouched (the
- * M42-G report proves this with the unchanged {@code PlanIdentityTest} / golden-vector tests).
+ * <p>Test levels use {@code infinity:test_*} keys. The inverted and megastructure terrains
+ * are also available to the weighted generator under numeric keys when explicitly enabled.
+ * Both default to zero. The railway remains a test-only preset.
  *
  * <p>This class is deliberately free of Minecraft imports so its preset names, key paths and arrival
  * arithmetic can be unit-tested without a registry bootstrap.
  */
 public final class SampleDimensions {
 
-    /** {@code /infinity test inverted}: the whole overworld chunk mirrored top-to-bottom. */
+    /** {@code /infinity test inverted}: mirrored surface terrain above an open void. */
     public static final String INVERTED = "inverted";
 
     /** {@code /infinity test rails}: 3 parallel rails in an infinite cobblestone tunnel (optional). */
     public static final String RAILS = "rails";
 
-    /** The sample presets implemented by this wave (the ones accepted by the test command). */
-    public static final Set<String> PRESETS = Set.of(INVERTED, RAILS);
+    /** Smooth mountain ranges with procedurally placed monumental architecture. */
+    public static final String MEGASTRUCTURE = "megastructure";
+    public static final Set<String> PRESETS = Set.of(INVERTED, RAILS, MEGASTRUCTURE);
+
+    public static boolean hasRandomPalette(String preset) {
+        return INVERTED.equals(preset) || MEGASTRUCTURE.equals(preset);
+    }
 
     /** {@code infinity:test_*} prefix that both sample and probe test dimensions share. */
     public static final String TEST_KEY_PREFIX = "test_";
@@ -47,7 +44,7 @@ public final class SampleDimensions {
      */
     public static final int ARRIVAL_GAP = 40;
 
-    /** Minimum air between the arrival platform's feet position and the bedrock floor. */
+    /** Minimum air between the arrival platform's feet position and the bottom build limit. */
     public static final int ARRIVAL_FLOOR_MARGIN = 12;
 
     /** Minimum distance kept between the arrival platform and the build limit. */
@@ -103,9 +100,9 @@ public final class SampleDimensions {
      * The feet Y of the arrival platform for a hanging ceiling at {@code ceilingY}.
      *
      * <p>{@link #ARRIVAL_GAP} blocks below the ceiling, clamped so the platform always keeps
-     * {@link #ARRIVAL_FLOOR_MARGIN} air above the bedrock floor (which the mirror transform adds) and
+     * {@link #ARRIVAL_FLOOR_MARGIN} air above the bottom build limit and
      * {@link #ARRIVAL_TOP_MARGIN} below the build limit. When the ceiling is missing (fully air/solid
-     * column, {@code ceilingY <= minY}) the platform goes {@link #ARRIVAL_GAP} above the floor instead,
+     * column, {@code ceilingY <= minY}) the platform goes {@link #ARRIVAL_GAP} above the lower margin instead,
      * so a broken column never drops the player into the void.
      */
     public static int platformY(int minY, int maxYExclusive, int ceilingY) {

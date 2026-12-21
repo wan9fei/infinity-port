@@ -44,6 +44,11 @@ public record RandomEndIslandFeature(BlockState state) implements Feature {
     public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos pos) {
         float radius = random.nextInt(3) + 4;
         for (int layer = 0; radius > 0.5F; layer--) {
+            if (pos.getY() + layer < level.getMinY() || pos.getY() + layer > level.getMaxY()) {
+                // Consume the same layer draw so later valid placements remain reproducible.
+                radius -= random.nextInt(2) + 0.5F;
+                continue;
+            }
             int min = Mth.floor(-radius);
             int max = Mth.ceil(radius);
             for (int x = min; x <= max; x++) {

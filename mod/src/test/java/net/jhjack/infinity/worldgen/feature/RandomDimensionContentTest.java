@@ -108,6 +108,9 @@ class RandomDimensionContentTest {
     @DisplayName("a vein only replaces real rock: not air, not fluid, not a replaceable decoration")
     void theHostRuleIsMaterialAgnosticButRejectsAirAndPlants() {
         assertFalse(OrePalette.isHost(null));
+        assertFalse(OrePalette.isHost(Blocks.CHEST.defaultBlockState()));
+        assertFalse(OrePalette.isHost(Blocks.SMITHING_TABLE.defaultBlockState()));
+        assertFalse(OrePalette.isHost(Blocks.SUSPICIOUS_GRAVEL.defaultBlockState()));
         assertFalse(OrePalette.isHost(Blocks.AIR.defaultBlockState()));
         assertFalse(OrePalette.isHost(Blocks.CAVE_AIR.defaultBlockState()));
         assertFalse(OrePalette.isHost(Blocks.WATER.defaultBlockState()), "a fluid is not a host");

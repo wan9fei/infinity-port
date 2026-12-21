@@ -5,9 +5,14 @@ import java.util.Map;
 import java.util.UUID;
 import net.jhjack.gameplay.relay.RelayBridge;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +38,8 @@ import org.slf4j.LoggerFactory;
  * 避免影响原版维度里的正常玩法（例如末地虚空自杀）。
  */
 public final class VoidRescue {
+    static final int BLINDNESS_TICKS = 3 * 20;
+    static final float SUMMON_PITCH = 1.6F;
 
     private static final Logger LOG = LoggerFactory.getLogger("gameplay");
 
@@ -148,12 +155,17 @@ public final class VoidRescue {
         LOG.info("[gameplay] 虚空救援伤害：minY={} y={} hurt={} applied={} hp {} -> {}",
                 minY, String.format(java.util.Locale.ROOT, "%.1f", y), hurt, applied,
                 healthBefore, player.getHealth());
-        if (!player.isDeadOrDying()) {
-            player.teleportTo(x, targetY, z);
-            player.resetFallDistance();
-            player.setDeltaMovement(Vec3.ZERO);
-        }
+        if (player.isDeadOrDying()) return;
+        player.teleportTo(x, targetY, z);
+        player.resetFallDistance();
+        player.setDeltaMovement(Vec3.ZERO);
         LAST_RESCUE_TICK.put(player.getUUID(), now);
+        // Emit after the position update so the rescued player and nearby teammates
+        // hear the cue at the landing, even if the void is outside audible distance.
+        level.playSound(null, x, targetY, z, SoundEvents.EVOKER_PREPARE_SUMMON,
+                SoundSource.PLAYERS, 1.0F, SUMMON_PITCH);
+        player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, BLINDNESS_TICKS, 0, false, false, true));
+        level.sendParticles(ParticleTypes.WITCH, x, targetY + 0.08D, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         rescuedTotal++;
         lastRescue = player.getName().getString() + " @ " + level.dimension().identifier()
                 + " -> (" + String.format(java.util.Locale.ROOT, "%.1f, %.1f, %.1f", x, targetY, z) + ")"

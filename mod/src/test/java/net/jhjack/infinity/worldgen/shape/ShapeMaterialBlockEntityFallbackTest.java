@@ -22,6 +22,23 @@ import org.junit.jupiter.api.Test;
  */
 class ShapeMaterialBlockEntityFallbackTest {
 
+    @Test
+    void workstationsAndWaterloggedBlockEntitiesCannotFillTerrain() {
+        for (var block : new net.minecraft.world.level.block.Block[]{
+                Blocks.FLETCHING_TABLE, Blocks.CARTOGRAPHY_TABLE, Blocks.LOOM, Blocks.SMITHING_TABLE,
+                Blocks.CAULDRON, Blocks.CONDUIT, Blocks.CALIBRATED_SCULK_SENSOR, Blocks.PALE_OAK_HANGING_SIGN}) {
+            var state = block.defaultBlockState();
+            var fallback = ShapeMaterial.terrainOrGlassFallback(state);
+            assertNotEquals(state, fallback, block.toString());
+            assertFalse(fallback.hasBlockEntity());
+            assertFalse(net.minecraft.world.entity.ai.village.poi.PoiTypes.hasPoi(fallback));
+            assertSame(fallback, ShapeMaterial.solidFallback(state));
+            assertSame(fallback, ShapeMaterial.foliageFallback(state));
+        }
+        assertTrue(net.minecraft.world.entity.ai.village.poi.PoiTypes.hasPoi(
+                Blocks.FLETCHING_TABLE.defaultBlockState()));
+    }
+
     @BeforeAll
     static void bootstrap() {
         SharedConstants.tryDetectVersion();

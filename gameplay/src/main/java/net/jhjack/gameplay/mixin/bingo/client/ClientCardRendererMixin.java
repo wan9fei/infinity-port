@@ -1,49 +1,64 @@
 package net.jhjack.gameplay.mixin.bingo.client;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.llamalad7.mixinextras.sugar.Local;
+import java.util.ArrayList;
 import java.util.List;
 import me.jfenn.bingo.client.common.hud.card.ClientCardRenderer;
 import me.jfenn.bingo.client.common.state.ClientCard;
+import me.jfenn.bingo.client.mixin.DrawContextAccessor;
 import me.jfenn.bingo.client.platform.renderer.IDrawService;
 import me.jfenn.bingo.common.map.CardTile;
-import me.jfenn.bingo.impl.TextImpl;
-import me.jfenn.bingo.platform.text.IText;
+import net.jhjack.gameplay.bingo.CompositeCardLore;
 import net.jhjack.gameplay.bingo.CompositeTooltipPaginator;
+import net.jhjack.gameplay.bingo.client.CompositeTooltip;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Vector2f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Slices long composite sub-item tooltips into a scrollable window on the client while hovering
- * over a tile on the Bingo card (#4).
- */
 @Mixin(value = ClientCardRenderer.class, remap = false)
 public class ClientCardRendererMixin {
-
-    @WrapOperation(
-            method = "drawTooltip",
-            at = @At(value = "INVOKE",
-                    target = "Lme/jfenn/bingo/client/platform/renderer/IDrawService;drawTooltip(Ljava/util/List;II)V"),
-            require = 0)
-    private void gameplay$paginateCompositeTooltip(
-            IDrawService drawService,
-            List<IText> text,
-            int x,
-            int y,
-            Operation<Void> original,
-            @Local(argsOnly = true) ClientCard card,
-            @Local(argsOnly = true) CardTile tile) {
-        String cardKey = "";
-        if (card != null && card.getTeamName() != null && card.getTeamName().getValue() != null) {
-            cardKey = card.getTeamName().getValue().getString();
+    // Read raw components before Bingo caches and wraps them at 200 pixels. A drawn item list
+    // also replaces the independent, unpaginated icon strip normally added by Bingo.
+    @Inject(method = "drawTooltip", at = @At("HEAD"), cancellable = true, require = 1)
+    private void infinityGameplay$tooltip(IDrawService draw, ClientCard card, CardTile tile,
+            int x, int y, int z, CallbackInfo ci) {
+        var lore = tile.getLore();
+        int header = -1;
+        for (int i = 0; i < lore.size(); i++) {
+            if (CompositeCardLore.isHeader(lore.get(i).getValue())) {
+                header = i;
+                break;
+            }
         }
-        String key = cardKey + ":" + (tile == null ? "" : tile.getId());
-        List<IText> paginated = CompositeTooltipPaginator.prepareTooltipForRender(
-                key,
-                text,
-                t -> t == null || t.getValue() == null ? "" : t.getValue().getString(),
-                TextImpl::new);
-        original.call(drawService, paginated, x, y);
+        if (header < 0 || tile.isHidden()) {
+            CompositeTooltipPaginator.clearHover();
+            return;
+        }
+        List<Component> title = new ArrayList<>();
+        if (tile.getName() != null) title.add(tile.getName().getValue());
+        List<CompositeCardLore.SubItem> rows = new ArrayList<>();
+        for (int i = 0; i < lore.size(); i++) {
+            if (i == header) continue;
+            Component text = lore.get(i).getValue();
+            var row = i < header ? null : CompositeCardLore.decode(text);
+            if (row != null) rows.add(row);
+            else if (text != null) title.add(text);
+        }
+        if (rows.isEmpty()) return;
+        List<ItemStack> icons = new ArrayList<>();
+        for (var image : tile.getImageList()) {
+            if (image.getItem() != null) icons.add(image.getItem().getStack());
+        }
+        var graphics = draw.getContext();
+        var mouse = graphics.pose().transformPosition((float) x, (float) y, new Vector2f());
+        String key = (card.getTeamName() == null ? "" : card.getTeamName().getValue().getString())
+                + ":" + tile.getId();
+        var tooltip = CompositeTooltip.layout(key, graphics, draw.getTextRenderer(), title, rows, icons);
+        ((DrawContextAccessor) (Object) graphics).setTooltipDrawer(
+                () -> tooltip.draw(graphics, draw.getTextRenderer(), (int) mouse.x, (int) mouse.y));
+        ci.cancel();
     }
 }

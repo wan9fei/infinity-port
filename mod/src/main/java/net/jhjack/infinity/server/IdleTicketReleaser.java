@@ -58,10 +58,8 @@ import net.minecraft.world.level.Level;
  * Player arrivals use temporary {@link ArrivalTickets} or the portal implementation.
  * This cleanup is retained for existing worlds and explicit console preload commands.
  *
- * <h2>What it does not do</h2>
- * The level object itself stays in {@code MinecraftServer.levels} (that is deliberate, see
- * {@link PerformanceGuard}); detaching it would <b>not</b> help here, because an un-ticked level never
- * processes its unload queue, so the chunks would stay anyway.
+ * The level continues ticking until its unload queue is empty. Only then can the manager close
+ * an idle prewarmed level and return its storage threads to the operating system.
  */
 public final class IdleTicketReleaser {
 
@@ -102,6 +100,11 @@ public final class IdleTicketReleaser {
     }
 
     /** Forgets every per-dimension counter (server stop, and the unit test). */
+    public static void forget(ResourceKey<Level> key) {
+        EMPTY_TICKS.remove(key);
+        RELEASED.remove(key);
+    }
+
     public static void reset() {
         EMPTY_TICKS.clear();
         RELEASED.clear();
@@ -110,7 +113,7 @@ public final class IdleTicketReleaser {
 
     /** {@code ServerTickEvents.END_SERVER_TICK}. */
     public static void onEndServerTick(MinecraftServer server) {
-        if (server == null || !InfinityConfig.releaseIdleForcedChunks()) {
+        if (server == null || (!InfinityConfig.releaseIdleForcedChunks() && InfinityConfig.idleDimensionLimit() == 0)) {
             return;
         }
         int threshold = InfinityConfig.idleForcedChunkReleaseTicks();
@@ -138,7 +141,7 @@ public final class IdleTicketReleaser {
                 continue;
             }
             EMPTY_TICKS.put(key, ticks);
-            if (releasedThisTick
+            if (!InfinityConfig.releaseIdleForcedChunks() || releasedThisTick
                     || !shouldRelease(ticks, threshold, level.getForceLoadedChunks().size(),
                             alreadyReleased(level))) {
                 continue;

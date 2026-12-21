@@ -1,43 +1,60 @@
 package net.jhjack.gameplay.bingo;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.ArrayList;
+import com.mojang.serialization.JsonOps;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class CompositeTooltipPaginatorTest {
+    @Test void windowsLargeCompositeListsAndClampsOffsets() {
+        CompositeTooltipPaginator.clearHover();
+        var first = CompositeTooltipPaginator.show("a", 12, 20);
+        assertEquals(0, first.start());
+        assertEquals(8, first.end());
+        for (int i = 0; i < 30; i++) assertTrue(CompositeTooltipPaginator.consumeScroll(-1));
+        var tail = CompositeTooltipPaginator.show("a", 12, 8);
+        assertEquals(4, tail.start());
+        assertEquals(12, tail.end());
+        assertTrue(CompositeTooltipPaginator.consumeScroll(1));
+        assertEquals(3, CompositeTooltipPaginator.show("a", 12, 8).start());
+        assertEquals(0, CompositeTooltipPaginator.show("b", 12, 4).start());
+        assertEquals(4, CompositeTooltipPaginator.show("b", 12, 4).end());
+        assertEquals(2, CompositeTooltipPaginator.show("b", 2, 4).end());
+        assertFalse(CompositeTooltipPaginator.consumeScroll(-1));
+        CompositeTooltipPaginator.clearHover();
+        assertFalse(CompositeTooltipPaginator.consumeScroll(-1));
+    }
 
-    @Test
-    void windowsLargeCompositeListsAndClampsOffsets() {
-        CompositeTooltipPaginator.resetForTest();
-        List<CompositeCardLore.SubItem> items = new ArrayList<>();
-        for (int i = 1; i <= 12; i++) {
-            items.add(new CompositeCardLore.SubItem(Component.literal("Item-" + i), i <= 4));
-        }
+    @Test void realBingoJsonCodecKeepsTranslationAndItemWithoutSpecialCharacters() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var id = Identifier.parse("minecraft:iron_ingot");
+        var name = Component.translatable("item.minecraft.iron_ingot");
+        var detail = CompositeCardLore.buildDetailComponents(List.of(
+                new CompositeCardLore.SubItem(name, id, true),
+                new CompositeCardLore.SubItem(Component.translatable("block.minecraft.furnace"), null, false)));
+        assertTrue(CompositeCardLore.isHeader(roundTrip(detail.getFirst())));
+        var row = CompositeCardLore.decode(roundTrip(detail.get(1)));
+        assertTrue(row.achieved());
+        assertEquals(id, row.icon());
+        var translation = assertInstanceOf(TranslatableContents.class, row.name().getContents());
+        assertEquals("item.minecraft.iron_ingot", translation.getKey());
+        assertEquals(name.getString(), row.name().getString());
+        var other = CompositeCardLore.decode(roundTrip(detail.get(2)));
+        assertFalse(other.achieved());
+        assertNull(other.icon());
+        assertNull(CompositeCardLore.decode(name));
+        assertNull(CompositeCardLore.decode(Component.literal("test").withStyle(
+                s -> s.withInsertion("infinity:composite/9/minecraft:diamond"))));
+    }
 
-        List<String> lines = new ArrayList<>();
-        lines.add("Title");
-        lines.add("Progress: 4 / 6");
-        for (var c : CompositeCardLore.buildDetailComponents(items)) {
-            lines.add(c.getString());
-        }
-
-        List<String> page0 = CompositeTooltipPaginator.paginate(
-                lines, 0, s -> s, Component::getString);
-        assertTrue(page0.stream().anyMatch(s -> s.contains("1-8 / 共 12 项")));
-        assertTrue(page0.stream().anyMatch(s -> s.contains("Item-1")));
-        assertFalse(page0.stream().anyMatch(s -> s.contains("Item-9")));
-        assertTrue(page0.stream().anyMatch(s -> s.contains("滚轮向下 (4 项)")));
-
-        List<String> pageTail = CompositeTooltipPaginator.paginate(
-                lines, 99, s -> s, Component::getString);
-        assertTrue(pageTail.stream().anyMatch(s -> s.contains("5-12 / 共 12 项")));
-        assertFalse(pageTail.stream().anyMatch(s -> s.contains("Item-4")));
-        assertTrue(pageTail.stream().anyMatch(s -> s.contains("Item-12")));
-        assertEquals(12, CompositeTooltipPaginator.countCompositeItems(lines, s -> s));
+    private static Component roundTrip(Component text) {
+        var json = ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, text).getOrThrow();
+        return ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
     }
 }

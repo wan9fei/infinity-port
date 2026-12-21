@@ -321,6 +321,8 @@ public final class PerformanceGuard {
         // than on its own END_SERVER_TICK registration because this hook is demonstrably executed
         // (the guard's own rescue/cleanup runs from it), so the release cannot be silently skipped.
         IdleTicketReleaser.onEndServerTick(server);
+        var manager = InfinityMod.manager();
+        if (manager != null && manager.server() == server) manager.retireIdleLevel();
         // M39: the fast strict item cleanup runs BEFORE the guard's sustained-window check, so a drop
         // flood is removed within one second instead of after the 200-tick MSPT window.
         ItemBurstCleanup.onEndServerTick(server);

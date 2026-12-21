@@ -112,6 +112,8 @@ public final class InfinityMod implements ModInitializer {
         // climate biomes). Their codecs are only needed if a level stem is ever encoded, but the
         // registry freezes right after mod init, so they are registered here with the others.
         ClimateBiomeSource.register();
+        Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, id("mountain_height"),
+                net.jhjack.infinity.worldgen.random.MountainHeight.CODEC);
         RandomNoiseChunkGenerator.register();
         // G06's void generator (the shapes dimension) has its own CHUNK_GENERATOR codec.
         G06ShapesGenerator.register();
@@ -158,6 +160,8 @@ public final class InfinityMod implements ModInitializer {
         // entry is; the runtime path registers wrappers directly, this only serves codecs/dumps.
         Registry.register(BuiltInRegistries.STRUCTURE_TYPE, id("biome_wrapper"),
                 BiomeWrapperStructure.TYPE);
+        Registry.register(BuiltInRegistries.STRUCTURE_TYPE, id("underground_landmark"),
+                net.jhjack.infinity.worldgen.structure.UndergroundLandmark.TYPE);
         LOGGER.info("[infinity] registered structure type {}", id("biome_wrapper"));
         // M40: the packed-void sample structure type (its wrapper instances are registered per
         // dimension at build time, this only keeps a structure/level dump able to decode the type).

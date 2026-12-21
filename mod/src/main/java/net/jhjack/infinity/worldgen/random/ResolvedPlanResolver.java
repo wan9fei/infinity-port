@@ -218,92 +218,27 @@ public final class ResolvedPlanResolver {
      */
     public static ResolvedPlan weighted(DimensionSpec spec) {
         GeneratorSpec generator = GeneratorSpec.from(spec);
-        boolean sevenWay = PlanTuning.weightedKindDraw();
-        boolean noodle;
-        boolean linePlane;
-        boolean packedVoid = false;
-        int generatorType = spec.generatorType();
-        boolean voidPreset = false;
-        boolean flatPreset = false;
+
+        boolean weightedKinds = PlanTuning.weightedKindDraw();
+        int choice = drawKind(spec.id(), PlanTuning.weightSurface(), PlanTuning.weightCaves(),
+                PlanTuning.weightFloating(), PlanTuning.weightVoid(), PlanTuning.weightFlat(),
+                weightedKinds ? PlanTuning.weightNoodle() : 0,
+                weightedKinds ? PlanTuning.weightLinePlane() : 0, PlanTuning.weightPacked(),
+                PlanTuning.weightInverted(), PlanTuning.weightMegastructure());
+        boolean packedVoid = choice == 7;
+        boolean noodle = choice == 5 || (!weightedKinds && choice < 7
+                && noodleKind(spec.id(), PlanTuning.noodleOneIn(), InfinityConfig.noodleDimensions()));
+        boolean linePlane = choice == 6 || (!weightedKinds && choice < 7
+                && linePlaneKind(spec.id(), PlanTuning.linePlaneOneIn(), true, InfinityConfig.linePlaneDimensions()));
+        int generatorType = switch (choice) {
+            case 0, 8, 9 -> DimensionSpec.GENERATOR_SURFACE;
+            case 1 -> DimensionSpec.GENERATOR_CAVES;
+            case 2 -> DimensionSpec.GENERATOR_FLOATING;
+            default -> spec.generatorType();
+        };
+        boolean voidPreset = choice == 3 || packedVoid;
+        boolean flatPreset = choice == 4;
         boolean amplified = false;
-        if (sevenWay) {
-            // M39b: seven-way normalised draw. Order: surface, caves, floating, void, flat,
-            // noodle, line/plane — the last two are what a config with exact ratios wants to see.
-            // M40: the packed bucket is appended AFTER the last one (see packedStart below), so a
-            // zero packed weight leaves every threshold and therefore every id mapping unchanged.
-            noodle = false;
-            linePlane = false;
-            int[] weights = {PlanTuning.weightSurface(), PlanTuning.weightCaves(),
-                    PlanTuning.weightFloating(), PlanTuning.weightVoid(), PlanTuning.weightFlat(),
-                    PlanTuning.weightNoodle(), PlanTuning.weightLinePlane(), PlanTuning.weightPacked()};
-            int total = 0;
-            for (int weight : weights) {
-                total += weight;
-            }
-            int packedStart = total - weights[weights.length - 1];
-            if (total > 0) {
-                long bucket = (long) (TerrainTuning.uniform(spec.id(), PLAN_WEIGHT_SALT) * total);
-                // The packed bucket is always checked FIRST (it is the last one, so ">= start" is
-                // exact); the legacy thresholds below stay byte-identical to the pre-M40 chain.
-                if (bucket >= packedStart) {
-                    packedVoid = true;
-                    voidPreset = true;
-                    flatPreset = false;
-                    amplified = false;
-                } else if (bucket < weights[0]) {
-                    generatorType = DimensionSpec.GENERATOR_SURFACE;
-                } else if (bucket < weights[0] + weights[1]) {
-                    generatorType = DimensionSpec.GENERATOR_CAVES;
-                } else if (bucket < weights[0] + weights[1] + weights[2]) {
-                    generatorType = DimensionSpec.GENERATOR_FLOATING;
-                } else if (bucket < weights[0] + weights[1] + weights[2] + weights[3]) {
-                    voidPreset = true;
-                } else if (bucket < weights[0] + weights[1] + weights[2] + weights[3]
-                        + weights[4]) {
-                    flatPreset = true;
-                } else if (bucket < weights[0] + weights[1] + weights[2] + weights[3]
-                        + weights[4] + weights[5]) {
-                    noodle = true;
-                } else {
-                    linePlane = true;
-                }
-            }
-        } else {
-            // Pre-M39 predicate path, unchanged. M40: the packed bucket is appended after flat.
-            noodle = noodleKind(spec.id(), PlanTuning.noodleOneIn(),
-                    InfinityConfig.noodleDimensions());
-            linePlane = linePlaneKind(spec.id(), PlanTuning.linePlaneOneIn(), true,
-                    InfinityConfig.linePlaneDimensions());
-            int[] weights = {PlanTuning.weightSurface(), PlanTuning.weightCaves(),
-                    PlanTuning.weightFloating(), PlanTuning.weightVoid(), PlanTuning.weightFlat(),
-                    PlanTuning.weightPacked()};
-            int total = 0;
-            for (int weight : weights) {
-                total += weight;
-            }
-            int packedStart = total - weights[weights.length - 1];
-            if (total > 0) {
-                long bucket = (long) (TerrainTuning.uniform(spec.id(), PLAN_WEIGHT_SALT) * total);
-                if (bucket >= packedStart) {
-                    packedVoid = true;
-                    voidPreset = true;
-                    flatPreset = false;
-                    amplified = false;
-                    noodle = false;
-                    linePlane = false;
-                } else if (bucket < weights[0]) {
-                    generatorType = DimensionSpec.GENERATOR_SURFACE;
-                } else if (bucket < weights[0] + weights[1]) {
-                    generatorType = DimensionSpec.GENERATOR_CAVES;
-                } else if (bucket < weights[0] + weights[1] + weights[2]) {
-                    generatorType = DimensionSpec.GENERATOR_FLOATING;
-                } else if (bucket < weights[0] + weights[1] + weights[2] + weights[3]) {
-                    voidPreset = true;
-                } else {
-                    flatPreset = true;
-                }
-            }
-        }
         if (generatorType == DimensionSpec.GENERATOR_SURFACE && !voidPreset && !flatPreset
                 && !noodle && !linePlane && !packedVoid) {
             amplified = TerrainTuning.uniform(spec.id(), PLAN_AMPLIFIED_SALT) < PlanTuning.amplifiedShare();
@@ -331,13 +266,31 @@ public final class ResolvedPlanResolver {
                 : -1;
         int biomeSize = PlanTuning.pick(PlanTuning.biomeSizeRange(), spec.biomeSettingsSeed(),
                 PlanTuning.BIOME_SIZE_SALT);
-        return new ResolvedPlan(ResolvedPlan.VERSION, generatorType, noodle, linePlane, voidPreset,
+        ResolvedPlan plan = new ResolvedPlan(ResolvedPlan.VERSION, generatorType, noodle, linePlane, voidPreset,
                 flatPreset, amplified, lush, singleBiome, skyIslands, overworldShape, caveCeiling,
                 minY, height, height, surfaceSeaLevel, PlanTuning.floatingDropToMinY(), biomeSize,
                 PlanTuning.pick(PlanTuning.featureCountRange(), spec.id(), PlanTuning.FEATURE_COUNT_SALT),
                 PlanTuning.linePlaneDecoration(), PlanTuning.linePlaneBiomeMaterials(),
                 modernFeatures(spec), modernBiomes(spec), PlanTuning.noodleRandomSurface(),
                 packedVoid, packedStructureId);
+        return switch (choice) {
+            case 8 -> plan.withTerrain(SampleDimensions.INVERTED, minY, height);
+            case 9 -> plan.withTerrain(SampleDimensions.MEGASTRUCTURE, minY, height);
+            default -> plan;
+        };
+    }
+
+    /** Preserve the historical bucket order. Adding zero weights never shifts an existing seed. */
+    static int drawKind(int id, int... weights) {
+        int total = 0;
+        for (int weight : weights) total += weight;
+        if (total <= 0) return -1;
+        long bucket = (long) (TerrainTuning.uniform(id, PLAN_WEIGHT_SALT) * total);
+        for (int i = 0; i < weights.length; i++) {
+            bucket -= weights[i];
+            if (bucket < 0) return i;
+        }
+        throw new AssertionError("Weighted terrain draw outside its range");
     }
 
     /** The current-config resolver: legacy mode (default) or weighted mode. */

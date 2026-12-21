@@ -1199,10 +1199,16 @@ public final class InfinityCommands {
         String message = "infinity perf blockentities (" + rows.size() + " random level(s), "
                 + "forcedTickets=" + forcedTotal
                 + " releasedByM38=" + net.jhjack.infinity.server.IdleTicketReleaser.releasedTotal()
+                + " closedIdle=" + InfinityMod.requireManager().retiredCount()
                 + " gravityFrozenByDistance="
                 + net.jhjack.infinity.server.GravityFreezeRadius.frozenByDistance()
-                + " freezeRadius=" + InfinityConfig.gravityFreezeRadius()                + " shapeFrozen=" + net.jhjack.infinity.server.WorldgenUpdateFreeze.shapeFrozen()
+                + " freezeRadius=" + InfinityConfig.gravityFreezeRadius()
+                + " shapeFrozen=" + net.jhjack.infinity.server.WorldgenUpdateFreeze.shapeFrozen()
                 + " fluidFrozen=" + net.jhjack.infinity.server.WorldgenUpdateFreeze.fluidFrozen()
+                + " coralFrozen=" + net.jhjack.infinity.server.WorldgenUpdateFreeze.coralFrozen()
+                + " copperFrozen=" + net.jhjack.infinity.server.WorldgenUpdateFreeze.copperFrozen()
+                + " fireDeferred=" + net.jhjack.infinity.server.FireSpreadBudget.deferred()
+                + " lavaChecksSkipped=" + net.jhjack.infinity.server.FireSpreadBudget.ignitionsSkipped()
                 + " worldgenFreezeRadius=" + InfinityConfig.worldgenFreezeRadius()
                 + " releaseEnabled=" + InfinityConfig.releaseIdleForcedChunks()
                 + " releaseThreshold=" + InfinityConfig.idleForcedChunkReleaseTicks()

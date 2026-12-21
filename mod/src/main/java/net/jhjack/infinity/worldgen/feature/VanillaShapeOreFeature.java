@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import net.jhjack.infinity.worldgen.shape.ShapeMaterial;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
@@ -381,7 +382,7 @@ public record VanillaShapeOreFeature(
                     break writeLoop;
                 }
                 Pick chosen = vein != null ? vein : pick(random, states);
-                section.setBlockState(sectionX, sectionY, sectionZ, chosen.state(), false);
+                section.setBlockState(sectionX, sectionY, sectionZ, sectionMaterial(chosen.state()), false);
                 written++;
                 if (chosen.replacement()) {
                     replaced++;
@@ -445,6 +446,12 @@ public record VanillaShapeOreFeature(
     }
 
     // ---------------------------------------------------------------------------------------
+    // A raw section write bypasses both POI registration and block entity creation. Keeping the
+    // pool and its draws unchanged preserves ordinary veins and the downstream random sequence.
+    static BlockState sectionMaterial(BlockState state) {
+        return OrePalette.indexed(state) ? ShapeMaterial.stableSolid(state) : state;
+    }
+
     // Diagnostics: /infinity perf ores
     // ---------------------------------------------------------------------------------------
 

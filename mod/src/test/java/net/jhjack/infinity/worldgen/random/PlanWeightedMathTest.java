@@ -56,6 +56,33 @@ class PlanWeightedMathTest {
         assertEquals(30, PlanTuning.weightVoid());
         assertEquals(20, PlanTuning.weightFlat());
         assertEquals(50, PlanTuning.weightAmplified());
+        assertEquals(0, PlanTuning.weightInverted());
+        assertEquals(0, PlanTuning.weightMegastructure());
+    }
+
+    @Test
+    void zeroWeightVariantsKeepExistingGameplayDrawsStable() {
+        for (int id = 0; id < 8192; id++) {
+            int original = ResolvedPlanResolver.drawKind(id, 6, 6, 6, 2, 0, 3, 2, 2);
+            assertEquals(original, ResolvedPlanResolver.drawKind(id, 6, 6, 6, 2, 0, 3, 2, 2, 0, 0));
+            assertTrue(original >= 0 && original < 8 && original != 4);
+        }
+    }
+
+    @Test
+    void optionalTerrainWeightsWorkIndependently() {
+        for (String key : new String[]{"surface", "caves", "floating", "void", "flat",
+                "noodle", "linePlane", "packed"}) TuningSupport.override("plan.weight." + key, 0);
+        for (String variant : new String[]{"inverted", "megastructure"}) {
+            TuningSupport.override("plan.weight." + variant, 1);
+            for (int id : new int[]{47, 97, 145, 4242, 749222107}) {
+                ResolvedPlan plan = ResolvedPlanResolver.weighted(DimensionSpec.from(id));
+                assertEquals(variant, plan.terrainVariant());
+                assertTrue(plan.inverted() ^ plan.megastructure());
+                assertTrue(!plan.noodle() && !plan.linePlane() && !plan.flatPreset() && !plan.packedVoid());
+            }
+            TuningSupport.override("plan.weight." + variant, 0);
+        }
     }
 
     @Test

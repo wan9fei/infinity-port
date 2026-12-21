@@ -33,33 +33,11 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import org.jspecify.annotations.Nullable;
 
 /**
- * M42-G sample generator: the vanilla noise generator with the finished chunk mirrored top-to-bottom
- * (see {@link MirrorTerrain}).
- *
- * <p>This is the {@code /infinity test inverted} sample ("inverted plain"). It is a <b>test
- * dimension</b>, not a random-dimension kind: nothing in {@code RandomWorldPlan},
- * {@code ResolvedPlan}, {@code ResolvedPlanResolver} or {@code PlanTuning} knows about it, its level
- * key is {@code infinity:test_inverted_*} (never {@code infinity:dim_<id>}), and therefore its random
- * pool weight is identically zero by construction (see the M42-G report).
- *
- * <h2>Terrain</h2>
- *
- * <p>{@code delegate} is a plain {@link NoiseBasedChunkGenerator} built from the caller's settings
- * (the test dimension uses a direct copy of the vanilla overworld settings and the overworld
- * multi-noise biome source, so the sample is "the overworld upside down", not a new terrain
- * vocabulary). {@link #buildTerrain} forwards to it and then applies
- * {@link MirrorTerrain#mirrorChunk}, which is where the inversion actually happens: terrain, material
- * rule (grass/dirt/sand/etc.) and carvers have all been painted by the delegate before the blocks
- * are swapped.
- *
- * <h2>Decoration</h2>
- *
- * <p>Structures, features and original-mob spawning are deliberately disabled: block-level mirroring
- * only works on a <em>finished</em> chunk, while features would be placed on the not-yet-mirrored
- * chunk and neighbours would later write their own (unmirrored) feature blocks into it. The sample
- * is the raw inverted landscape plus a hand-built arrival platform (see
- * {@code SampleDimensions}); it is not meant to be a pretend normal dimension.
+ * Original standalone generator with a bedrock floor. Retained for callers of its public API.
+ * @deprecated Use {@link RandomNoiseChunkGenerator} with an inverted plan for random materials
+ * and a single foothold over the void. All current command and relay paths use that generator.
  */
+@Deprecated
 public final class InvertedTerrainGenerator extends ChunkGenerator {
 
     private final NoiseBasedChunkGenerator delegate;

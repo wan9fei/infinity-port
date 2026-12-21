@@ -613,20 +613,20 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
                 return "主模组：infinity.properties 不存在，已创建并写入床/重生锚 + M39/M40 默认项"
                         + "（loot.chestSwap=true（只换奖励箱、逐群系）、loot.singleItem=true、biome.size="
                         + MAIN_MOD_BIOME_SIZE_MIN_VALUE + ".." + MAIN_MOD_BIOME_SIZE_MAX_VALUE
-                        + "，样板权重 8 路 6:6:6:3:2:2:2 → 22/22/22/11/7/7/7）";
+                        + "，基准样板权重 6/6/6/2/0/3/2/2（总和 27），倒置和巨构默认均为 0）";
             }
             if (isMainModDefaultsSet(text, enable)) {
                 return "主模组：bedAndAnchorRespawn=" + enable
                         + "、loot.chestSwap=true（只换奖励箱、逐群系）、loot.singleItem=true、biome.size="
                         + MAIN_MOD_BIOME_SIZE_MIN_VALUE + ".." + MAIN_MOD_BIOME_SIZE_MAX_VALUE
-                        + "、样板权重 8 路 22/22/22/11/7/7/7 均已是目标值（系统属性也已设置）";
+                        + "、基准样板权重 6/6/6/2/0/3/2/2（总和 27），倒置和巨构默认均为 0（系统属性也已设置）";
             }
             writeText(properties, applyMainModDefaults(text, enable));
             return "主模组：已写入 M39/M40 默认项（loot.chestSwap=true 只换奖励箱、loot.singleItem=true、"
                     + "biome.size=" + MAIN_MOD_BIOME_SIZE_MIN_VALUE + ".."
                     + MAIN_MOD_BIOME_SIZE_MAX_VALUE
-                    + "，样板权重 surface(+amplified):caves:floating:noodle:void:lineplane:packed = "
-                    + "6:6:6:3:2:2:2 → 22/22/22/11/7/7/7）"
+                    + "，基准样板权重 surface(+amplified)/caves/floating/void/flat/noodle/linePlane/packed = "
+                    + "6/6/6/2/0/3/2/2（总和 27），倒置和巨构默认均为 0）"
                     + (enable ? " + bedAndAnchorRespawn=true" : "");
         } catch (Throwable t) {
             logWarn("写 infinity.properties 失败（系统属性已设置，仍会生效）: " + t);

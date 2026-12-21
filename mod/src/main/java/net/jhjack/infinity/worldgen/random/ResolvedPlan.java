@@ -103,12 +103,43 @@ public record ResolvedPlan(
          * structure. The stacking knobs (copies/overlap/margin) are deliberately configuration and
          * not persisted (they only affect newly generated chunks, like every other worldgen knob).
          */
-        String packedStructureId) {
+        String packedStructureId,
+        /** Optional named terrain, blank in pre-0.1.5 saves and for all original templates. */
+        String terrainVariant) {
 
     public ResolvedPlan {
         modernFeatures = List.copyOf(modernFeatures);
         modernBiomes = List.copyOf(modernBiomes);
         packedStructureId = packedStructureId == null ? "" : packedStructureId;
+        if (!SampleDimensions.hasRandomPalette(terrainVariant)) terrainVariant = "";
+    }
+
+    public ResolvedPlan(int planVersion, int generatorType, boolean noodle, boolean linePlane,
+                        boolean voidPreset, boolean flatPreset, boolean amplified, boolean lush,
+                        boolean singleBiome, boolean skyIslands, boolean overworldShape, int caveCeiling,
+                        int minY, int height, int logicalHeight, int surfaceSeaLevel, boolean dropToMinY,
+                        int biomeSizeBlocks, int featureCount, boolean linePlaneDecoration,
+                        boolean linePlaneBiomeMaterials, List<String> modernFeatures, List<String> modernBiomes,
+                        boolean noodleRandomSurface, boolean packedVoid, String packedStructureId) {
+        this(planVersion, generatorType, noodle, linePlane, voidPreset, flatPreset, amplified, lush,
+                singleBiome, skyIslands, overworldShape, caveCeiling, minY, height, logicalHeight,
+                surfaceSeaLevel, dropToMinY, biomeSizeBlocks, featureCount, linePlaneDecoration,
+                linePlaneBiomeMaterials, modernFeatures, modernBiomes, noodleRandomSurface, packedVoid,
+                packedStructureId, "");
+    }
+
+    public boolean inverted() { return SampleDimensions.INVERTED.equals(terrainVariant); }
+    public boolean megastructure() { return SampleDimensions.MEGASTRUCTURE.equals(terrainVariant); }
+
+    /** Both variants use surface biomes, features and climate. Test stems use the overworld's box. */
+    public ResolvedPlan withTerrain(String variant, int bottom, int size) {
+        if (!SampleDimensions.hasRandomPalette(variant)) throw new IllegalArgumentException(variant);
+        int sea = SampleDimensions.MEGASTRUCTURE.equals(variant) ? bottom + size * 7 / 25
+                : Math.clamp(63, bottom + 1, bottom + size - 1);
+        return new ResolvedPlan(planVersion, net.jhjack.infinity.core.DimensionSpec.GENERATOR_SURFACE,
+                false, false, false, false, false, false, singleBiome, false, true, 128,
+                bottom, size, size, sea, false, biomeSizeBlocks, featureCount, linePlaneDecoration,
+                linePlaneBiomeMaterials, modernFeatures, modernBiomes, false, false, "", variant);
     }
 
     /**
@@ -185,6 +216,7 @@ public record ResolvedPlan(
      * wins over {@code void} (a packed dimension's terrain *is* void, but its style is its own).
      */
     public String styleName() {
+        if (!terrainVariant.isEmpty()) return terrainVariant;
         if (packedVoid) {
             return "packed";
         }
@@ -227,7 +259,7 @@ public record ResolvedPlan(
                 amplified, lush, singleBiome, skyIslands, overworldShape, caveCeiling, minY, height,
                 logicalHeight, surfaceSeaLevel, value, biomeSizeBlocks, featureCount,
                 linePlaneDecoration, linePlaneBiomeMaterials, modernFeatures, modernBiomes,
-                noodleRandomSurface, packedVoid, packedStructureId);
+                noodleRandomSurface, packedVoid, packedStructureId, terrainVariant);
     }
 
     /**
@@ -243,7 +275,7 @@ public record ResolvedPlan(
                 amplified, lush, singleBiome, skyIslands, overworldShape, caveCeiling, minY, height,
                 logicalHeight, surfaceSeaLevel, dropToMinY, biomeSizeBlocks, featureCount,
                 linePlaneDecor, linePlaneMaterials, modernFeatures, modernBiomes,
-                noodleRandomSurface, packedVoid, packedStructureId);
+                noodleRandomSurface, packedVoid, packedStructureId, terrainVariant);
     }
 
     /** A stable multi-line description for {@code /infinity info} and the {@code [plans]} log. */

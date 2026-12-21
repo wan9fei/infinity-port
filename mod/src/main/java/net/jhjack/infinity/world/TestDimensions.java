@@ -21,7 +21,6 @@ import net.jhjack.infinity.worldgen.BlendedTuning;
 import net.jhjack.infinity.worldgen.ReliefTuning;
 import net.jhjack.infinity.worldgen.SpawnFinder;
 import net.jhjack.infinity.worldgen.random.InvertedSamplePlacement;
-import net.jhjack.infinity.worldgen.random.InvertedTerrainGenerator;
 import net.jhjack.infinity.worldgen.random.RailCorridor;
 import net.jhjack.infinity.worldgen.random.RailCorridorGenerator;
 import net.jhjack.infinity.worldgen.random.RandomWorldPlan;
@@ -75,11 +74,9 @@ import net.minecraft.world.level.portal.TeleportTransition;
  *   <li><b>sky</b> - vanilla {@code FLOATING_ISLANDS} + overworld biomes (the "澶╁煙" preset);</li>
  *   <li><b>void</b> - {@link RandomWorldPlan#voidRouter()} with a stone platform at y=64;</li>
  *   <li><b>flat</b> - a ground plane at y=64 that now also gets real noise caves by default;</li>
- *   <li><b>inverted</b> - M42-G sample "inverted plain": the vanilla overworld generator with every
- *       finished chunk mirrored top-to-bottom (structures/features/generation-time mobs disabled, a
- *       bedrock floor added and a hand-built arrival ledge below the hanging terrain). Its level key
- *       is a {@code infinity:test_*} key and it is never part of the random dimension pool; see
- *       {@link SampleDimensions}.</li>
+ *   <li><b>inverted</b> - mirrored random terrain with a single matching foothold below it.</li>
+ *   <li><b>megastructure</b> - smooth mountains, broad valleys and six forms of monumental
+ *       architecture with the random biome, material, feature and structure pipeline.</li>
  *   <li><b>rails</b> - M42-G sample "endless three-track tunnel": a static-geometry cobblestone
  *       corridor along +X with three parallel rails, deterministic rail breaks and periodic switch
  *       stations (no entities/structures/features); see
@@ -115,12 +112,8 @@ public final class TestDimensions {
     public static final Set<String> PRESETS = presetCatalog();
 
     /**
-     * M42-G sample dimensions ({@code inverted}, see {@link SampleDimensions}) plus the original
-     * comparison presets.
-     *
-     * <p>A sample preset is a <b>test-only</b> world: its level key is {@code infinity:test_*}, it is
-     * built by an explicit {@code /infinity test} command and no random-dimension path can select it,
-     * so its random-pool weight is zero by construction.
+     * Test stems have independent keys. Optional numeric versions of inverted and
+     * megastructure terrain have their own weights, both zero by default.
      */
     private static Set<String> presetCatalog() {
         Set<String> presets = new java.util.LinkedHashSet<>();
@@ -185,9 +178,7 @@ public final class TestDimensions {
                 ? TestOptions.parse(preset, null, null) : options;
         if (SampleDimensions.isSamplePreset(preset)
                 && !(effective.isPlain() && effective.offset() == 0.0D)) {
-            // A sample dimension is a fixed world shape (the inverted plain has no density field of
-            // its own to bias, and the rail corridor has no terrain at all). Silently ignoring the
-            // flags would hand the user a dimension they did not ask for; rejecting is clearer.
+            // Named samples use fixed terrain parameters so repeat visits share the same key.
             throw new IllegalArgumentException("sample dimension '" + preset + "' has no terrain"
                     + " offset/modifiers; use /infinity test " + preset);
         }
@@ -525,12 +516,9 @@ public final class TestDimensions {
     /** Prepares the arrival area and returns the feet position. */
     private static BlockPos spawnFor(ServerLevel level, String preset, TestOptions options) {
         if (SampleDimensions.INVERTED.equals(preset)) {
-            // The inverted plain has no walkable ground at the player's altitude; a hand-built ledge
-            // under the hanging ceiling is the entry point (see InvertedSamplePlacement).
             level.getChunk(0, 0);
             BlockPos spawn = InvertedSamplePlacement.arrival(level, 0, 0);
-            level.setChunkForced(0, 0, true);
-            InfinityMod.LOGGER.info("[test] inverted arrival platform at {}", spawn);
+            InfinityMod.LOGGER.info("[test] inverted foothold {} at {}", level.getBlockState(spawn.below()), spawn);
             return spawn;
         }
         if (SampleDimensions.RAILS.equals(preset)) {
@@ -651,6 +639,10 @@ public final class TestDimensions {
                 ResourceKey.create(Registries.DIMENSION_TYPE,
                         Identifier.fromNamespaceAndPath("minecraft", typeName)));
 
+        if (SampleDimensions.hasRandomPalette(preset)) {
+            return new LevelStem(type, InfinityMod.requireManager().sampleGenerator(preset,
+                    type.value().minY(), type.value().height()));
+        }
         BiomeSource biomeSource = switch (preset) {
             case "end" -> TheEndBiomeSource.create(biomes);
             case "nether" -> MultiNoiseBiomeSource.createFromPreset(
@@ -670,16 +662,6 @@ public final class TestDimensions {
             default -> NoiseGeneratorSettings.OVERWORLD;
         };
         NoiseGeneratorSettings base = settingsRegistry.getOrThrow(presetKey).value();
-        if (SampleDimensions.INVERTED.equals(preset)) {
-            // M42-G sample: the vanilla overworld generator (same settings, same multi-noise biome
-            // source, same seed as the normal overworld), whose finished chunks the wrapper mirrors
-            // top-to-bottom. The settings are passed as a direct holder copy: no test-noise modifier
-            // changes them, and the sample must be exactly "the overworld, inverted".
-            InfinityMod.LOGGER.info("[test] stem {} mirrored vanilla overworld terrain"
-                    + " (structures/features/generation-time mobs disabled); aquifers=vanilla", preset);
-            return new LevelStem(type,
-                    new InvertedTerrainGenerator(biomeSource, Holder.direct(base)));
-        }
         if (SampleDimensions.RAILS.equals(preset)) {
             // M42-G sample: a static-geometry endless three-track cobblestone tunnel along +X, voxel
             // by voxel written by the sample generator. A fixed plains biome keeps the chunk biome

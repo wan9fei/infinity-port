@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.EnumMap;
 import java.util.Map;
 import net.jhjack.infinity.worldgen.feature.glyph.CharFeature;
+import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.levelgen.feature.BonusChestFeature;
@@ -40,6 +41,14 @@ class RandomFeaturePaletteTest {
         for (int oldId = 0; oldId < 2_000; oldId++) {
             for (PlacedFeature placed : RandomFeatureFactory.featuresFor(oldId)) {
                 Feature feature = placed.feature().value();
+                if (feature instanceof OncePerChunkFeature limited) {
+                    assertTrue(switch (limited.kind()) {
+                        case GATEWAY -> limited.delegate() instanceof EndGatewayFeature;
+                        case BONUS_CHEST -> limited.delegate() instanceof BonusChestFeature;
+                        case ICEBERG -> limited.delegate() instanceof net.minecraft.world.level.levelgen.feature.IcebergFeature;
+                    });
+                    feature = limited.delegate();
+                }
                 counts.merge(feature.getClass(), 1, Integer::sum);
             }
         }

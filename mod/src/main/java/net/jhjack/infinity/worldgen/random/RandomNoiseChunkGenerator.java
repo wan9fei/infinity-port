@@ -16,7 +16,9 @@ import net.jhjack.infinity.worldgen.RandomFeatureFactory;
 import net.jhjack.infinity.worldgen.spawn.DimensionSpawnContext;
 import net.jhjack.infinity.worldgen.spawn.DimensionSpawnFactory;
 import net.jhjack.infinity.worldgen.spawn.DimensionSpawnTuning;
+import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature;
 import net.jhjack.infinity.worldgen.structure.PackedStructures;
+import net.jhjack.infinity.worldgen.structure.UndergroundLandmark;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -131,8 +133,10 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
                     NoiseGeneratorSettings.CODEC.fieldOf("settings")
                             .forGetter(RandomNoiseChunkGenerator::settingsHolder),
                     Codec.LONG.fieldOf("seed").forGetter(RandomNoiseChunkGenerator::seed),
-                    Codec.INT.fieldOf("generator_type").forGetter(RandomNoiseChunkGenerator::generatorType)
-            ).apply(instance, RandomNoiseChunkGenerator::new)
+                    Codec.INT.fieldOf("generator_type").forGetter(RandomNoiseChunkGenerator::generatorType),
+                    Codec.STRING.optionalFieldOf("terrain", "").forGetter(g -> g.terrainVariant)
+            ).apply(instance, (source, settings, seed, family, terrain) ->
+                    new RandomNoiseChunkGenerator(source, settings, seed, family).terrain(terrain))
     );
 
     /** Registers the codec so {@code ChunkGenerator.CODEC#byNameCodec} can resolve the level stem. */
@@ -147,6 +151,18 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     private final Holder<NoiseGeneratorSettings> settings;
     private final long seed;
     private final int generatorType;
+    private String terrainVariant = "";
+    private @Nullable Megastructures monuments;
+
+    RandomNoiseChunkGenerator terrain(String variant) {
+        terrainVariant = variant;
+        monuments = megastructure() ? new Megastructures(seed, settings.value()) : null;
+        return this;
+    }
+
+    public boolean inverted() { return SampleDimensions.INVERTED.equals(terrainVariant); }
+    public boolean megastructure() { return SampleDimensions.MEGASTRUCTURE.equals(terrainVariant); }
+
     private final BiomeGenerationSettings lushDecoration;
     private final List<Holder<PlacedFeature>> modernFeatures;
     /**
@@ -493,25 +509,42 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
                                                        BiomeManager biomeManager,
                                                        @Nullable WorldGenRegion carverBiomeRegion,
                                                        Set<Holder<Biome>> possibleBiomes) {
-        return this.delegate.buildTerrain(chunk, blender, randomState, structureManager, biomeManager,
+        var terrain = this.delegate.buildTerrain(chunk, blender, randomState, structureManager, biomeManager,
                 carverBiomeRegion, possibleBiomes);
+        if (inverted()) return terrain.thenApply(result -> {
+            MirrorTerrain.mirrorChunk(result, false);
+            return result;
+        });
+        if (monuments != null) return terrain.thenApply(monuments::place);
+        return terrain;
     }
 
     @Override
     public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor heightAccessor,
                              RandomState randomState) {
+        if (UndergroundLandmark.FLOOR.isBound()) return UndergroundLandmark.FLOOR.get();
+        if (inverted()) return heightAccessor.getMaxY() + 1;
         return this.delegate.getBaseHeight(x, z, type, heightAccessor, randomState);
     }
 
     @Override
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor heightAccessor,
                                      RandomState randomState) {
-        return this.delegate.getBaseColumn(x, z, heightAccessor, randomState);
+        NoiseColumn column = this.delegate.getBaseColumn(x, z, heightAccessor, randomState);
+        return inverted() ? MirrorTerrain.mirrorColumn(column, getMinY(), getGenDepth(), false) : column;
     }
 
     @Override
     public void spawnOriginalMobs(WorldGenRegion worldGenRegion) {
-        this.delegate.spawnOriginalMobs(worldGenRegion);
+        if (!inverted()) this.delegate.spawnOriginalMobs(worldGenRegion);
+    }
+
+    @Override
+    public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structures) {
+        // The upward-facing height map of a reflected world ends at the build limit.
+        if (!inverted()) {
+            OncePerChunkFeature.decorate(() -> super.applyBiomeDecoration(level, chunk, structures));
+        }
     }
 
     @Override
@@ -621,6 +654,7 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         // M40: MUST be `super`, not the delegate. This is what makes context.chunkGenerator() the
         // wrapper itself, which is the only per-dimension signal a PackedStructure gate can read.
         // The delegate does not override createStructures, so the two calls are byte-equivalent.
+        if (inverted()) return;
         super.createStructures(registryAccess, structureState, structureManager, chunk,
                 templateManager, levelKey);
     }
@@ -628,7 +662,7 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     @Override
     public void createReferences(WorldGenLevel level, StructureManager structureManager,
                                  ChunkAccess chunk) {
-        super.createReferences(level, structureManager, chunk);
+        if (!inverted()) super.createReferences(level, structureManager, chunk);
     }
 
     @Override

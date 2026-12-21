@@ -25,9 +25,9 @@ class SampleDimensionsTest {
     @Test
     @DisplayName("the samples are test presets, never random dimension keys")
     void samplePresetsLiveInTheTestKeyNamespace() {
-        assertEquals(Set.of(SampleDimensions.INVERTED, SampleDimensions.RAILS),
-                SampleDimensions.presets(),
-                "this wave ships the inverted sample and the rail corridor sample");
+        assertEquals(Set.of(SampleDimensions.INVERTED, SampleDimensions.RAILS, SampleDimensions.MEGASTRUCTURE),
+                SampleDimensions.presets());
+        assertEquals("test_megastructure", SampleDimensions.testKeyPath("megastructure"));
         for (String preset : SampleDimensions.presets()) {
             String path = SampleDimensions.testKeyPath(preset);
             assertTrue(path.startsWith(SampleDimensions.TEST_KEY_PREFIX), path);

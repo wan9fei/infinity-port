@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.jhjack.infinity.InfinityConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -53,6 +54,8 @@ public final class WorldgenUpdateFreeze {
 
     private static final AtomicLong SHAPE_FROZEN = new AtomicLong();
     private static final AtomicLong FLUID_FROZEN = new AtomicLong();
+    private static final AtomicLong CORAL_FROZEN = new AtomicLong();
+    private static final AtomicLong COPPER_FROZEN = new AtomicLong();
 
     private WorldgenUpdateFreeze() {}
 
@@ -66,10 +69,33 @@ public final class WorldgenUpdateFreeze {
         return FLUID_FROZEN.get();
     }
 
-    /** Clears both counters (server stop / tests). */
+    /** Suppressed dry checks, including attempts to schedule the next link in a chain. */
+    public static long coralFrozen() { return CORAL_FROZEN.get(); }
+
+    public static boolean freezeCoral(BlockGetter reader, BlockPos pos) {
+        // WorldGenRegion and parallel chunk builders must not traverse the live player list.
+        if (reader instanceof ServerLevel level && level.getServer().isSameThread() && unobserved(level, pos)) {
+            CORAL_FROZEN.incrementAndGet();
+            return true;
+        }
+        return false;
+    }
+
+    public static long copperFrozen() { return COPPER_FROZEN.get(); }
+
+    public static boolean freezeCopper(ServerLevel level, BlockPos pos) {
+        if (!level.getServer().isSameThread() || !unobserved(level, pos)) return false;
+        COPPER_FROZEN.incrementAndGet();
+        return true;
+    }
+
+    /** Clears diagnostic counters. */
     public static void reset() {
         SHAPE_FROZEN.set(0);
         FLUID_FROZEN.set(0);
+        CORAL_FROZEN.set(0);
+        COPPER_FROZEN.set(0);
+        FireSpreadBudget.reset();
     }
 
     // ---------------------------------------------------------------------------------------

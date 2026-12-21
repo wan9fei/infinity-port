@@ -367,6 +367,10 @@ public final class InfinityConfig {
      */
     public static final String IDLE_RANDOM_FREEZE_KEY = "idleRandomDimensionFreeze";
 
+    /** Maximum empty prewarmed levels kept open in memory. Zero opts out of closing. */
+    public static final String IDLE_LEVEL_LIMIT_KEY = "idleDimensionLimit";
+    public static final int DEFAULT_IDLE_LEVEL_LIMIT = 6;
+
     /** Full system property name: {@code -Dinfinity.idleRandomDimensionFreeze=false}. */
     public static final String IDLE_RANDOM_FREEZE_PROPERTY = "infinity." + IDLE_RANDOM_FREEZE_KEY;
 
@@ -1129,6 +1133,8 @@ public final class InfinityConfig {
             # cactusIgnoresSupportChecks: true (default) = a generated cactus in a random dimension
             #   never checks its floor or its horizontal neighbours, so a dense cactus shape stays
             #   in place instead of popping into thousands of item entities.
+            # idleDimensionLimit keeps 6 empty prewarmed random levels open. Set it to 0 to
+            #   disable closing. Worlds are saved, never deleted. Active levels and tickets are excluded.
             # idleRandomDimensionFreeze: true (default) = a random dimension with no players skips
             #   block-entity ticks, entity ticks and random block/fluid ticks (chunk unloading still
             #   runs). Stops the million-bell block-entity walk measured on 2026-11-22.
@@ -1282,6 +1288,8 @@ public final class InfinityConfig {
 
     // These used to parse the entire properties file on every server tick, block edit
     // and falling block. As with the freeze radii, resolve once per JVM.
+    private static final IntSwitch IDLE_LEVEL_LIMIT = new IntSwitch(
+            IDLE_LEVEL_LIMIT_KEY, "infinity." + IDLE_LEVEL_LIMIT_KEY, DEFAULT_IDLE_LEVEL_LIMIT, 0, 1024);
     private static final IntSwitch IDLE_RELEASE_TICKS = new IntSwitch(
             IDLE_FORCED_CHUNK_RELEASE_TICKS_KEY, IDLE_FORCED_CHUNK_RELEASE_TICKS_PROPERTY,
             DEFAULT_IDLE_FORCED_CHUNK_RELEASE_TICKS, 1, MAX_IDLE_FORCED_CHUNK_RELEASE_TICKS);
@@ -1631,6 +1639,10 @@ public final class InfinityConfig {
      */
     public static int idleForcedChunkReleaseTicks() {
         return IDLE_RELEASE_TICKS.get();
+    }
+
+    public static int idleDimensionLimit() {
+        return IDLE_LEVEL_LIMIT.get();
     }
 
     /** Whether chorus plants attempt to grow on end-stone surfaces (default {@code true}). */
@@ -2195,6 +2207,12 @@ public final class InfinityConfig {
                     .append(DEFAULT_GRAVITY_FREEZE_RADIUS).append(System.lineSeparator());
             added.append(GRAVITY_FREEZE_RADIUS_KEY).append(' ');
         }
+        if (!properties.containsKey(IDLE_LEVEL_LIMIT_KEY)) {
+            block.append("# Retain this many idle prewarmed levels in memory. 0 disables closing.")
+                    .append(System.lineSeparator()).append(IDLE_LEVEL_LIMIT_KEY).append('=')
+                    .append(DEFAULT_IDLE_LEVEL_LIMIT).append(System.lineSeparator());
+            added.append(IDLE_LEVEL_LIMIT_KEY).append(' ');
+        }
         if (!properties.containsKey(IDLE_RANDOM_FREEZE_KEY)) {
             block.append("# idleRandomDimensionFreeze: true (default) = a random dimension with no "
                             + "players skips block-entity/entity/random-block ticks.")
@@ -2481,6 +2499,7 @@ public final class InfinityConfig {
                             + FALLING_BLOCK_MAX_PER_TICK_KEY + "="
                             + DEFAULT_FALLING_BLOCK_MAX_PER_TICK + System.lineSeparator()
                             + CACTUS_IGNORE_SUPPORT_KEY + "=true" + System.lineSeparator()
+                            + IDLE_LEVEL_LIMIT_KEY + "=" + DEFAULT_IDLE_LEVEL_LIMIT + System.lineSeparator()
                             + IDLE_RANDOM_FREEZE_KEY + "=true" + System.lineSeparator()
                             + SHAPE_BLOCK_ENTITY_FALLBACK_KEY + "=true" + System.lineSeparator()
                             + CLEANUP_QUARANTINED_ITEMS_KEY + "=true" + System.lineSeparator()

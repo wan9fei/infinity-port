@@ -141,6 +141,10 @@ final class ArrivalWarmups {
         return job != null && job.failed;
     }
 
+    boolean hasJobs() {
+        return !jobs.isEmpty();
+    }
+
     void cancel(int id) {
         Job job = jobs.remove(id);
         if (job == null) return;

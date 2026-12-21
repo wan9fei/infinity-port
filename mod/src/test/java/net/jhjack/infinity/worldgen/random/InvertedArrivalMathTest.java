@@ -67,7 +67,7 @@ class InvertedArrivalMathTest {
     void platformPlacement() {
         int expected = 193 - SampleDimensions.ARRIVAL_GAP;
         assertEquals(expected, SampleDimensions.platformY(MIN_Y, MAX_Y_EXCLUSIVE, 193));
-        // Never inside the bedrock floor: floor is minY..minY+FLOOR_LAYERS-1, margin keeps air.
+        // Leave an air gap above the lower world limit.
         // A missing ceiling (ceilingY <= minY) falls back to ARRIVAL_GAP above the floor.
         int lowest = MIN_Y + SampleDimensions.ARRIVAL_FLOOR_MARGIN;
         assertEquals(lowest + SampleDimensions.ARRIVAL_GAP,

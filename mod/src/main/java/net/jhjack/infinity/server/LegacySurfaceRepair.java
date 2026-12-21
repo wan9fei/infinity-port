@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.jhjack.infinity.InfinityConfig;
 import net.jhjack.infinity.InfinityMod;
+import net.jhjack.infinity.world.DimensionManager;
 import net.jhjack.infinity.worldgen.shape.ShapeMaterial;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -122,6 +123,10 @@ public final class LegacySurfaceRepair {
                 || !RandomDimensions.isRandomDimension(level)) {
             return;
         }
+        // Reopening a freshly generated relay level loads saved chunks. They cannot contain
+        // pre-M27 surfaces, and a player's new build can resemble the old material pattern.
+        var manager = InfinityMod.manager();
+        if (manager == null || !manager.existedAtStartup(level.dimension())) return;
         int depth = InfinityConfig.repairLegacyModelSurfacesDepth();
         int candidates = countRepairable(chunk, depth);
         if (candidates < MIN_BLOCKS_PER_CHUNK) {
@@ -146,11 +151,13 @@ public final class LegacySurfaceRepair {
             if (pending == null) {
                 return;
             }
-            ServerLevel level = server.getLevel(pending.dimension());
+            var manager = InfinityMod.manager();
+            if (manager == null || manager.server() != server) return;
+            ServerLevel level = manager.levelIfPresent(DimensionManager.idFromKey(pending.dimension()));
             if (level == null || !RandomDimensions.isRandomDimension(level)) {
                 continue;
             }
-            LevelChunk chunk = level.getChunk(pending.chunkX(), pending.chunkZ());
+            LevelChunk chunk = level.getChunkSource().getChunkNow(pending.chunkX(), pending.chunkZ());
             if (chunk == null) {
                 // Unloaded before the drain: nothing to repair, it will be re-queued on the next load.
                 continue;

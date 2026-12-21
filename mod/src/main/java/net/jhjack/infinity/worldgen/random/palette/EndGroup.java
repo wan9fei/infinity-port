@@ -1,6 +1,8 @@
 package net.jhjack.infinity.worldgen.random.palette;
 
 import net.jhjack.infinity.worldgen.feature.ChunkAnchoredFeature;
+import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature;
+import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature.Kind;
 import net.jhjack.infinity.worldgen.feature.end.PortEndSpikeFeature;
 import net.jhjack.infinity.worldgen.feature.end.RandomEndIslandFeature;
 import net.jhjack.infinity.worldgen.random.DrawContext;
@@ -34,7 +36,7 @@ public final class EndGroup implements PaletteGroup {
             case 49 -> ctx.of(new RandomEndIslandFeature(ctx.bulkState()));
 
             // 50 end_gateway: a gateway whose exit is searched later (the original's fixed false).
-            case 50 -> ctx.of(EndGatewayFeature.delayedExitSearch());
+            case 50 -> ctx.of(new OncePerChunkFeature(Kind.GATEWAY, EndGatewayFeature.delayedExitSearch()));
 
             // 63 fill_layer: a 16x16 plate at the bottom of the world (height 0..4).
             // Anchored to the generating chunk for the same reason as freeze_top_layer: the plate
@@ -43,7 +45,7 @@ public final class EndGroup implements PaletteGroup {
                     new FillLayerFeature(ctx.random().nextInt(5), ctx.bulkState())));
 
             // 64 bonus_chest: the spawn chest with its four torches.
-            case 64 -> ctx.of(new BonusChestFeature());
+            case 64 -> ctx.of(new OncePerChunkFeature(Kind.BONUS_CHEST, new BonusChestFeature()));
 
             // 65 basalt_pillar: 20w14 grows a short column out of the surface. The observed columns
             // are not basalt: they can be glass panes, vines or any random state, and are only about

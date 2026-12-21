@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -243,21 +244,15 @@ public interface ShapeMaterial {
      * runs and the palette's draw order is untouched.
      */
     static BlockState solidFallback(BlockState state) {
-        if (state.isAir() || !state.getFluidState().isEmpty()) {
-            // Air is a deliberate carve, and a fluid shape keeps its own-face culling
-            // (water/water faces are not drawn).
-            return state;
+        if (!expensiveInBulk(state)) {
+            // Keep intentional fluids. A waterlogged conduit or sensor is still a block entity.
+            if (state.isAir() || !state.getFluidState().isEmpty() || !isModelHeavy(state)) return state;
         }
-        // M36.10: a block entity is a per-block ticker and (for bells/beehives/jukeboxes/enchanting
-        // tables/...) a full model. A shape can repeat one material thousands of times, so a dense
-        // block-entity shape produced ~1M bells in loaded chunks on 2026-11-22. Generate the opaque
-        // full-block fallback instead of the literal block entity; the shape looks the same from
-        // outside and costs one block state instead of a ticker.
-        boolean blockEntity = state.hasBlockEntity() && InfinityConfig.shapeBlockEntityFallback();
-        if (!blockEntity && !isModelHeavy(state)) {
-            // An occluding full cube is already cheap.
-            return state;
-        }
+        return stableSolid(state);
+    }
+
+    /** A full cube for paths which cannot write POI or block entity metadata. No RNG draws. */
+    static BlockState stableSolid(BlockState state) {
         int id = BuiltInRegistries.BLOCK.getId(state.getBlock());
         return SOLID_FALLBACK[Math.floorMod(id * 31 + 17, SOLID_FALLBACK.length)];
     }
@@ -346,11 +341,18 @@ public interface ShapeMaterial {
      * they are preserved; a "pane tree" becomes a stone/plank tree instead of a mesh bomb.
      */
     static BlockState foliageFallback(BlockState state) {
-        if (state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock
-                || !state.getFluidState().isEmpty()) {
+        if (state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
             return state;
         }
         return solidFallback(state);
+    }
+
+    /** A full cube can be cheap to render yet expensive to index. A terrain layer of job
+     * sites creates millions of POIs and rechecks the village centre after every insertion.
+     * Only bulk worldgen materials take this path. Placed workstations keep vanilla behaviour.
+     */
+    static boolean expensiveInBulk(BlockState state) {
+        return PoiTypes.hasPoi(state) || (state.hasBlockEntity() && InfinityConfig.shapeBlockEntityFallback());
     }
 
     /** Full, opaque palette the fallback picks from; filtered once by {@link BlockState#canOcclude()}. */

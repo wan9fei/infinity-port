@@ -442,7 +442,9 @@ public final class RandomWorldPlan {
                 : 128;
         ReliefTuning.Result relief = null;
         NoiseRouter router;
-        if (voidDim) {
+        if (plan.megastructure()) {
+            router = MountainHeight.router(registries, preset.noiseRouter(), spec.generatorSeed(), plan);
+        } else if (voidDim) {
             router = voidRouter();
         } else if (flatDim) {
             router = flatRouter();
@@ -501,6 +503,7 @@ public final class RandomWorldPlan {
             liquid = Blocks.AIR.defaultBlockState();
         }
         BlockState fluid = lush ? Blocks.WATER.defaultBlockState() : liquid;
+        if (plan.megastructure() && fluid.getFluidState().isEmpty()) fluid = Blocks.WATER.defaultBlockState();
         // M40 (lead decision 5): a packed dimension is air from the world bottom to the top. The void
         // branch already disables the aquifers; defaultFluid=AIR removes the random lava/water sea of
         // the y in (-54, 0) band. The band below -54 is hard-coded lava in 26.3's global fluid picker
@@ -553,6 +556,13 @@ public final class RandomWorldPlan {
 
         java.util.Optional<net.minecraft.world.level.levelgen.Aquifer.Config> aquifers =
                 (voidDim || flatDim) ? java.util.Optional.empty() : preset.aquifers();
+        if (plan.megastructure() && aquifers.isPresent()) {
+            var cfg = aquifers.get();
+            aquifers = java.util.Optional.of(new net.minecraft.world.level.levelgen.Aquifer.Config(
+                    cfg.barrierNoise(), cfg.fluidLevelFloodednessNoise(), cfg.fluidLevelSpreadNoise(),
+                    cfg.lavaNoise(), OverworldBiomeBuilder.deepDarkRegion(router.erosion(), router.depth()),
+                    router.chunkSurfaceLevel()));
+        }
         if (!voidDim && !flatDim && relief != null && relief.changed() && aquifers.isPresent()) {
             // Same five-outlet rule as the test dimensions: the aquifer surface level and its
             // deep-dark exclusion must follow the rebuilt terrain.
@@ -619,6 +629,7 @@ public final class RandomWorldPlan {
                 spec.generatorSeed(), generatorType,
                 lushDecoration == null ? null : lushDecoration.settings(),
                 modern.stream().map(ModernFeatures.Pick::feature).toList());
+        generator.terrain(plan.terrainVariant());
         if (plan.packedVoid()) {
             // M40: bind the generator to the packed dimension. This is the runtime-only field the
             // PackedStructure dimension gate compares against (see RandomNoiseChunkGenerator).
@@ -1705,7 +1716,7 @@ public final class RandomWorldPlan {
                 + " seaLevel=" + seaLevel()
                 + " ground=" + (noodle
                         ? blockId(settings.defaultBlock())
-                        : BlockMapper.display(generatorSpec.groundBlock()))
+                        : generatorSpec.groundBlock() + " -> " + blockId(settings.defaultBlock()))
                 + " fluid=" + (plan.packedVoid()
                         ? "minecraft:air"
                         : noodle

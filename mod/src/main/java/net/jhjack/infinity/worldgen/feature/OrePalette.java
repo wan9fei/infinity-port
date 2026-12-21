@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -168,6 +169,9 @@ public final class OrePalette {
         if (state == null || state.isAir()) {
             return false;
         }
+        // A vein may pass through an earlier structure. Leave workstations, chests, archaeology
+        // blocks and all other indexed positions intact, including their associated metadata.
+        if (indexed(state)) return false;
         if (!state.getFluidState().isEmpty()) {
             return false;
         }
@@ -179,6 +183,10 @@ public final class OrePalette {
             return false;
         }
         return !state.canBeReplaced();
+    }
+
+    static boolean indexed(BlockState state) {
+        return state.hasBlockEntity() || PoiTypes.hasPoi(state);
     }
 
     /**

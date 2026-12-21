@@ -13,6 +13,8 @@ import net.jhjack.infinity.registry.RegistryBridge;
 import net.jhjack.infinity.world.special.g03.ShipStructures;
 import net.jhjack.infinity.worldgen.structure.BiomeWrapperStructure;
 import net.jhjack.infinity.worldgen.structure.StrongholdEyeTag;
+import net.jhjack.infinity.worldgen.structure.UndergroundLandmark;
+import net.jhjack.infinity.worldgen.structure.UndergroundSites;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
@@ -288,6 +290,40 @@ public final class GeneratedStructureRegistry {
 
     /** Vanilla structure ids this 26.3 version does not have; logged once each. */
     private final Set<String> missingDelegates = new LinkedHashSet<>();
+    private final List<UndergroundLandmark> underground = new ArrayList<>();
+    private int biomeCount = -1;
+
+    /**
+     * A single spread placement shared by all random levels, with a biome-dependent acceptance
+     * test inside the structure. Eight more registry entries total, regardless of world count.
+     */
+    public void ensureUnderground(Registry<Biome> biomes) {
+        if (biomeCount == biomes.size() || !enabled()) return;
+        HolderSet<Biome> eligible = HolderSet.direct(biomes.listElements().toList());
+        if (biomeCount < 0) {
+            var entries = new ArrayList<StructureSet.StructureSelectionEntry>();
+            for (String name : UndergroundSites.TYPES) {
+                var delegate = structures.get(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(name)));
+                if (delegate.isEmpty()) continue;
+                var key = ResourceKey.create(Registries.STRUCTURE, InfinityMod.id("underground_" + name));
+                var wrapper = structures.get(key).orElseGet(() -> RegistryBridge.register(structures, key,
+                        new UndergroundLandmark(delegate.get(), eligible)));
+                if (wrapper.value() instanceof UndergroundLandmark landmark) {
+                    underground.add(landmark);
+                    entries.add(StructureSet.entry(wrapper));
+                }
+            }
+            var group = ResourceKey.create(Registries.STRUCTURE_SET, InfinityMod.id("underground_landmarks"));
+            if (!entries.isEmpty() && !structureSets.containsKey(group)) {
+                var placement = new SpreadPlacement(UndergroundSites.SPACING, UndergroundSites.SEPARATION,
+                        1.0F, FrequencyReductionMethod.DEFAULT, UndergroundSites.SALT, Vec3i.ZERO);
+                RegistryBridge.register(structureSets, group, new StructureSet(List.copyOf(entries), placement.toPlacement()));
+            }
+            InfinityMod.LOGGER.info("[structure] registered {} underground variants", entries.size());
+        }
+        for (var structure : underground) structure.updateBiomes(eligible);
+        biomeCount = biomes.size();
+    }
 
     public GeneratedStructureRegistry(Registry<Structure> structures, Registry<StructureSet> structureSets) {
         this.structures = structures;

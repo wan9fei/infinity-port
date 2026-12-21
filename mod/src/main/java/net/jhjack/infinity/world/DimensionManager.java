@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.jhjack.infinity.InfinityConfig;
+import net.jhjack.infinity.server.IdleTicketReleaser;
+import net.jhjack.infinity.server.IdleRegionClose;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.core.DimensionSpec;
 import net.jhjack.infinity.core.GeneratorSpec;
@@ -149,6 +151,12 @@ public final class DimensionManager {
 
     /** Levels this manager created (kept so repeated /infinity goto is cheap). */
     private final Map<Integer, ServerLevel> builtById = new LinkedHashMap<>();
+    private final Set<Integer> prewarmed = new LinkedHashSet<>();
+    private Set<Integer> existingAtStartup = Set.of();
+    private final Map<Integer, java.util.concurrent.CompletableFuture<Void>> retirementWrites = new LinkedHashMap<>();
+    private int retiredCount;
+    private boolean retirementBlocked;
+    private final IdleRegionClose regionClose = new IdleRegionClose();
 
     /** Safe arrival point per created level, computed once by {@link SpawnFinder}. */
     private final Map<Integer, BlockPos> spawnById = new LinkedHashMap<>();
@@ -399,6 +407,7 @@ public final class DimensionManager {
      */
     public void restoreVisited() {
         store.load();
+        existingAtStartup = Set.copyOf(store.visited());
         if (store.isEmpty()) {
             InfinityMod.LOGGER.info("[restore] no previously visited dimensions to restore");
             return;
@@ -719,6 +728,12 @@ public final class DimensionManager {
         }
         CREATING.set(Boolean.TRUE);
         try {
+            // A login or respawn may refer to an old relay world by key. During a level tick
+            // publish it via the normal end-of-tick queue so tickChildren's iterator stays valid.
+            if (!server.isSameThread() || !server.isRunning()) return null;
+            for (ServerLevel ticking : server.getAllLevels()) {
+                if (ticking.isHandlingTick()) return manager.getOrCreate(id);
+            }
             ServerLevel level = manager.getOrCreateNow(id);
             InfinityMod.LOGGER.info("[lazy] getLevel({}) created {} synchronously (levels.size={})",
                     key.identifier(), level.dimension().identifier(), manager.countLevels());
@@ -865,6 +880,17 @@ public final class DimensionManager {
         return build(id, true);
     }
 
+    /** Use the regular biome, feature and structure registries without marking a numeric ID visited. */
+    ChunkGenerator sampleGenerator(String preset, int minY, int height) {
+        int id = net.jhjack.infinity.core.DimHash.hash("test_dimension:" + preset);
+        DimensionSpec spec = DimensionSpec.from(id);
+        ResolvedPlan shape = ResolvedPlanResolver.weighted(spec).withTerrain(preset, minY, height);
+        BiomePlan palette = ensureGeneratedBiomes(spec, biomePlan(spec));
+        registerGeneratedStructures(palette);
+        return RandomWorldPlan.create(server.registryAccess(), spec, GeneratorSpec.from(spec),
+                BiomeClimatePlan.from(id), palette.keys(), palette.oldIds(), shape).generator();
+    }
+
     /**
      * Builds the level, optionally skipping the arrival-point search.
      *
@@ -880,6 +906,7 @@ public final class DimensionManager {
      *                     creation (the caller is about to teleport a player there)
      */
     private ServerLevel build(int id, boolean computeSpawn) {
+        regionClose.awaitReopen(id);
         SpecialDimension special = SpecialDimensions.forId(id);
         if (special != null) {
             return buildSpecial(id, special, computeSpawn);
@@ -957,7 +984,10 @@ public final class DimensionManager {
         // and no player is arriving yet; spawnFor(id) fills the cache on first actual use.
         BlockPos spawn = null;
         if (computeSpawn) {
-            if (resolvedPlan.voidPreset()) {
+            var cached = spawnById.get(id);
+            if (cached != null && SpawnFinder.isLandingSafe(level, cached)) {
+                spawn = cached;
+            } else if (resolvedPlan.voidPreset()) {
                 // Void preset (M17): no terrain, but the random shapes/features are real blocks, so
                 // the arrival search runs here too (a player standing on a shape beats a stone pad).
                 // Chunk [0,0] must be generated first: the search only inspects loaded chunks.
@@ -1035,6 +1065,7 @@ public final class DimensionManager {
         if (level == null) {
             level = build(id, false);
             insertIntoLevels(level);
+            if (SpecialDimensions.forId(id) == null) prewarmed.add(id);
         }
         // Only the eventual getOrCreateNow on transfer updates visited history.
         return level;
@@ -1048,6 +1079,11 @@ public final class DimensionManager {
     }
 
     ArrivalPortal.LandingScan warmupScan(ServerLevel level, int id, BlockPos origin) {
+        if (level.getChunkSource().getGenerator() instanceof RandomNoiseChunkGenerator generator
+                && generator.inverted()) {
+            spawnById.put(id, net.jhjack.infinity.worldgen.random.InvertedSamplePlacement.arrival(level, 0, 0));
+            return null;
+        }
         SpecialDimension special = SpecialDimensions.forId(id);
         if (special != null && special.spawn() != null) {
             if (special.platformAtSpawn() && !spawnById.containsKey(id)) {
@@ -1152,6 +1188,12 @@ public final class DimensionManager {
 
     /** Runs {@link SpawnFinder}, never letting a broken dimension abort level creation. */
     private BlockPos safeSpawn(ServerLevel level, int id) {
+        if (level.getChunkSource().getGenerator() instanceof RandomNoiseChunkGenerator generator
+                && generator.inverted()) {
+            BlockPos ledge = net.jhjack.infinity.worldgen.random.InvertedSamplePlacement.arrival(level, 0, 0);
+            spawnById.put(id, ledge);
+            return ledge;
+        }
         BlockPos spawn = null;
         // 20w14's arrival position: where the portal of the corresponding position would be
         // (reference ServerPlayer#changeDimension lines 673-676). Read-only — a command must not
@@ -1671,6 +1713,7 @@ public final class DimensionManager {
         if (generatedStructures == null || !GeneratedStructureRegistry.enabled()) {
             return;
         }
+        generatedStructures.ensureUnderground(biomeRegistry());
         for (int i = 0; i < plan.keys().size(); i++) {
             ResourceKey<Biome> key = plan.keys().get(i);
             if (!RandomBiomeRegistry.isGeneratedKey(key)) {
@@ -1751,12 +1794,93 @@ public final class DimensionManager {
         return inserted;
     }
 
+    public int retiredCount() { return retiredCount; }
+
+    public boolean existedAtStartup(ResourceKey<Level> key) {
+        return existingAtStartup.contains(idFromKey(key));
+    }
+
+    static boolean inactiveForRetirement(ServerLevel level) {
+        if (level == null || !level.players().isEmpty() || level.noSave() || level.isHandlingTick()) return false;
+        var chunks = level.getChunkSource();
+        return level.getForceLoadedChunks().isEmpty() && !chunks.hasActiveTickets()
+                && chunks.getLoadedChunksCount() == 0 && chunks.getPendingTasksCount() == 0
+                && !chunks.chunkMap.hasWork() && !level.getAllEntities().iterator().hasNext();
+    }
+
+    /**
+     * END_SERVER_TICK only. Never detach a live level to force it to stop ticking. Normal unloading
+     * must have finished first. A quiescent C2ME world still holds several I/O threads until close().
+     * Only worlds created by the relay warmup are candidates, and at most one is closed per second.
+     * The dimension/type/biome keys, persisted plan, chunks and spawn stay available for reopening.
+     */
+    public void retireIdleLevel() {
+        if (retirementBlocked || server.getTickCount() % 20 != 11 || !server.isRunning() || !regionClose.ready()
+                || !server.isSameThread() || warmups.hasJobs() || !pendingLevels.isEmpty()
+                || server.getAverageTickTimeNanos() > 42_000_000L) return;
+        int keep = InfinityConfig.idleDimensionLimit();
+        if (keep <= 0 || prewarmed.size() <= keep) return;
+        var levels = ServerLevelFactory.levels(server);
+        int idle = 0, longest = -1, candidate = NO_ID;
+        for (int id : prewarmed) {
+            var level = builtById.get(id);
+            if (level == null || !level.players().isEmpty() || portalRequests.contains(id)) {
+                retirementWrites.remove(id);
+                continue;
+            }
+            idle++;
+            int ticks = IdleTicketReleaser.emptyTicks(level);
+            if (ticks > longest && ticks >= 1200 && levels.get(level.dimension()) == level
+                    && inactiveForRetirement(level)) {
+                candidate = id;
+                longest = ticks;
+            }
+        }
+        if (idle <= keep || candidate == NO_ID) return;
+        ServerLevel level = builtById.get(candidate);
+        long started = System.nanoTime();
+        try {
+            var flush = retirementWrites.get(candidate);
+            if (flush == null) {
+                // Use vanilla's storage workers to start the flush. Do not wait in this tick.
+                // The next pass runs all the safety checks again, including players and tickets.
+                var chunks = level.getChunkSource();
+                retirementWrites.put(candidate, java.util.concurrent.CompletableFuture.allOf(
+                        chunks.getDataStorage().scheduleSave(), chunks.chunkMap.synchronize(true)));
+                return;
+            }
+            if (!flush.isDone()) return;
+            flush.join(); // Propagate write failures before detaching a level.
+            retirementWrites.remove(candidate);
+            try {
+                // ServerLevel.close already synchronously saves chunks, data and entities. Keep
+                // this final checked operation on the server thread to honour mod callbacks.
+                regionClose.close(candidate, level::close);
+            } finally {
+                // Never leave a half-closed chunk source in the tick loop.
+                levels.remove(level.dimension(), level);
+                builtById.remove(candidate, level);
+                prewarmed.remove(candidate);
+                IdleTicketReleaser.forget(level.dimension());
+            }
+            retiredCount++;
+            InfinityMod.LOGGER.info("[idle] saved and closed {} after {} empty ticks in {} ms ({} open, {} closed)",
+                    level.dimension().identifier(), longest, (System.nanoTime() - started) / 1_000_000,
+                    levels.size(), retiredCount);
+        } catch (Exception ex) {
+            retirementBlocked = true;
+            InfinityMod.LOGGER.error("[idle] could not save or close {}. Automatic closing disabled for this session",
+                    level.dimension().identifier(), ex);
+        }
+    }
+
     public int pendingCount() {
         return pendingLevels.size();
     }
 
     /** Clears per-server state; called on {@code SERVER_STOPPING} after the store is flushed. */
     public void shutdown() {
+        regionClose.awaitShutdown();
         warmups.clear();
         // M39: a plan recorded but not yet persisted (e.g. a level that failed between the plan
         // record and the visit save) is flushed here; store.save() always writes the whole v3 file.
@@ -1768,6 +1892,9 @@ public final class DimensionManager {
         pendingLevels.clear();
         portalRequests.clear();
         builtById.clear();
+        prewarmed.clear();
+        retirementWrites.clear();
+        existingAtStartup = Set.of();
         spawnById.clear();
         registeredIds.clear();
         resolvedPlans.clear();

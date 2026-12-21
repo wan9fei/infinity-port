@@ -1,6 +1,7 @@
 package net.jhjack.infinity.worldgen.random.palette;
 
 import net.jhjack.infinity.worldgen.feature.ChunkAnchoredFeature;
+import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature;
 import net.jhjack.infinity.worldgen.random.DrawContext;
 import net.jhjack.infinity.worldgen.random.PaletteGroup;
 import net.minecraft.core.Direction;
@@ -152,7 +153,8 @@ public final class TerrainGroupB implements PaletteGroup {
             case 41 -> ctx.of(new BlueIceFeature());
 
             // 42 iceberg: 20w14's BlockStateConfiguration#safeRandom drew exactly one provider.
-            case 42 -> ctx.of(new IcebergFeature(ctx.bulkState()));
+            case 42 -> ctx.of(new OncePerChunkFeature(OncePerChunkFeature.Kind.ICEBERG,
+                    new IcebergFeature(ctx.bulkState())));
 
             // 43 forest_rock: a mossy cobblestone boulder (vanilla forest_rock.json state).
             case 43 -> ctx.of(new BlockBlobFeature(
