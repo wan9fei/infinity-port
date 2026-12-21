@@ -9,6 +9,7 @@
     "BingoCardRemovePlayerMixin",
     "BingoTeamShuffleMixin",
     "CardViewServiceMixin",
+    "MapRenderServiceMixin",
     "NightVisionControllerMixin",
     "SomeOfObjectiveManagerMixin",
     "ItemObjectiveManagerMixin",

@@ -66,11 +66,14 @@ dependencies {
         compileOnly kotlinStdlib
         testImplementation kotlinStdlib
         testImplementation files(bingoJar)
+        // Map icon fixtures require only the assets. Keep the optional mod classes off the test classpath.
+        testRuntimeOnly files("../mod/src/main/resources")
     } else {
         logger.warn("[gameplay] 未找到 Bingo jar（${bingoJar}），本次构建跳过 bingo mixin 源码")
         sourceSets.main.java.exclude 'net/jhjack/gameplay/mixin/bingo/**'
         sourceSets.main.java.exclude 'net/jhjack/gameplay/bingo/BingoInventorySnapshot.java'
         sourceSets.test.java.exclude 'net/jhjack/gameplay/bingo/BingoInventorySnapshotTest.java'
+        sourceSets.test.java.exclude 'net/jhjack/gameplay/bingo/InfinityMapIconsTest.java'
     }
 
     // 单测 5.10.2；Gradle 9 的 test 需要 JUnit Platform launcher 才能发现测试。
