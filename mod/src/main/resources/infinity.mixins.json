@@ -28,6 +28,7 @@
     "CoralPlantMixin",
     "CopperWeatheringMixin",
     "FireSpreadMixin",
+    "NbtFileWriteMixin",
     "IdleRegionCloseMixin",
     "IdleChunkFlushMixin",
     "IdleMetadataFlushMixin",
