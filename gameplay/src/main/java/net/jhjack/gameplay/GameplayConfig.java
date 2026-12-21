@@ -442,7 +442,7 @@ public final class GameplayConfig {
          */
         public boolean freeBingoSpectators = false;
 
-        /** 是否汇总广播同一批次各队的新维度编号。 */
+        /** 是否在动作栏向本队显示刚抵达的维度编号。 */
         public boolean announce = true;
 
         /** 单人队（{@code order.size()<=1}）是否由本模组接管回合计时（relay 自己不计时）。 */

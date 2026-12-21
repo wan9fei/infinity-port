@@ -121,14 +121,20 @@ public final class GameplayCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> switchSubcommand() {
         return Commands.literal("switch")
-                .executes(ctx -> reply(ctx,
+                .executes(ctx -> switchReply(ctx,
                         RelayDimensionManager.get().switchTeamDimension(ctx.getSource(), null)))
                 .then(Commands.argument("team", StringArgumentType.word())
                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                 RelayDimensionManager.get().suggestTeamTargets(), builder))
-                        .executes(ctx -> reply(ctx,
+                        .executes(ctx -> switchReply(ctx,
                                 RelayDimensionManager.get().switchTeamDimension(
                                         ctx.getSource(), StringArgumentType.getString(ctx, "team")))));
+    }
+
+    private static int switchReply(CommandContext<CommandSourceStack> ctx, String message) {
+        ctx.getSource().sendSuccess(() -> Component.literal("换维 · " + message)
+                .withStyle(ChatFormatting.AQUA), false);
+        return 1;
     }
 
     /** 发送一段中文反馈（按行拆分），返回 1 让命令链继续。 */

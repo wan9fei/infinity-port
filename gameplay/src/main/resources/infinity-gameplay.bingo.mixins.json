@@ -8,6 +8,8 @@
     "BingoObjectiveManagerMixin",
     "BingoCardRemovePlayerMixin",
     "BingoTeamShuffleMixin",
+    "BingoStartLineMixin",
+    "BingoLobbyMixin",
     "CardViewServiceMixin",
     "MapRenderServiceMixin",
     "NightVisionControllerMixin",

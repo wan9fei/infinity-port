@@ -570,7 +570,6 @@ public final class RelayDimensionManager {
             LOG.info("[gameplay] 开始执行接力跳维：{} 支队伍{}", ready.size(),
                     teams.size() > 1 ? "（各队维度互不相同）" : "");
             int hopped = 0;
-            List<String> destinations = new ArrayList<>(ready.size());
             for (int teamIndex : ready) {
                 RelayTeamState team = findTeam(teams, teamIndex);
                 RelayHopScheduler.HopReason reason = hopQueue.reasonOf(teamIndex);
@@ -597,7 +596,11 @@ public final class RelayDimensionManager {
                 lastHopAtTick = tickCounter;
                 hopped++;
                 if (config.relay.announce) {
-                    destinations.add(team.teamName + " #" + result.dimensionId());
+                    // Different teams finish warming on different ticks. Only show
+                    // the recipient's own destination, once, above their hotbar.
+                    Component line = Component.literal("已抵达 · ").withStyle(ChatFormatting.AQUA)
+                            .append(Component.literal("#" + result.dimensionId()).withStyle(ChatFormatting.WHITE));
+                    for (ServerPlayer member : team.members) member.sendSystemMessage(line, true);
                 }
                 if (config.relay.soloTurnTimer && team != null && team.orderSize == 1) {
                     boolean alreadyRunningSolo = soloTicksLeft.containsKey(teamIndex);
@@ -616,15 +619,6 @@ public final class RelayDimensionManager {
                 // 0.9.26：任意成功跳维都会推进 epoch，/relay vote 据此清空上一轮的票
                 // （投票跳维本身也不改变接力者/回合计时，不需要额外通知 relay）。
                 hopEpoch++;
-            }
-            if (!destinations.isEmpty()) {
-                Component line = Component.literal("换维 · ").withStyle(ChatFormatting.AQUA)
-                        .append(Component.literal(String.join("  ｜  ", destinations)).withStyle(ChatFormatting.WHITE));
-                try {
-                    server.getPlayerList().broadcastSystemMessage(line, false);
-                } catch (RuntimeException ex) {
-                    LOG.warn("[gameplay] 换维公告发送失败", ex);
-                }
             }
         }
 
@@ -872,7 +866,7 @@ public final class RelayDimensionManager {
             for (RelayTeamState team : teams) {
                 if (scheduleCommand(team, RelayHopScheduler.HopReason.SWITCH, cfg)) queued++;
             }
-            return queued == 0 ? "没有可新增的换维任务。" : queued + " 队已安排换维，倒计时 5 秒。";
+            return queued == 0 ? "没有可新增的换维任务。" : queued + " 队将在 5 秒后换维。";
         }
         RelayTeamState target;
         if (trimmed.isEmpty()) {
@@ -896,7 +890,7 @@ public final class RelayDimensionManager {
         if (!scheduleCommand(target, RelayHopScheduler.HopReason.SWITCH, cfg)) {
             return "队伍已在换维或本局已结束。";
         }
-        return target.teamName + " 已安排换维，倒计时 5 秒。";
+        return target.teamName + " 将在 5 秒后换维。";
     }
 
     /** 提供给 Brigadier 命令补全的队伍名/序号候选。 */

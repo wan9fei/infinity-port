@@ -426,7 +426,7 @@ public final class BingoPoolGuard {
     private static ApplyResult execute(MinecraftServer server, String command) {
         try {
             CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
-            CommandSourceStack source = server.createCommandSourceStack();
+            CommandSourceStack source = server.createCommandSourceStack().withSuppressedOutput();
             int result = dispatcher.execute(command, source);
             if (result > 0) {
                 return new ApplyResult(true, "已套用 /" + command + "（result=" + result + "）");
