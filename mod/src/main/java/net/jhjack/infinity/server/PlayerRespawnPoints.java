@@ -128,7 +128,11 @@ public final class PlayerRespawnPoints {
     private PlayerRespawnPoints() {}
 
     /** One saved respawn config; {@code config == null} means "no personal respawn point". */
-    private record Saved(ServerPlayer.@Nullable RespawnConfig config) {}
+    private record Saved(ServerPlayer.@Nullable RespawnConfig config, RespawnPolicy.@Nullable Repair repair) {
+        boolean repairedHere(int id, BlockPos feet) {
+            return repair != null && repair.matches(id, feet);
+        }
+    }
 
     // ---------------------------------------------------------------------------------------
     // Event wiring
@@ -209,7 +213,7 @@ public final class PlayerRespawnPoints {
         boolean owned = active && pointInThisDimension && current.forced();
         boolean poll = trigger == RespawnPolicy.Trigger.TICK;
         DimensionManager manager = managerFor(level.getServer());
-        BlockPos arrival = owned && poll && manager != null ? manager.cachedSpawn(levelId) : null;
+        BlockPos arrival = inRandom && poll && manager != null ? manager.cachedSpawn(levelId) : null;
         if (owned && poll) {
             // Do not keep the arrival column loaded behind a travelling player. Death,
             // entry and login are still synchronous and have their own validation.
@@ -218,13 +222,14 @@ public final class PlayerRespawnPoints {
                 return;
             }
         }
-        boolean matches = owned && (poll
+        Saved saved = SAVED.get(player.getUUID());
+        boolean repaired = owned && saved != null && saved.repairedHere(levelId, current.respawnData().pos());
+        boolean matches = repaired || owned && (poll
                 ? RespawnPolicy.matchesArrival(current.respawnData().pos(), arrival,
                         RespawnPolicy.ARRIVAL_MATCH_HORIZONTAL, RespawnPolicy.ARRIVAL_MATCH_VERTICAL)
                 : trigger == RespawnPolicy.Trigger.LEVEL_CHANGE
                         && matchesArrival(current, levelId, level.getServer()));
         boolean pointSafe = owned && poll && SpawnFinder.isSafeStand(level, current.respawnData().pos());
-        Saved saved = SAVED.get(player.getUUID());
         RespawnPolicy.View view = new RespawnPolicy.View(
                 active,
                 trigger,
@@ -235,9 +240,9 @@ public final class PlayerRespawnPoints {
                 matches,
                 saved != null,
                 saved != null && saved.config() == null,
-                manager != null);
+                poll ? arrival != null : manager != null);
         RespawnPolicy.Decision decision = RespawnPolicy.decide(view);
-        apply(player, level, trigger, decision);
+        apply(player, level, trigger, decision, arrival);
     }
 
     /**
@@ -260,7 +265,7 @@ public final class PlayerRespawnPoints {
      */
     private static @Nullable BlockPos apply(ServerPlayer player, ServerLevel level,
                                             RespawnPolicy.Trigger trigger,
-                                            RespawnPolicy.Decision decision) {
+                                            RespawnPolicy.Decision decision, @Nullable BlockPos cached) {
         switch (decision.action()) {
             case KEEP -> {
                 if (decision.discardSaved()) {
@@ -269,11 +274,17 @@ public final class PlayerRespawnPoints {
                 return null;
             }
             case WRITE_ENTRY -> {
-                savePreviousIfAbsent(player);
                 int id = randomId(level.dimension());
                 BlockPos spot;
                 if (decision.entrySource() == RespawnPolicy.EntrySource.SPAWN_FOR) {
-                    spot = spawnFor(id, level.getServer());
+                    // Do not run the portal/terrain search from the five-tick maintenance loop.
+                    // A real entry or death can still regenerate a lost landing.
+                    if (trigger == RespawnPolicy.Trigger.TICK) {
+                        if (cached == null || !SpawnFinder.isLoadedLandingSafe(level, cached)) return null;
+                        spot = cached;
+                    } else {
+                        spot = spawnFor(id, level.getServer());
+                    }
                     if (spot == null) {
                         return null; // never fall back to the player's current position here
                     }
@@ -284,7 +295,7 @@ public final class PlayerRespawnPoints {
                         return null;
                     }
                 }
-                write(player, level, spot, true, entryReason(trigger));
+                write(player, level, spot, false, entryReason(trigger));
                 return spot;
             }
             case REPAIR -> {
@@ -349,12 +360,14 @@ public final class PlayerRespawnPoints {
                         RespawnPolicy.Trigger.RESPAWN, levelId,
                         current == null ? null : pointId(current.respawnData().dimension()),
                         current != null && current.forced(), pointSafe,
-                        pointInThisDimension && matchesArrival(current, levelId, level.getServer()),
+                        pointInThisDimension && current.forced()
+                                && (saved != null && saved.repairedHere(levelId, current.respawnData().pos())
+                                    || matchesArrival(current, levelId, level.getServer())),
                         saved != null,
                         saved != null && saved.config() == null,
                         managerFor(level.getServer()) != null);
                 RespawnPolicy.Decision decision = RespawnPolicy.decide(view);
-                BlockPos repaired = apply(player, level, RespawnPolicy.Trigger.RESPAWN, decision);
+                BlockPos repaired = apply(player, level, RespawnPolicy.Trigger.RESPAWN, decision, null);
                 // M25 rescue teleport, kept: vanilla placed the player at the (possibly damaged)
                 // point; if the terrain there is gone or covered, the repaired floor is the only safe
                 // answer. This is a repair destination, never the player's current position.
@@ -398,8 +411,7 @@ public final class PlayerRespawnPoints {
         if (spawn == null) {
             return;
         }
-        savePreviousIfAbsent(player);
-        write(player, deathLevel, spawn, true, "respawn-recovered");
+        write(player, deathLevel, spawn, false, "respawn-recovered");
         boolean teleported = player.teleportTo(deathLevel, spawn.getX() + 0.5, spawn.getY(),
                 spawn.getZ() + 0.5, Set.<Relative>of(), player.getYRot(), player.getXRot(), false);
         InfinityMod.LOGGER.info("[respawn] recovered {} into {} at ({}, {}, {}) after a missing "
@@ -413,14 +425,14 @@ public final class PlayerRespawnPoints {
     // ---------------------------------------------------------------------------------------
 
     /** Remembers the pre-entry config once; a config that already points into a random dim is null. */
-    private static void savePreviousIfAbsent(ServerPlayer player) {
-        if (SAVED.containsKey(player.getUUID())) {
-            return;
+    private static void remember(ServerPlayer player, RespawnPolicy.@Nullable Repair repair) {
+        Saved previous = SAVED.get(player.getUUID());
+        ServerPlayer.RespawnConfig original = previous == null ? player.getRespawnConfig() : previous.config();
+        if (previous == null && original != null
+                && randomId(original.respawnData().dimension()) != DimensionManager.NO_ID) {
+            original = null;
         }
-        ServerPlayer.RespawnConfig current = player.getRespawnConfig();
-        SAVED.put(player.getUUID(), new Saved(
-                current != null && randomId(current.respawnData().dimension())
-                        != DimensionManager.NO_ID ? null : current));
+        SAVED.put(player.getUUID(), new Saved(original, repair));
     }
 
     /**
@@ -479,14 +491,15 @@ public final class PlayerRespawnPoints {
     }
 
     /** Stores one respawn point and logs it; {@code forced} makes it independent of any block. */
-    private static void write(ServerPlayer player, ServerLevel level, BlockPos pos, boolean forced,
+    private static void write(ServerPlayer player, ServerLevel level, BlockPos pos, boolean repaired,
                              String reason) {
+        remember(player, repaired ? new RespawnPolicy.Repair(randomId(level.dimension()), pos) : null);
         LevelData.RespawnData data = LevelData.RespawnData.of(level.dimension(), pos,
                 player.getYRot(), player.getXRot());
-        player.setRespawnPosition(new ServerPlayer.RespawnConfig(data, forced), false);
-        InfinityMod.LOGGER.info("[respawn] {} respawn point {} -> ({}, {}, {}) forced={} ({})",
+        player.setRespawnPosition(new ServerPlayer.RespawnConfig(data, true), false);
+        InfinityMod.LOGGER.info("[respawn] {} respawn point {} -> ({}, {}, {}) forced=true ({})",
                 player.getScoreboardName(), level.dimension().identifier(), pos.getX(), pos.getY(),
-                pos.getZ(), forced, reason);
+                pos.getZ(), reason);
     }
 
     /** Restores the saved pre-entry config (or clears the point when there was none). */

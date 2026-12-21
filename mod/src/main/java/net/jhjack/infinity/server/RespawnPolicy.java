@@ -165,6 +165,17 @@ public final class RespawnPolicy {
     /** Vertical tolerance of {@link #matchesArrival}: the same x/z at a very different y is not ours. */
     public static final int ARRIVAL_MATCH_VERTICAL = 32;
 
+    /** A mined platform can uncover a cave well below the legacy migration tolerance. */
+    record Repair(int levelId, BlockPos feet) {
+        Repair {
+            feet = feet.immutable();
+        }
+
+        boolean matches(int dimension, BlockPos point) {
+            return dimension == levelId && feet.equals(point);
+        }
+    }
+
     /**
      * Whether {@code point} is the dimension's arrival point {@code arrival}.
      *

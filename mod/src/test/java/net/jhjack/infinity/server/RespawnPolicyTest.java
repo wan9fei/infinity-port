@@ -306,6 +306,25 @@ class RespawnPolicyTest {
     }
 
     @Test
+    void deepColumnRepairIsLocalToTheExactPointAndLevel() {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(5, -35, 3);
+        var repair = new RespawnPolicy.Repair(LEVEL_ID, cursor);
+        cursor.setY(66);
+        BlockPos point = new BlockPos(5, -35, 3);
+        assertFalse(RespawnPolicy.matchesArrival(point, cursor, 16, 32));
+        assertTrue(repair.matches(LEVEL_ID, point));
+        assertFalse(repair.matches(OTHER_ID, point));
+        assertFalse(repair.matches(LEVEL_ID, point.below()));
+        for (Trigger trigger : new Trigger[]{Trigger.TICK, Trigger.RESPAWN}) {
+            for (boolean safe : new boolean[]{true, false}) {
+                var view = view(true, trigger, LEVEL_ID, LEVEL_ID, true, safe,
+                        repair.matches(LEVEL_ID, point), true, true, true);
+                assertEquals(safe ? Action.KEEP : Action.REPAIR, RespawnPolicy.decide(view).action());
+            }
+        }
+    }
+
+    @Test
     void aLegacyForcedPointFarFromThePortalIsMigratedByTheRepairCheck() {
         View tick = view(true, Trigger.TICK, LEVEL_ID, LEVEL_ID, true, true, false, false, false,
                 true);

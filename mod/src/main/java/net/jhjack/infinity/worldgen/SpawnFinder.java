@@ -1361,6 +1361,18 @@ public final class SpawnFinder {
         return dryNeighbourhood(levelProbe(level), feet.getX(), feet.getY(), feet.getZ());
     }
 
+    /** A passive repair poll must never generate the border of the 5 x 5 block probe. */
+    public static boolean isLoadedLandingSafe(ServerLevel level, BlockPos feet) {
+        int r = SpawnSearchMath.FLUID_NEIGHBOURHOOD_RADIUS;
+        int x0 = (feet.getX() - r) >> 4, x1 = (feet.getX() + r) >> 4;
+        int z0 = (feet.getZ() - r) >> 4, z1 = (feet.getZ() + r) >> 4;
+        var source = level.getChunkSource();
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
+            if (source.getChunkNow(x, z) == null) return false;
+        }
+        return isLandingSafe(level, feet);
+    }
+
     /**
      * The full contract the main mod hands to gameplay/relay: two passable feet/head blocks over a
      * standable floor ({@link #isSafeStand}), no hazard in the triple, and a dry 5×5 neighbourhood.
