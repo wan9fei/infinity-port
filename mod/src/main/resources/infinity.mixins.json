@@ -39,6 +39,7 @@
     "AnimalSpawnRulesMixin",
     "MobPersistenceAccessorMixin",
     "NaturalSpawnerMixin",
+    "BiomeZoomMixin",
     "SpawnStructureReferencesMixin",
     "TurtleSpawnRulesMixin",
     "CamelSpawnRulesMixin",
