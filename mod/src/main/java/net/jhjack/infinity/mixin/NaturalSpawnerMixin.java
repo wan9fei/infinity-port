@@ -1,5 +1,6 @@
 package net.jhjack.infinity.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.Optional;
@@ -80,9 +81,41 @@ public class NaturalSpawnerMixin {
     private static void infinity$skipUnusedBiomeLookup(ServerLevel level, StructureManager structures,
             ChunkGenerator generator, MobCategory category, RandomSource random, BlockPos pos,
             CallbackInfoReturnable<Optional<MobSpawnSettings.SpawnerData>> cir) {
-        if (category != MobCategory.WATER_AMBIENT && generator instanceof RandomNoiseChunkGenerator) {
-            cir.setReturnValue(mobsAt(level, structures, generator, category, pos).getRandom(random));
+        if (category != MobCategory.WATER_AMBIENT && generator instanceof RandomNoiseChunkGenerator terrain) {
+            var table = mobsAt(level, structures, generator, category, pos);
+            var drawn = table.getRandom(random);
+            if (drawn.isPresent() && level.getServer().isSameThread()) {
+                terrain.spawnChoice().remember(structures, level.getServer().getTickCount(), category, pos, table);
+            }
+            cir.setReturnValue(drawn);
         }
+    }
+
+    // The first candidate is checked at the identical mutable cursor immediately after selection.
+    // Preserve the vanilla list.contains check, overrides, spawn rules and random sequence.
+    @WrapOperation(method = "canSpawnMobAt", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/NaturalSpawner;mobsAt(Lnet/minecraft/server/level/ServerLevel;"
+                    + "Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/chunk/ChunkGenerator;"
+                    + "Lnet/minecraft/world/entity/MobCategory;Lnet/minecraft/core/BlockPos;)"
+                    + "Lnet/minecraft/util/random/WeightedList;"), require = 1)
+    private static WeightedList<MobSpawnSettings.SpawnerData> infinity$reuseDrawnList(ServerLevel level,
+            StructureManager structures, ChunkGenerator generator, MobCategory category, BlockPos pos,
+            Operation<WeightedList<MobSpawnSettings.SpawnerData>> query) {
+        if (generator instanceof RandomNoiseChunkGenerator terrain && level.getServer().isSameThread()) {
+            var choice = terrain.spawnChoice().take(structures, level.getServer().getTickCount(), category, pos);
+            if (choice != null) return choice;
+        }
+        return query.call(level, structures, generator, category, pos);
+    }
+
+    // A failed preliminary check can skip canSpawnMobAt altogether. End reuse at this candidate.
+    @ModifyReturnValue(method = "isValidSpawnPostitionForType", at = @At("RETURN"), require = 1)
+    private static boolean infinity$clearChoice(boolean valid, ServerLevel level, MobCategory category,
+            StructureManager structures, ChunkGenerator generator) {
+        if (generator instanceof RandomNoiseChunkGenerator terrain && level.getServer().isSameThread()) {
+            terrain.spawnChoice().clear();
+        }
+        return valid;
     }
 
     /**

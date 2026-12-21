@@ -2,6 +2,7 @@ package net.jhjack.infinity;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -15,6 +16,7 @@ import net.jhjack.infinity.server.DimensionAttributes;
 import net.jhjack.infinity.server.DimensionTime;
 import net.jhjack.infinity.server.IdleTicketReleaser;
 import net.jhjack.infinity.server.PerformanceGuard;
+import net.jhjack.infinity.server.RandomDimensions;
 import net.jhjack.infinity.server.SpawnCensus;
 import net.jhjack.infinity.server.LegacySurfaceRepair;
 import net.jhjack.infinity.server.PlayerRespawnPoints;
@@ -121,6 +123,8 @@ public final class InfinityMod implements ModInitializer {
         // *type codec*, so this is what lets a ShapeFeature survive a codec round trip; placement
         // itself works with direct holders (see RandomFeatureFactory).
         Registry.register(BuiltInRegistries.FEATURE_TYPE, id("shape"), ShapeFeature.CODEC);
+        Registry.register(BuiltInRegistries.RULE_TEST, id("decoration_target"),
+                net.jhjack.infinity.worldgen.feature.DecorationTargetTest.TYPE);
         LOGGER.info("[infinity] registered feature type {}", id("shape"));
         // M11: 20w14's `char` feature (8x8 bitmap glyphs); 26.3 has no such feature, so it is one of
         // the five feature types this port provides itself.
@@ -182,6 +186,13 @@ public final class InfinityMod implements ModInitializer {
         SpecialDimensions.bootstrap();
 
         CommandRegistrationCallback.EVENT.register(InfinityCommands::register);
+        // Entity.getOnPos otherwise reads the previous world's supporting block in the new
+        // level on the first movement tick, forcing a FULL chunk far outside the arrival pad.
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> {
+            if (from != to && (RandomDimensions.isRandomDimension(from) || RandomDimensions.isRandomDimension(to))) {
+                player.mainSupportingBlockPos = java.util.Optional.empty();
+            }
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(InfinityMod::onServerStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(InfinityMod::onServerStopping);
         // M3: portals queue missing destination levels; this runs before tickChildren iterates

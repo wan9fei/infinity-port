@@ -14,6 +14,7 @@ import net.jhjack.infinity.InfinityConfig;
 import net.jhjack.infinity.server.IdleTicketReleaser;
 import net.jhjack.infinity.server.IdleRegionClose;
 import net.jhjack.infinity.InfinityMod;
+import net.jhjack.infinity.core.DimHash;
 import net.jhjack.infinity.core.DimensionSpec;
 import net.jhjack.infinity.core.GeneratorSpec;
 import net.jhjack.infinity.portal.ArrivalPortal;
@@ -882,13 +883,37 @@ public final class DimensionManager {
 
     /** Use the regular biome, feature and structure registries without marking a numeric ID visited. */
     ChunkGenerator sampleGenerator(String preset, int minY, int height) {
-        int id = net.jhjack.infinity.core.DimHash.hash("test_dimension:" + preset);
+        int id = DimHash.hash("test_dimension:" + preset);
         DimensionSpec spec = DimensionSpec.from(id);
         ResolvedPlan shape = ResolvedPlanResolver.weighted(spec).withTerrain(preset, minY, height);
-        BiomePlan palette = ensureGeneratedBiomes(spec, biomePlan(spec));
+        BiomePlan base = biomePlan(spec);
+        if (shape.megastructure() && !shape.singleBiome()) base = megastructureSampleBiomes(base);
+        BiomePlan palette = ensureGeneratedBiomes(spec, base);
         registerGeneratedStructures(palette);
         return RandomWorldPlan.create(server.registryAccess(), spec, GeneratorSpec.from(spec),
                 BiomeClimatePlan.from(id), palette.keys(), palette.oldIds(), shape).generator();
+    }
+
+    /**
+     * The named test seed has a single generated biome with no structure rolls. Its climate
+     * point loses to snowy slopes across the entire starting mountain range. Give the sample
+     * three more seeded regions, using the regular climate and feature pipeline. This never
+     * changes the palette, draw order or biome IDs of a numeric dimension.
+     */
+    static BiomePlan megastructureSampleBiomes(BiomePlan base) {
+        if (!RandomBiomeRegistry.generatedEnabled()) return base;
+        var keys = new ArrayList<>(base.keys());
+        var ids = new ArrayList<>(base.oldIds());
+        // These three climate seeds keep the first pass open, with populated side valleys.
+        // Do not roll on entry: already generated chunks must meet their neighbours.
+        for (int region : new int[] {135, 257, 392}) {
+            int id = DimHash.hash("test_dimension:megastructure:biome:" + region);
+            ResourceKey<Biome> key = planKeyFor(id);
+            if (keys.contains(key)) continue;
+            keys.add(key);
+            ids.add(id);
+        }
+        return new BiomePlan(List.copyOf(keys), List.copyOf(ids));
     }
 
     /**
@@ -1853,9 +1878,9 @@ public final class DimensionManager {
             flush.join(); // Propagate write failures before detaching a level.
             retirementWrites.remove(candidate);
             try {
-                // ServerLevel.close already synchronously saves chunks, data and entities. Keep
-                // this final checked operation on the server thread to honour mod callbacks.
-                regionClose.close(candidate, level::close);
+                // All world work and save callbacks stay on the server thread. Only the final
+                // disk waits and detached file handles are eligible for background work.
+                regionClose.close(candidate, level.getChunkSource().getDataStorage(), level::close);
             } finally {
                 // Never leave a half-closed chunk source in the tick loop.
                 levels.remove(level.dimension(), level);
@@ -1864,7 +1889,7 @@ public final class DimensionManager {
                 IdleTicketReleaser.forget(level.dimension());
             }
             retiredCount++;
-            InfinityMod.LOGGER.info("[idle] saved and closed {} after {} empty ticks in {} ms ({} open, {} closed)",
+            InfinityMod.LOGGER.info("[idle] detached {} after {} empty ticks in {} ms ({} open, {} closed)",
                     level.dimension().identifier(), longest, (System.nanoTime() - started) / 1_000_000,
                     levels.size(), retiredCount);
         } catch (Exception ex) {
@@ -1881,6 +1906,7 @@ public final class DimensionManager {
     /** Clears per-server state; called on {@code SERVER_STOPPING} after the store is flushed. */
     public void shutdown() {
         regionClose.awaitShutdown();
+        net.jhjack.infinity.server.LightWorkQueue.releaseBuffers();
         warmups.clear();
         // M39: a plan recorded but not yet persisted (e.g. a level that failed between the plan
         // record and the visit save) is flushed here; store.save() always writes the whole v3 file.

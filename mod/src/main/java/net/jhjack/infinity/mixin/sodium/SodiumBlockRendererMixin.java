@@ -209,9 +209,9 @@ public abstract class SodiumBlockRendererMixin {
             colour = TintTable.multiplyArgb(colour, tint);
             quad.setColor(vertex, TintTable.multiplyArgb(colour, positional));
         }
-        BatchCTintDiagnostics.sodiumQuad(this.infinity$posX, this.infinity$posY,
-                this.infinity$posZ, state, tint, positional, before, quad.baseColor(0));
         if (debug) {
+            BatchCTintDiagnostics.sodiumQuad(this.infinity$posX, this.infinity$posY,
+                    this.infinity$posZ, state, tint, positional, before, quad.baseColor(0));
             int count = TintTable.variantCount(variants);
             // Sodium meshes on many worker threads; oncePerDimension keeps this to one line per
             // dimension per session instead of one per quad.

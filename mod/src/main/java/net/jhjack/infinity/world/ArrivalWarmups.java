@@ -2,8 +2,10 @@ package net.jhjack.infinity.world;
 
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.portal.ArrivalPortal;
 import net.jhjack.infinity.worldgen.SpawnFinder;
@@ -28,6 +30,8 @@ final class ArrivalWarmups {
     private final Map<Integer, Job> jobs = new LinkedHashMap<>();
     private final ArrayDeque<Job> active = new ArrayDeque<>();
     private final ArrayDeque<Job> expanding = new ArrayDeque<>();
+    private final LinkedHashMap<Integer, Job> landed = new LinkedHashMap<>();
+    private int lastRelease = -3;
     private long start;
     private int busyTicks, cooldown;
 
@@ -43,6 +47,7 @@ final class ArrivalWarmups {
         ServerLevel level;
         BlockPos origin;
         ChunkPos center;
+        Set<ChunkPos> anchors = Set.of();
         ArrivalPortal.LandingScan scan;
         boolean ready, failed;
 
@@ -53,10 +58,19 @@ final class ArrivalWarmups {
 
         void resize(int tick, int next) {
             var chunks = level.getChunkSource();
-            // Add before removing so a radius change never drops the landing ticket.
-            chunks.addTicketWithRadius(TicketType.PLAYER_SPAWN, center, next);
-            if (radius > 0 && radius != next) {
-                chunks.removeTicketWithRadius(TicketType.PLAYER_SPAWN, center, radius);
+            var nextAnchors = next == radius ? anchors : ticketCenters(center, next);
+            int currentSize = minimumRadius(radius), nextSize = minimumRadius(next);
+            // Add before removing. Never create a hole, even on view-distance changes.
+            for (var pos : nextAnchors) {
+                chunks.addTicketWithRadius(TicketType.PLAYER_SPAWN, pos, nextSize);
+            }
+            if (next != radius) {
+                for (var pos : anchors) {
+                    if (nextSize != currentSize || !nextAnchors.contains(pos)) {
+                        chunks.removeTicketWithRadius(TicketType.PLAYER_SPAWN, pos, currentSize);
+                    }
+                }
+                anchors = nextAnchors;
             }
             radius = next;
             complete = Math.min(complete, next);
@@ -65,9 +79,10 @@ final class ArrivalWarmups {
 
         void release() {
             if (center != null) {
-                if (radius > 0) {
-                    level.getChunkSource().removeTicketWithRadius(TicketType.PLAYER_SPAWN, center, radius);
+                for (var pos : anchors) {
+                    level.getChunkSource().removeTicketWithRadius(TicketType.PLAYER_SPAWN, pos, minimumRadius(radius));
                 }
+                anchors = Set.of();
                 InfinityMod.LOGGER.info("[warmup] released id={} fullRadius={} requestedRadius={} ready={}",
                         id, complete, radius, ready);
                 center = null;
@@ -93,7 +108,7 @@ final class ArrivalWarmups {
             return true;
         }
 
-        // Previous squares remain covered by the same or a stronger ticket. Only
+        // Previous squares remain covered by the ticket grid. Only
         // poll the perimeter of the next ring, at most 8 * view-distance lookups.
         boolean ringLoaded() {
             if (complete >= radius) return true;
@@ -111,6 +126,9 @@ final class ArrivalWarmups {
 
     void request(int id) {
         int tick = manager.server().getTickCount();
+        // A fast return may reuse the exact same ticket key. Finish the old ownership first.
+        Job previous = landed.remove(id);
+        if (previous != null) previous.release();
         Job job = jobs.get(id);
         if (job != null) {
             job.lastRequest = tick;
@@ -142,7 +160,7 @@ final class ArrivalWarmups {
     }
 
     boolean hasJobs() {
-        return !jobs.isEmpty();
+        return !jobs.isEmpty() || !landed.isEmpty();
     }
 
     void cancel(int id) {
@@ -150,11 +168,37 @@ final class ArrivalWarmups {
         if (job == null) return;
         active.remove(job);
         expanding.remove(job);
-        job.release();
+        if (job.ready && job.radius > 3 && job.level != null && !job.level.players().isEmpty()) {
+            // Switching three teams on the same tick already replaces six player trackers.
+            // Keep the loading-only ticket while the regular view tickets take over.
+            job.lastRequest = manager.server().getTickCount();
+            landed.put(id, job);
+        } else {
+            job.release();
+        }
+    }
+
+    static boolean dueForRelease(int tick, int arrival, int previous) {
+        return tick - arrival >= 3 && tick - previous >= 3;
+    }
+
+    private void releaseLanded(int tick) {
+        var head = landed.firstEntry().getValue();
+        if (dueForRelease(tick, head.lastRequest, lastRelease)) {
+            landed.pollFirstEntry();
+            head.release();
+            lastRelease = tick;
+        }
+        // A long queue of teams must not time out at once.
+        for (Job job : landed.values()) {
+            if (tick - job.renewed >= KEEPALIVE) job.resize(tick, job.radius);
+        }
     }
 
     void clear() {
         jobs.values().forEach(Job::release);
+        landed.values().forEach(Job::release);
+        landed.clear();
         jobs.clear();
         active.clear();
         expanding.clear();
@@ -172,6 +216,26 @@ final class ArrivalWarmups {
 
     static int minimumRadius(int view) { return Math.min(view, 2); }
 
+    /**
+     * A radius-16 loading ticket drives the centre to level 17, far stronger than the
+     * player's level 31. Removing that ticket rebuilds the distance graph in one tick.
+     * Keep all ticket sources at player strength. Each covers a 3x3 sendable interior
+     * and a 5x5 FULL square. Offset the outermost centres to stop exactly at the view.
+     */
+    static Set<ChunkPos> ticketCenters(ChunkPos center, int radius) {
+        if (radius <= 2) return Set.of(center);
+        int bound = radius - 2;
+        Set<ChunkPos> result = new LinkedHashSet<>();
+        for (int dx = -bound; dx <= bound; dx++) {
+            if (Math.abs(dx) != bound && dx % 3 != 0) continue;
+            for (int dz = -bound; dz <= bound; dz++) {
+                if (Math.abs(dz) != bound && dz % 3 != 0) continue;
+                result.add(new ChunkPos(center.x() + dx, center.z() + dz));
+            }
+        }
+        return result;
+    }
+
     static int nextRadius(int radius, int complete, int view) {
         if (radius > view) return view;
         if (radius < minimumRadius(view)) return minimumRadius(view);
@@ -187,6 +251,7 @@ final class ArrivalWarmups {
     }
 
     void tick() {
+        if (!landed.isEmpty()) releaseLanded(manager.server().getTickCount());
         if (jobs.isEmpty()) return;
         int tick = manager.server().getTickCount();
         int view = viewRadius();

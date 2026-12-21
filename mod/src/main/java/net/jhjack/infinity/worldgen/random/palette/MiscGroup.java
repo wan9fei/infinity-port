@@ -7,6 +7,7 @@ import net.jhjack.infinity.worldgen.RandomFeatureFactory;
 import net.jhjack.infinity.worldgen.feature.BasaltCoralPalettes;
 import net.jhjack.infinity.worldgen.feature.PortHugeFungusFeature;
 import net.jhjack.infinity.worldgen.feature.glyph.CharFeature;
+import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.jhjack.infinity.worldgen.random.DrawContext;
 import net.jhjack.infinity.worldgen.random.FeaturePalette;
 import net.jhjack.infinity.worldgen.random.PaletteGroup;
@@ -33,7 +34,6 @@ import net.minecraft.world.level.levelgen.feature.stateproviders.SimpleStateProv
 import net.minecraft.world.level.levelgen.placement.BlockPredicateFilter;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTest;
 import net.minecraft.world.level.material.Fluids;
 
 /**
@@ -156,7 +156,7 @@ public final class MiscGroup implements PaletteGroup {
             case 66 -> {
                 int size = ctx.random().nextInt(15);
                 BlockState state = ctx.safeState();
-                yield ctx.of(new ScatteredOreFeature(AlwaysTrueTest.INSTANCE, state, size, 0.5F));
+                yield ctx.of(new ScatteredOreFeature(DecorationTargetTest.INSTANCE, state, size, 0.5F));
             }
 
             // 67 random_random_selector: 1..9 weighted child features.

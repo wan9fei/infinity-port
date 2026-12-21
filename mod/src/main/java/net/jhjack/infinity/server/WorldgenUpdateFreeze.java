@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 
@@ -79,6 +80,11 @@ public final class WorldgenUpdateFreeze {
             return true;
         }
         return false;
+    }
+
+    public static boolean inertTrialBlock(BlockState state) {
+        return (state.is(Blocks.TRIAL_SPAWNER) || state.is(Blocks.VAULT))
+                && !state.hasAnalogOutputSignal() && !state.isSignalSource();
     }
 
     public static long copperFrozen() { return COPPER_FROZEN.get(); }

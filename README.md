@@ -29,9 +29,10 @@
   - 随机维度 + Bingo（配合 [Yet Another Minecraft Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 与 `infinity-bingo` 数据包）；
   - 接力生存 × 随机维度 × Bingo（配合独立仓库 [relay-survival](https://github.com/wan9fei/relay-survival)，可单人切换维度计时、每回合换维等）。
 - **工程与运维**：`/infinity` 诊断/清理、逐维度 tick 测量、性能守卫、`/gameplay defaults` 一键服务器默认配置。
-- **测试**：主模组 202 个测试类 / 1,500 项单元测试，gameplay 43 类 / 358 项，构建时自动运行。3 项历史存档测试需要本地测试数据。
+- **新样板**。用 `/infinity test inverted` 进入倒置世界，或用 `/infinity test megastructure` 探索巨构世界。两项默认权重均为 0。地下还可能出现不同村庄、前哨站和神殿。
+- **测试**。构建时自动运行单元测试，3 项历史存档测试需要本地数据。
 
-本版的改动、实测方法与限制见 [三维度性能和接力界面](docs/TUNING.md)。
+查阅[样板权重、巨构坐标和地下结构](docs/WORLDS.md)、[换维预热与等待保护](docs/SEAMLESS.md)及[三维度性能和接力界面](docs/TUNING.md)。
 
 ## 环境要求
 

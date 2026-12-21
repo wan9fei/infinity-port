@@ -8,23 +8,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * One-line evidence for the batch-C <b>block</b> tint hooks.
- *
- * <p>The entity path ({@code BatchCEntityTintMixin}) visibly works, so the positional state itself is
- * fine; when blocks stay untinted the question is always <i>which</i> of the two block hooks runs and
- * what it sees. This class answers that from the log without spamming it: the first quad of each site
- * is logged at {@code INFO} (that line is the acceptance evidence kept in the report) and every
- * {@code 0x40000}-th quad after that gives a running count, which is what tells "the hook never runs"
- * apart from "the hook runs but is overwritten later".
- *
- * <p>Both hook flavours are provided twice: once taking the live Minecraft types and once taking
- * pre-built strings. The mixins use the type-based overloads because those only build the description
- * when a line is actually logged, i.e. the per-quad cost in the meshing hot path stays the atomic
- * increment (the same order as the {@code volatile} read in
- * {@link BatchCState#tintAt(int, int, int)} that every block already pays) and <b>no</b> per-quad
- * allocation.
- *
- * <p>Chunk meshing is multi-threaded, so every counter is an {@link AtomicInteger}.
+ * Per-renderer evidence for positional tint hooks. Call sites check RenderDiagnostics.ENABLED
+ * before inspecting extra quad data or touching shared counters. Opt in with
+ * {@code -Dinfinity.debug.render=true}.
  */
 public final class BatchCTintDiagnostics {
 

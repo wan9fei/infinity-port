@@ -2,7 +2,9 @@ package net.jhjack.gameplay;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import net.jhjack.infinity.worldgen.SpawnFinder;
 import net.jhjack.gameplay.relay.RelayBridge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -13,7 +15,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +34,7 @@ import org.slf4j.LoggerFactory;
  * <h2>安全点怎么记</h2>
  *
  * <p>每 {@code checkIntervalTicks} tick 检查一次，玩家 {@code onGround()} 且
- * {@code y > minY + 8} 时把坐标记进内存（按 UUID + 维度）。传送目标不在同一维度时回退到世界出生点。
+ * {@code y > minY + 8} 时记录双脚坐标和实际支撑块。救援时复核支撑与净空，避免卡在悬崖外侧反复掉落。
  *
  * <h2>生效范围</h2>
  *
@@ -57,7 +61,7 @@ public final class VoidRescue {
 
     /** 一个安全点：维度 + 坐标。 */
     private record SafeSpot(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
-            double x, double y, double z) {}
+            Vec3 feet, @Nullable BlockPos support) {}
 
     /** {@code END_SERVER_TICK} 调用。 */
     public static void tick(MinecraftServer server, GameplayConfig config) {
@@ -83,7 +87,7 @@ public final class VoidRescue {
                 // 站在陆地上：记录安全点（只在真正踩到地面时记，避免半空/下落中被记录）。
                 if (player.onGround()) {
                     SAFE_SPOTS.put(player.getUUID(),
-                            new SafeSpot(level.dimension(), player.getX(), y, player.getZ()));
+                            new SafeSpot(level.dimension(), player.position(), player.mainSupportingBlockPos.orElse(null)));
                 }
                 continue;
             }
@@ -92,7 +96,7 @@ public final class VoidRescue {
                 if (last != null && now - last < settings.cooldownTicks) {
                     continue;
                 }
-                rescue(server, player, level, settings, now, y, minY);
+                rescue(player, level, settings, now, y, minY);
             }
         }
     }
@@ -113,23 +117,43 @@ public final class VoidRescue {
         }
     }
 
-    private static void rescue(MinecraftServer server, ServerPlayer player, ServerLevel level,
+    // Recheck only on a fall. An onGround player can have the very edge of their
+    // bounding box supported while their center is over the void (or the floor broke).
+    private static boolean safe(ServerLevel level, ServerPlayer player, Vec3 feet) {
+        double x = feet.x, y = feet.y, z = feet.z;
+        BlockPos pos = BlockPos.containing(feet);
+        if (y <= level.getMinY() || y + 1.8 > level.getMaxY() + 1
+                || !level.getWorldBorder().isWithinBounds(pos)) return false;
+        BlockPos floor = BlockPos.containing(x, y - .02, z);
+        if (SpawnFinder.isHazard(level.getBlockState(floor))
+                || SpawnFinder.isHazard(level.getBlockState(pos))
+                || SpawnFinder.isHazard(level.getBlockState(pos.above()))
+                || !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty()) {
+            return false;
+        }
+        double half = player.getBbWidth() / 2.0;
+        AABB body = new AABB(x - half, y, z - half, x + half, y + Math.max(1.8, player.getBbHeight()), z + half);
+        return !level.noBlockCollision(null, new AABB(x - .02, y - .03, z - .02, x + .02, y, z + .02))
+                && level.noBlockCollision(null, body);
+    }
+
+    private static Vec3 fallback(ServerLevel level, ServerPlayer player) {
+        var respawn = player.getRespawnConfig();
+        BlockPos origin = respawn != null && respawn.forced()
+                && level.dimension().equals(respawn.respawnData().dimension())
+                ? respawn.respawnData().pos() : level.getRespawnData().pos();
+        Vec3 landing = RescueLanding.find(Vec3.atBottomCenterOf(origin), null, pos -> safe(level, player, pos));
+        if (landing != null) return landing;
+        return Vec3.atBottomCenterOf(SpawnFinder.find(level, origin.getX(), origin.getZ()));
+    }
+
+    private static void rescue(ServerPlayer player, ServerLevel level,
             GameplayConfig.VoidRescue settings, long now, double y, int minY) {
         SafeSpot spot = SAFE_SPOTS.get(player.getUUID());
-        boolean sameDimension = spot != null && spot.dimension().equals(level.dimension());
-        double x;
-        double targetY;
-        double z;
-        if (sameDimension) {
-            x = spot.x();
-            targetY = spot.y() + 0.1;
-            z = spot.z();
-        } else {
-            BlockPos spawn = level.getRespawnData().pos();
-            x = spawn.getX() + 0.5;
-            targetY = spawn.getY() + 1.0;
-            z = spawn.getZ() + 0.5;
-        }
+        Vec3 prior = spot != null && spot.dimension().equals(level.dimension())
+                ? RescueLanding.find(spot.feet(), spot.support(), pos -> safe(level, player, pos)) : null;
+        Vec3 landing = prior != null ? prior : fallback(level, player);
+        double x = landing.x, targetY = landing.y, z = landing.z;
         // 先结算一次虚空伤害（默认 2 颗心），再拉回陆地。
         //
         // 细节：玩家掉到 y < minY-64 时，原版每个 tick 会自己打一次 out_of_world（4.0）。
@@ -156,7 +180,12 @@ public final class VoidRescue {
                 minY, String.format(java.util.Locale.ROOT, "%.1f", y), hurt, applied,
                 healthBefore, player.getHealth());
         if (player.isDeadOrDying()) return;
-        player.teleportTo(x, targetY, z);
+        // The three-coordinate overload preserves client velocity via Relative.DELTA.
+        // Reset it on both sides, so a rescued player cannot coast right off the edge.
+        if (!player.teleportTo(level, x, targetY, z, Set.of(), player.getYRot(), player.getXRot(), false)) {
+            LOG.warn("[gameplay] 虚空救援传送失败：{} -> {}", player.getName().getString(), landing);
+            return;
+        }
         player.resetFallDistance();
         player.setDeltaMovement(Vec3.ZERO);
         LAST_RESCUE_TICK.put(player.getUUID(), now);
@@ -169,7 +198,7 @@ public final class VoidRescue {
         rescuedTotal++;
         lastRescue = player.getName().getString() + " @ " + level.dimension().identifier()
                 + " -> (" + String.format(java.util.Locale.ROOT, "%.1f, %.1f, %.1f", x, targetY, z) + ")"
-                + (sameDimension ? "（上次站稳点）" : "（世界出生点）");
+                + (prior != null ? "（上次站稳点附近）" : "（本维度重生点附近）");
         LOG.info("[gameplay] 虚空救援：{}", lastRescue);
     }
 

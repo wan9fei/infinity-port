@@ -13,6 +13,7 @@ import java.util.Map;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.worldgen.shape.ShapeMaterial;
 import net.jhjack.infinity.server.RandomDimensions;
+import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
@@ -163,6 +164,8 @@ public record CharFeature(ShapeMaterial material, char glyph, int orientation) i
                 BlockPos pos = new BlockPos(x, y, z);
                 net.minecraft.world.level.block.state.BlockState state = material.stateAt(random, pos);
                 if (optimize) {
+                    // Consume the normal material draw before skipping a protected position.
+                    if (!DecorationTargetTest.canReplace(level.getBlockState(pos))) continue;
                     state = ShapeMaterial.shapeOptimizeFallback(material, state);
                 }
                 level.setBlock(pos, state, 3);

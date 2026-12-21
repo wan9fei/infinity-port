@@ -5,6 +5,7 @@ import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
 import net.jhjack.infinity.client.batchc.BatchCState;
+import net.jhjack.infinity.client.RenderDiagnostics;
 import net.jhjack.infinity.client.batchc.BatchCTintDiagnostics;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -61,7 +62,7 @@ public abstract class BatchCIndigoTintMixin {
             BlockStateModel model,
             long seed,
             CallbackInfo ci) {
-        BatchCTintDiagnostics.indigoTesselate(pos, state);
+        if (RenderDiagnostics.ENABLED) BatchCTintDiagnostics.indigoTesselate(pos, state);
     }
 
     @Inject(
@@ -75,16 +76,20 @@ public abstract class BatchCIndigoTintMixin {
     private void infinity$positionalTint(MutableQuadView quad, CallbackInfoReturnable<Boolean> cir) {
         BlockPos blockPos = this.pos;
         if (blockPos == null) {
-            BatchCTintDiagnostics.indigoQuad(null, this.blockState, quad.tintIndex(), quad.chunkLayer(),
-                    BatchCState.NO_TINT, -1, -1);
+            if (RenderDiagnostics.ENABLED) {
+                BatchCTintDiagnostics.indigoQuad(null, this.blockState, quad.tintIndex(), quad.chunkLayer(),
+                        BatchCState.NO_TINT, -1, -1);
+            }
             return;
         }
-        int before = quad.color(0);
+        int before = RenderDiagnostics.ENABLED ? quad.color(0) : 0;
         int tint = BatchCState.tintAt(blockPos.getX(), blockPos.getY(), blockPos.getZ());
         if (tint != BatchCState.NO_TINT) {
             quad.multiplyColor(tint);
         }
-        BatchCTintDiagnostics.indigoQuad(blockPos, this.blockState, quad.tintIndex(), quad.chunkLayer(),
-                tint, before, quad.color(0));
+        if (RenderDiagnostics.ENABLED) {
+            BatchCTintDiagnostics.indigoQuad(blockPos, this.blockState, quad.tintIndex(), quad.chunkLayer(),
+                    tint, before, quad.color(0));
+        }
     }
 }

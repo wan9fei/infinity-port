@@ -2,6 +2,7 @@ package net.jhjack.infinity.worldgen.feature.end;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -54,7 +55,10 @@ public record RandomEndIslandFeature(BlockState state) implements Feature {
             for (int x = min; x <= max; x++) {
                 for (int z = min; z <= max; z++) {
                     if (x * x + z * z <= (radius + 1.0F) * (radius + 1.0F)) {
-                        setBlock(level, pos.offset(x, layer, z), state);
+                        var target = pos.offset(x, layer, z);
+                        if (DecorationTargetTest.canReplace(level.getBlockState(target))) {
+                            setBlock(level, target, state);
+                        }
                     }
                 }
             }

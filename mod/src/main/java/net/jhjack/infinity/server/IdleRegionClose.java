@@ -5,18 +5,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.jhjack.infinity.InfinityMod;
+import net.minecraft.world.level.storage.SavedDataStorage;
 
 /**
- * The level, entity manager, save and chunk queues stay on the server thread. Once each
- * SimpleRegionStorage has finished using its IOWorker, its final close can run separately.
- * This includes the slow final force() of the OS file channels. No live world is passed to
- * the worker. Only one detached level can be closing, even on a very slow disk.
+ * The level, entity manager, save and chunk queues stay on the server thread. Only waiting
+ * for the final chunk and metadata writes and closing the detached I/O workers are deferred.
+ * The preceding pre-flush is checked on the main thread before starting retirement. A nested
+ * save of another level retains its usual synchronous behaviour. Only one detached level can
+ * be closing, even on a very slow disk.
  */
 public final class IdleRegionClose {
-    private static final ScopedValue<List<Runnable>> CLOSERS = ScopedValue.newInstance();
+    private record Retirement(int id, SavedDataStorage metadata, List<Runnable> work) {}
+    private static final ScopedValue<Retirement> CLOSERS = ScopedValue.newInstance();
     private CompletableFuture<Void> pending = CompletableFuture.completedFuture(null);
     private int closingId;
-    private volatile boolean failed;
+    private volatile Exception failure;
 
     @FunctionalInterface
     public interface CloseLevel {
@@ -24,19 +27,29 @@ public final class IdleRegionClose {
     }
 
     /** Returns false for every storage operation outside an idle retirement. */
-    public static boolean defer(Runnable closeWorker) {
-        if (!CLOSERS.isBound()) return false;
-        CLOSERS.get().add(closeWorker);
+    public static boolean defer(int id, Runnable closeWorker) {
+        if (!CLOSERS.isBound() || id != CLOSERS.get().id()) return false;
+        CLOSERS.get().work().add(closeWorker);
         return true;
     }
 
-    public boolean ready() { return pending.isDone() && !failed; }
+    /** Metadata has no dimension key. Match the storage itself, including for nested saves. */
+    public static boolean deferMetadata(SavedDataStorage storage, CompletableFuture<?> latest,
+                                        CompletableFuture<?> pending) {
+        if (storage == null || !CLOSERS.isBound() || CLOSERS.get().metadata() != storage) return false;
+        // With no new dirty tags, vanilla returns a completed future even if the previous
+        // write is still in flight. Always cover both before permitting a reopen.
+        CLOSERS.get().work().add(CompletableFuture.allOf(latest, pending)::join);
+        return true;
+    }
 
-    public void close(int id, CloseLevel detach) throws IOException {
+    public boolean ready() { return pending.isDone() && failure == null; }
+
+    public void close(int id, SavedDataStorage metadata, CloseLevel detach) throws IOException {
         if (!ready()) throw new IllegalStateException("Storage close still pending or failed");
         List<Runnable> work = new ArrayList<>(3);
         try {
-            ScopedValue.where(CLOSERS, work).call(() -> {
+            ScopedValue.where(CLOSERS, new Retirement(id, metadata, work)).call(() -> {
                 detach.run();
                 return null;
             });
@@ -48,8 +61,8 @@ public final class IdleRegionClose {
                         try {
                             close.run();
                         } catch (Exception ex) {
-                            failed = true;
-                            InfinityMod.LOGGER.error("[idle] file close failed for id {}. Suspending retirement", id, ex);
+                            if (failure == null) failure = ex;
+                            InfinityMod.LOGGER.error("[idle] flush/close failed for id {}. Suspending retirement", id, ex);
                         }
                     }
                 }, task -> Thread.ofVirtual().name("Infinity region close " + id).start(task));
@@ -58,7 +71,9 @@ public final class IdleRegionClose {
     }
 
     public void awaitReopen(int id) {
-        if (id == closingId) pending.join();
+        if (id != closingId) return;
+        pending.join();
+        if (failure != null) throw new IllegalStateException("Storage close failed for dimension " + id, failure);
     }
 
     public void awaitShutdown() { pending.join(); }

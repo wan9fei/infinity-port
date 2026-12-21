@@ -11,9 +11,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTickAccess;
+import net.minecraft.world.ticks.SavedTick;
 import net.minecraft.world.ticks.ScheduledTick;
 
 /**
@@ -142,6 +145,10 @@ public final class GravityTickGuard {
                 && scheduledType instanceof Fallable;
     }
 
+    static boolean isEmptyLakeTick(boolean randomDimension, Block type) {
+        return randomDimension && type == Blocks.CAVE_AIR;
+    }
+
     /** The thaw radius, clamped to the documented range. */
     public static int clampThawRadius(int radius) {
         return Math.max(0, Math.min(MAX_THAW_RADIUS, radius));
@@ -157,7 +164,7 @@ public final class GravityTickGuard {
     // ---------------------------------------------------------------------------------------
 
     /**
-     * Filters a gravity-block tick a random dimension's world generation schedules through a
+     * Filters gravity, empty lake and redundant vanilla leaf ticks scheduled through a
      * {@code WorldGenRegion}.
      *
      * @return {@code true} when the tick may be scheduled, {@code false} when it must be dropped
@@ -166,8 +173,17 @@ public final class GravityTickGuard {
         if (tick == null || region == null) {
             return true;
         }
-        if (!shouldDropFallable(InfinityConfig.gravityBlocksFreezeOnWorldgen(),
-                RandomDimensions.isRandomDimension(region), tick.type())) {
+        // LakeFeature schedules every carved air position. AirBlock has no tick implementation.
+        // Keep the write, the fluid tick and markAboveForPostProcessing, only omit its empty callback.
+        boolean random = RandomDimensions.isRandomDimension(region);
+        if (isEmptyLakeTick(random, tick.type())) {
+            return false;
+        }
+        if (random && InfinityConfig.worldgenUpdateFreeze() && InfinityConfig.worldgenFreezeRadius() > 0
+                && GeneratedLeafDistance.alreadyCurrent(region, tick.pos(), tick.type())) {
+            return false;
+        }
+        if (!shouldDropFallable(InfinityConfig.gravityBlocksFreezeOnWorldgen(), random, tick.type())) {
             return true;
         }
         recorded(Source.GENERATION, 1, region.getLevel(), tick.pos());
@@ -194,26 +210,29 @@ public final class GravityTickGuard {
     }
 
     /**
-     * Drops the gravity-block ticks a chunk brought into the level when it started ticking.
-     *
-     * @param level     the level the chunk belongs to
-     * @param container the chunk's block-tick container (a {@link GravityTickContainer} in game)
+     * Keep data supplied by other schedulers intact. For a vanilla block queue containing only
+     * pending entries, rebuild through its constructor so Lithium or vanilla indexes just the
+     * remaining ticks. A later player edit can now wake the same sand position again.
      */
-    public static void dropLoadedTicks(ServerLevel level, Object container) {
-        if (level == null || container == null) {
-            return;
+    public static LevelChunkTicks<Block> filterLoadedTicks(ServerLevel level, LevelChunkTicks<Block> original) {
+        if (!(original instanceof GravityTickContainer access) || original.getClass() != LevelChunkTicks.class
+                || !InfinityConfig.gravityBlocksFreezeOnWorldgen()) return original;
+        var pending = access.infinity$pendingTicks();
+        if (pending == null || pending.isEmpty() || !RandomDimensions.isRandomDimension(level)
+                || original.peek() != null) return original;
+        for (var tick : pending) {
+            if (tick.type() instanceof Fallable) {
+                var filtered = GravityTickContainer.filter(pending);
+                recorded(Source.LOADED, filtered.dropped(), level, null);
+                return rebuiltBlockTicks(filtered);
+            }
         }
-        if (!shouldFreeze(InfinityConfig.gravityBlocksFreezeOnWorldgen(),
-                RandomDimensions.isRandomDimension(level))) {
-            return;
-        }
-        if (!(container instanceof GravityTickContainer gravity)) {
-            return;
-        }
-        int dropped = gravity.infinity$dropPendingFallables();
-        if (dropped > 0) {
-            recorded(Source.LOADED, dropped, level, null);
-        }
+        return original;
+    }
+
+    @SuppressWarnings("unchecked") // source is the first constructor argument of type LevelChunkTicks<Block>
+    static LevelChunkTicks<Block> rebuiltBlockTicks(GravityTickContainer.Filtered filtered) {
+        return new LevelChunkTicks<>((java.util.List<SavedTick<Block>>) (java.util.List<?>) filtered.kept());
     }
 
     /**

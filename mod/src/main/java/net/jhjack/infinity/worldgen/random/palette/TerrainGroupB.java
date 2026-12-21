@@ -2,6 +2,7 @@ package net.jhjack.infinity.worldgen.random.palette;
 
 import net.jhjack.infinity.worldgen.feature.ChunkAnchoredFeature;
 import net.jhjack.infinity.worldgen.feature.OncePerChunkFeature;
+import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.jhjack.infinity.worldgen.random.DrawContext;
 import net.jhjack.infinity.worldgen.random.PaletteGroup;
 import net.minecraft.core.Direction;
@@ -28,7 +29,6 @@ import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvi
 import net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider;
 import net.minecraft.world.level.levelgen.feature.stateproviders.SimpleStateProvider;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTest;
 
 /**
  * Indices 36–47: ice, rocks, disks, lakes and ore veins.
@@ -45,7 +45,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTes
  * 44 disk             disk of one random state on dirt/grass
  * 45 ice_patch        disk of ice with a snow crust on the surface
  * 46 lake             water/lava lake
- * 47 ore              ore vein, always-true target + one random state + size 0..14
+ * 47 ore              ore vein, metadata-safe target + one random state + size 0..14
  * </pre>
  *
  * <p>Signatures verified with {@code javap -classpath minecraft-merged.jar} (26.3); the exact
@@ -66,8 +66,6 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTes
  *         Holder&lt;BlockStateProvider&gt;, Holder&lt;BlockStateProvider&gt;,
  *         BlockPredicate, BlockPredicate, BlockPredicate)
  * net.minecraft.world.level.levelgen.feature.OreFeature(RuleTest, BlockState, int)
- * net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTest:
- *         public static final AlwaysTrueTest INSTANCE
  * net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate:
  *         public static final BlockPredicate ONLY_IN_AIR_OR_WATER_PREDICATE
  *         static BlockPredicate alwaysTrue()
@@ -114,7 +112,7 @@ public final class TerrainGroupB implements PaletteGroup {
 
     /**
      * Arity stand-in for 20w14's ore {@code RuleTest} enum: the original drew one variant index
-     * before the block and the size. Every variant maps to {@link AlwaysTrueTest} here, so only the
+     * before the block and the size. Every variant maps to {@link DecorationTargetTest} here, so only the
      * draw itself is reproduced (the enum is not recoverable from 26.3).
      */
     private static final int ORE_TARGET_VARIANTS = 4;
@@ -196,7 +194,7 @@ public final class TerrainGroupB implements PaletteGroup {
             case 47 -> {
                 drawRuleTestVariant(ctx);
                 BlockState state = ctx.safeState();
-                yield ctx.of(new OreFeature(AlwaysTrueTest.INSTANCE, state,
+                yield ctx.of(new OreFeature(DecorationTargetTest.INSTANCE, state,
                         ctx.random().nextInt(15)));
             }
 
@@ -281,7 +279,7 @@ public final class TerrainGroupB implements PaletteGroup {
     /**
      * {@code randomEnum(Predicates)} of the ore config: the original drew the index of one
      * {@code RuleTest} variant before drawing the block and the size. The port's target is always
-     * {@link AlwaysTrueTest}, so the value has no counterpart and is discarded.
+     * {@link DecorationTargetTest}, so the value has no counterpart and is discarded.
      */
     private static void drawRuleTestVariant(DrawContext ctx) {
         ctx.random().nextInt(ORE_TARGET_VARIANTS);

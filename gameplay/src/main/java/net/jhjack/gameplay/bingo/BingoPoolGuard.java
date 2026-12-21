@@ -60,7 +60,7 @@ public final class BingoPoolGuard {
 
     private BingoPoolGuard() {}
 
-    /** 服务端启动：立刻尝试一次（此时 Bingo 通常是 PREGAME）。 */
+    /** 启动时只重置。Bingo 的游戏实例与命令条件须等所有 SERVER_STARTED 监听器执行完。 */
     public static void onServerStarted(MinecraftServer server, GameplayConfig config) {
         tickCounter = 0;
         appliedForPregame = false;
@@ -78,7 +78,6 @@ public final class BingoPoolGuard {
             lastWinConditionResult = "配置关闭（bingo.applyWinCondition=false）";
             return;
         }
-        tryApply(server, config, "服务器启动");
     }
 
     /** {@code END_SERVER_TICK}：每 {@code checkIntervalTicks} 检查一次状态。 */
@@ -87,7 +86,7 @@ public final class BingoPoolGuard {
                 && !config.bingo.applyCardGoal && !config.bingo.applyWinCondition) {
             return;
         }
-        if (++tickCounter % Math.max(20, config.bingo.checkIntervalTicks) != 0) {
+        if (++tickCounter != 1 && tickCounter % Math.max(20, config.bingo.checkIntervalTicks) != 0) {
             return;
         }
         if (!isInstalled(server)) {
@@ -219,7 +218,7 @@ public final class BingoPoolGuard {
         }
         String state = BingoStateProbe.state();
         lastState = state;
-        if (state != null && !"pregame".equals(state)) {
+        if (!"pregame".equals(state)) {
             // /bingo filter 与 /bingo difficulty 的 requires 都是 PREGAME/PLAYING；不在 pregame 就等下一次。
             lastFilterResult = "当前 state=" + state + "，等回到 pregame 再套用（" + reason + "）";
             lastDifficultyResult = lastFilterResult;

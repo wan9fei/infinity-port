@@ -2,41 +2,26 @@ package net.jhjack.infinity.mixin;
 
 import net.jhjack.infinity.server.GravityTickGuard;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.ticks.LevelChunkTicks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/**
- * Drops the gravity-block ticks a chunk brings into a random dimension before it starts ticking
- * (M36.8).
- *
- * <p>{@code ServerLevel#startTickingChunk} calls {@code LevelChunk#unpackTicks(gameTime)}, which
- * converts the chunk's pending tick list (generation-scheduled ticks plus the {@code block_ticks}
- * persisted in the save) into live ticks. In a sand/gravel/concrete-powder dimension that list is the
- * M36.7 bomb: 60,075 block ticks became one avalanche the moment the player's chunks reached
- * BLOCK_TICKING, and the resulting 28,559 {@code FallingBlockEntity}s tripped the 60 s watchdog
- * ({@code crash-2026-11-21_21.26.36-server.txt}).
- *
- * <p>This hook runs for every dimension but returns on the first line unless
- * {@link net.jhjack.infinity.InfinityConfig#gravityBlocksFreezeOnWorldgen()} is on and the chunk
- * belongs to a random {@code infinity:dim_<id>} level; only then does it ask
- * {@link GravityTickGuard} to empty the pending {@code Fallable} ticks. Fluid ticks are not touched
- * (the M27 {@code worldgenSilentFluidTicks} policy owns those, and a cave spring must still flow).
- *
- * <p>{@code unpackTicks} is called exactly once per chunk activation on the server thread, so the
- * cost is bounded by the chunk's pending tick count.
- */
+/** Filter before the chunk adopts the block queue or installs a scheduling callback. */
 @Mixin(LevelChunk.class)
-public abstract class LevelChunkLoadedGravityTicksMixin {
-
-    @Inject(method = "unpackTicks", at = @At("HEAD"), require = 1)
-    private void infinity$dropLoadedGravityTicks(long currentTick, CallbackInfo ci) {
-        LevelChunk chunk = (LevelChunk) (Object) this;
-        if (!(chunk.getLevel() instanceof ServerLevel level)) {
-            return;
-        }
-        GravityTickGuard.dropLoadedTicks(level, chunk.getBlockTicks());
+abstract class LevelChunkLoadedGravityTicksMixin {
+    @ModifyVariable(method = "<init>(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;"
+            + "Lnet/minecraft/world/level/chunk/UpgradeData;Lnet/minecraft/world/ticks/LevelChunkTicks;"
+            + "Lnet/minecraft/world/ticks/LevelChunkTicks;J[Lnet/minecraft/world/level/chunk/LevelChunkSection;"
+            + "Lnet/minecraft/world/level/chunk/LevelChunk$PostLoadProcessor;"
+            + "Lnet/minecraft/world/level/levelgen/blending/BlendingData;)V",
+            at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/chunk/LevelChunk;level:Lnet/minecraft/world/level/Level;",
+                    ordinal = 0, shift = At.Shift.AFTER), argsOnly = true, ordinal = 0, require = 1)
+    private LevelChunkTicks<Block> infinity$filterSavedBlockTicks(LevelChunkTicks<Block> pending) {
+        var chunk = (LevelChunk) (Object) this;
+        if (!(chunk.getLevel() instanceof ServerLevel server)) return pending;
+        return GravityTickGuard.filterLoadedTicks(server, pending);
     }
 }

@@ -95,7 +95,7 @@ public class CardViewServiceMixin {
         }
         Identifier icon = stack.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(stack.getItem());
         Component name = display != null && display.getName() != null ? display.getName().getValue() : null;
-        if (!stack.isEmpty() && (entry != null || name == null)) name = stack.getHoverName();
+        if (!stack.isEmpty() && (entry != null || name == null)) name = CompositeCardLore.itemName(stack);
         if (name == null) name = Component.translatableWithFallback("infinity.bingo.unknown", "Unknown objective");
         if (entry != null && entry.getItemCount() > 1) {
             name = name.copy().append(" × " + entry.getItemCount());

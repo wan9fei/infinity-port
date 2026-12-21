@@ -24,6 +24,16 @@ import org.junit.jupiter.api.Test;
  * must not make the dimension reload) and from storming the unload queue (one dimension per tick).
  */
 class IdleTicketReleaserTest {
+    @Test
+    void preserveSmallQueuesAndMakeProgressWithNoTimeLeft() {
+        assertEquals(0, IdleTicketReleaser.forcedUnloads(0));
+        assertEquals(7, IdleTicketReleaser.forcedUnloads(7));
+        assertEquals(12, IdleTicketReleaser.forcedUnloads(1481));
+        int excess = 1481;
+        for (int tick = 0; tick < 124; tick++) excess -= IdleTicketReleaser.forcedUnloads(excess);
+        assertEquals(0, excess);
+    }
+
 
     @Test
     @DisplayName("the empty counter resets the moment a player is inside")

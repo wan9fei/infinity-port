@@ -220,6 +220,12 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
 
     // Vanilla already selected the exact biome or structure table. Use its identity
     // directly, avoiding a second biome lookup on the natural spawning path.
+    private final SpawnChoice<WeightedList<MobSpawnSettings.SpawnerData>> spawnChoice = new SpawnChoice<>();
+
+    public SpawnChoice<WeightedList<MobSpawnSettings.SpawnerData>> spawnChoice() {
+        return spawnChoice;
+    }
+
     private static final int TABLE_SLOTS = 16;
     private final AtomicReferenceArray<AugmentedTable> mobsAtCache =
             new AtomicReferenceArray<>(MobCategory.values().length * TABLE_SLOTS);

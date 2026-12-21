@@ -1,6 +1,7 @@
 package net.jhjack.infinity.mixin.batchc;
 
 import net.jhjack.infinity.client.batchc.BatchCState;
+import net.jhjack.infinity.client.RenderDiagnostics;
 import net.jhjack.infinity.client.batchc.BatchCTintDiagnostics;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -75,7 +76,7 @@ public abstract class BatchCEntityTintMixin {
         if (tint == BatchCState.NO_TINT) {
             return modelTint;
         }
-        BatchCTintDiagnostics.entitySubmission(tint);
+        if (RenderDiagnostics.ENABLED) BatchCTintDiagnostics.entitySubmission(tint);
         return ARGB.multiply(modelTint, tint);
     }
 }

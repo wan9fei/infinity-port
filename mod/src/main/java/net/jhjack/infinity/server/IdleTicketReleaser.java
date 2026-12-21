@@ -62,6 +62,11 @@ import net.minecraft.world.level.Level;
  * an idle prewarmed level and return its storage threads to the operating system.
  */
 public final class IdleTicketReleaser {
+    /** Bound only the compulsory part. Remaining work still runs while the server has time. */
+    public static int forcedUnloads(int vanilla) {
+        return Math.min(vanilla, 12);
+    }
+
 
     /**
      * How many consecutive empty ticks each random dimension has seen.

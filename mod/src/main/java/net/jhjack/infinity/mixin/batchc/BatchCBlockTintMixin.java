@@ -1,6 +1,7 @@
 package net.jhjack.infinity.mixin.batchc;
 
 import net.jhjack.infinity.client.batchc.BatchCState;
+import net.jhjack.infinity.client.RenderDiagnostics;
 import net.jhjack.infinity.client.batchc.BatchCTintDiagnostics;
 
 import com.mojang.blaze3d.vertex.QuadInstance;
@@ -61,11 +62,13 @@ public abstract class BatchCBlockTintMixin {
             BlockPos pos,
             BakedQuad quad,
             CallbackInfo ci) {
-        int before = this.quadInstance.getColor(0);
+        int before = RenderDiagnostics.ENABLED ? this.quadInstance.getColor(0) : 0;
         int tint = BatchCState.tintAt(pos.getX(), pos.getY(), pos.getZ());
         if (tint != BatchCState.NO_TINT) {
             this.quadInstance.multiplyColor(tint);
         }
-        BatchCTintDiagnostics.vanillaQuad(pos, state, tint, before, this.quadInstance.getColor(0));
+        if (RenderDiagnostics.ENABLED) {
+            BatchCTintDiagnostics.vanillaQuad(pos, state, tint, before, this.quadInstance.getColor(0));
+        }
     }
 }

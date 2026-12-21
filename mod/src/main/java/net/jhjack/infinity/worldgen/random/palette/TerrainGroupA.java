@@ -2,6 +2,7 @@ package net.jhjack.infinity.worldgen.random.palette;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.jhjack.infinity.worldgen.random.DrawContext;
 import net.jhjack.infinity.worldgen.feature.PortFossilFeature;
 import net.jhjack.infinity.worldgen.random.PaletteGroup;
@@ -28,7 +29,6 @@ import net.minecraft.world.level.levelgen.feature.VoidStartPlatformFeature;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 import net.minecraft.world.level.levelgen.feature.stateproviders.SimpleStateProvider;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTest;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorList;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
@@ -134,12 +134,12 @@ public final class TerrainGroupA implements PaletteGroup {
 
             // 30 emerald_ore: ReplaceBlockConfiguration.random draws two block states, target then
             // state, one draw each. The target draw is kept for stream shape only: 26.3's
-            // ReplaceBlockFeature takes a RuleTest, and AlwaysTrueTest replaces every block.
+            // ReplaceBlockFeature uses the same protected targets as the random ore palette.
             case 30 -> {
                 ctx.safeState();                              // target (discarded)
                 BlockState replacement = ctx.bulkState();      // state actually placed
                 yield ctx.of(new ReplaceBlockFeature(List.of(
-                        BlockReplacement.replace(AlwaysTrueTest.INSTANCE, replacement))));
+                        BlockReplacement.replace(DecorationTargetTest.INSTANCE, replacement))));
             }
 
             // 31 void_start_platform: 33x33 stone platform at the origin, no config, no draws.

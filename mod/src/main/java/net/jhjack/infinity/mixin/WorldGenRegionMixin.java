@@ -189,7 +189,8 @@ public abstract class WorldGenRegionMixin {
 
     /**
      * Filters the block ticks world generation schedules in a random dimension: gravity blocks that a
-     * feature/structure explicitly schedules are dropped (M36.8).
+     * feature/structure explicitly schedules are dropped when configured (M36.8). The inert
+     * cave air tick from LakeFeature is filtered independently of the gravity setting.
      *
      * <p>This is the block-tick analogue of {@code getFluidTicks()} above and the only route a ported
      * 20w14 feature has to scheduling a block tick during generation. Vanilla's {@code ProtoChunk}
@@ -201,9 +202,6 @@ public abstract class WorldGenRegionMixin {
     @Inject(method = "getBlockTicks", at = @At("RETURN"), cancellable = true, require = 1)
     private void infinity$filterGenerationBlockTicks(
             CallbackInfoReturnable<LevelTickAccess<Block>> cir) {
-        if (!InfinityConfig.gravityBlocksFreezeOnWorldgen()) {
-            return;
-        }
         WorldGenRegion region = (WorldGenRegion) (Object) this;
         if (!RandomDimensions.isRandomDimension(region)) {
             return;

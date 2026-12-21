@@ -3,6 +3,7 @@ package net.jhjack.infinity.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.Collections;
 import java.util.Map;
 import net.jhjack.infinity.worldgen.random.RandomNoiseChunkGenerator;
 import net.minecraft.core.BlockPos;
@@ -18,8 +19,9 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Natural spawning asks repeatedly for the same chunk in one tick. The vanilla method
  * returns a live read-only view of its structure references, independent of Y, category
- * and exact position. Keep just that view. All spawn overrides and position-dependent
- * environment queries are still evaluated by vanilla on every call.
+ * and exact position. Read it directly from an already-loaded FULL chunk, avoiding a
+ * blocking STRUCTURE_REFERENCES request and an extra ticket. Keep only that live view.
+ * All spawn overrides and environment queries are still evaluated by vanilla.
  */
 @Mixin(ChunkGenerator.class)
 abstract class SpawnStructureReferencesMixin {
@@ -39,14 +41,18 @@ abstract class SpawnStructureReferencesMixin {
         }
         int tick = serverLevel.getServer().getTickCount();
         int x = pos.getX() >> 4, z = pos.getZ() >> 4;
-        if (infinity$lastManager == manager && infinity$lastTick == tick
-                && infinity$lastChunkX == x && infinity$lastChunkZ == z) return infinity$references;
-        var map = query.call(manager, pos);
-        infinity$lastManager = manager;
-        infinity$lastTick = tick;
-        infinity$lastChunkX = x;
-        infinity$lastChunkZ = z;
-        infinity$references = map;
-        return map;
+        if (infinity$lastManager != manager || infinity$lastTick != tick
+                || infinity$lastChunkX != x || infinity$lastChunkZ != z) {
+            var chunk = serverLevel.getChunkSource().getChunkNow(x, z);
+            if (chunk == null) return query.call(manager, pos);
+            infinity$references = chunk.getAllReferences();
+            infinity$lastManager = manager;
+            infinity$lastTick = tick;
+            infinity$lastChunkX = x;
+            infinity$lastChunkZ = z;
+        }
+        // Recheck the live view even for the previous chunk. Collections.emptyMap()
+        // avoids allocating a wrapped entry iterator on every empty spawn query.
+        return infinity$references.isEmpty() ? Collections.emptyMap() : infinity$references;
     }
 }

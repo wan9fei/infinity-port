@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 import net.jhjack.infinity.InfinityConfig;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.server.RandomDimensions;
+import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
@@ -175,7 +176,8 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
         // of visible quads. Shapes in a random dimension write only their shell and only opaque full
         // blocks; the draw below is still consumed for every candidate, so the RNG stream is
         // unchanged. See InfinityConfig#SHAPE_OPTIMIZE_KEY.
-        boolean optimize = InfinityConfig.shapeOptimize() && RandomDimensions.isRandomDimension(level);
+        boolean randomWorld = RandomDimensions.isRandomDimension(level);
+        boolean optimize = InfinityConfig.shapeOptimize() && randomWorld;
         int written = 0;
         boolean clipped = false;
         int minY = level.getMinY();
@@ -205,22 +207,20 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
                             continue;
                         }
                     }
-                    if (state.isAir()) {
-                        // The original writes air too (its 1/5 "constant air" branch). Writing air over
-                        // air is a no-op, and skipping it keeps the 26.3 lighting engine quiet.
-                        if (cap && written >= maxBlocks) {
-                            clipped = true;
-                            continue;
-                        }
-                        if (!level.getBlockState(pos).isAir()) {
-                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                            written++;
-                        }
-                        continue;
-                    }
                     if (cap && written >= maxBlocks) {
                         clipped = true;
                         continue;
+                    }
+                    if (level instanceof net.minecraft.server.level.WorldGenRegion region
+                            && !region.isWithinWriteZone(pos)) continue;
+                    if (randomWorld || state.isAir()) {
+                        BlockState existing = level.getBlockState(pos);
+                        if (randomWorld && !DecorationTargetTest.canReplace(existing)) continue;
+                        if (state.isAir()) {
+                            // Air is a real material choice. Skip the no-op of clearing air.
+                            if (existing.isAir()) continue;
+                            state = Blocks.AIR.defaultBlockState();
+                        }
                     }
                     level.setBlock(pos, state, 3);
                     written++;
