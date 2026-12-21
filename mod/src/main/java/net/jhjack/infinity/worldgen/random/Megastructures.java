@@ -15,12 +15,13 @@ public final class Megastructures {
         var box = settings.noiseSettings();
         field = new MountainField(seed, box.minY(), box.height(), settings.seaLevel(), randomized);
         biomes = new MegastructureBiomes(climate);
-        materials = new MegastructureMaterials(seed, settings.defaultBlock(), biomes.size());
+        materials = new MegastructureMaterials(seed);
     }
 
     private void districtBlocks(ChunkAccess chunk, CityDistrict district, int x0, int z0, BiomeManager manager) {
         var window = biomes.window(x0, z0, manager,
                 index -> materials.palette(district.seed(), index, district.turned()));
+        var fixtures = new MegastructureFixtures(chunk, window);
         var pos = new BlockPos.MutableBlockPos();
         var column = new CityColumn(district);
         int base = field.sea() + CityDistrict.DECK;
@@ -32,9 +33,10 @@ public final class Megastructures {
                 int slot = column.material(h);
                 if (slot == CityColumn.EMPTY) continue;
                 int y = base + h;
-                chunk.setBlockState(pos.set(x, y, z), window.at(uniform, x, y, z, slot));
+                fixtures.place(pos.set(x, y, z), uniform, slot);
             }
         }
+        fixtures.finish();
     }
 
     ChunkAccess place(ChunkAccess chunk, BiomeManager manager) {
@@ -53,6 +55,7 @@ public final class Megastructures {
                 || z0 + 15 < site.z() - site.radius() || z0 > site.z() + site.radius()) return chunk;
         var window = biomes.window(x0, z0, manager,
                 index -> materials.palette(site.seed(), index, site.rotated()));
+        var fixtures = new MegastructureFixtures(chunk, window);
         var pos = new BlockPos.MutableBlockPos();
         int low = chunk.getMinY() + 1;
         int high = Math.min(chunk.getMaxY(), site.base() + site.rise());
@@ -69,9 +72,10 @@ public final class Megastructures {
             }
             for (int y = Math.max(ground, site.base()); y <= high; y++) {
                 int slot = column.block(y - site.base());
-                if (slot != MegastructureLayout.EMPTY) chunk.setBlockState(pos.set(x, y, z), window.at(uniform, x, y, z, slot));
+                if (slot != MegastructureLayout.EMPTY) fixtures.place(pos.set(x, y, z), uniform, slot);
             }
         }
+        fixtures.finish();
         return chunk;
     }
 }

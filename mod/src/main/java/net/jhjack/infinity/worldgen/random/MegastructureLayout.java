@@ -220,7 +220,8 @@ public final class MegastructureLayout {
                 if (y < 11 && Math.abs(ax - axis) < 3) return EMPTY;
                 if (y >= h - 3 || band <= 1) return band == 0 ? EDGE : BODY;
                 if (Math.abs(ax - axis) >= width - 2 && az >= width - 2) return RIB;
-                if (edge == width) return band == 2 ? LAMP : WINDOW;
+                if (edge == width) return band == 2 ? LAMP
+                        : az == width ? CityColumn.WINDOW_X : CityColumn.WINDOW_Z;
                 if (edge < 3) return RIB;
                 return EMPTY;
             }
@@ -230,7 +231,7 @@ public final class MegastructureLayout {
             if (dy < 2 || dy > 12) return EDGE;
             if (az >= 9 && Math.abs(Math.abs(Math.floorMod(ax, 22) - 11) - dy + 1) <= 1)
                 return dy == 2 ? LAMP : RIB;
-            return az == 8 ? WINDOW : EMPTY;
+            return az == 8 ? CityColumn.WINDOW_X : EMPTY;
         }
     }
 }

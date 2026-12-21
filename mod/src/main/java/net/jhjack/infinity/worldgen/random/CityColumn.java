@@ -8,7 +8,8 @@ import java.util.Arrays;
  */
 final class CityColumn {
     static final byte EMPTY = 0, WALL = 1, FRAME = 2, TRIM = 3, GLASS = 4, LAMP = 5,
-            DARK = 6, ROOF = 7, ACCENT = 8, STAIR = 9, RETURN = 10, CLEAR = 11;
+            DARK = 6, ROOF = 7, ACCENT = 8, STAIR = 9, RETURN = 10, CLEAR = 11,
+            WINDOW_X = 12, WINDOW_Z = 13, BACKING_LIGHT = 14;
     static final int BELOW = 32;
     static final int HIGH = 767;
     private final byte[] blocks = new byte[HIGH + BELOW + 1];

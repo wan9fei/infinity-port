@@ -15,8 +15,8 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| [`mod/`](mod/) | 主模组 **infinity 0.1.6+mc26.3**：20w14∞ 语义移植（书→传送门、确定性维度、43 个硬编码彩蛋维度、`/infinity` 命令、随机世界生成、性能守卫等） |
-| [`gameplay/`](gameplay/) | 玩法子模组 **infinity-gameplay 0.9.39**：随机维度 Bingo、单人切换维度计时、奖励箱、配方解锁、`/gameplay defaults` 等（可选集成 relay-survival / Yet Another Bingo） |
+| [`mod/`](mod/) | 主模组 **infinity 0.1.7+mc26.3**：20w14∞ 语义移植（书→传送门、确定性维度、43 个硬编码彩蛋维度、`/infinity` 命令、随机世界生成、性能守卫等） |
+| [`gameplay/`](gameplay/) | 玩法子模组 **infinity-gameplay 0.9.40**：随机维度 Bingo、单人切换维度计时、奖励箱、配方解锁、`/gameplay defaults` 等（可选集成 relay-survival / Yet Another Bingo） |
 | [`bundle/`](bundle/) | 单 jar 整合包打包脚本：把 `infinity + gameplay + relay-survival + bingo + Ping Wheel` 以 Fabric 嵌套 jar（JiJ）形式打成一个可分发 jar，并内嵌 `infinity-bingo` 数据包 |
 
 `relay-survival`（接力生存）是**独立开源仓库**：<https://github.com/wan9fei/relay-survival>，不在本仓库内；本仓库只把它作为可选编译期/运行期依赖。
@@ -29,7 +29,7 @@
   - 随机维度 + Bingo（配合 [Yet Another Minecraft Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 与 `infinity-bingo` 数据包）；
   - 接力生存 × 随机维度 × Bingo（配合独立仓库 [relay-survival](https://github.com/wan9fei/relay-survival)，可单人切换维度计时、每回合换维等）。
 - **工程与运维**：`/infinity` 诊断/清理、逐维度 tick 测量、性能守卫、`/gameplay defaults` 一键服务器默认配置。
-- 用 `/infinity test inverted` 进入倒置世界，或用 `/infinity test megastructure` 探索巨构世界。Gameplay 新配置的巨构权重为 2，普通虚空和倒置世界均为 0，密集结构虚空仍为 2。巨构世界高度为 1,024 格。编号维度的城区类型、朝向和中心位置由种子决定。建筑跨群系时，墙体、框架与装饰等随群系换材。13 个固定试游地点仍可直达，入口长街贯穿 160 个区块。用 `/infinity test megastructure ring` 前往环城广场。
+- 用 `/infinity test inverted` 进入倒置世界，或用 `/infinity test megastructure` 探索巨构世界。Gameplay 新配置的巨构权重为 2，普通虚空和倒置世界均为 0，密集结构虚空仍为 2。巨构世界高度为 1,024 格。编号维度的城区类型、朝向和中心位置由种子决定。墙体、框架、装饰和整块台阶按群系从完整地形池取材。灯具和窗面使用专门材料池，玻璃板随墙面方向连接。13 个固定试游地点仍可直达，入口长街贯穿 160 个区块。用 `/infinity test megastructure ring` 前往环城广场。
 - 随机维度的地下也能出现不同村庄、前哨站和神殿。
 - **测试**。构建时自动运行单元测试，3 项历史存档测试需要本地数据。
 
@@ -51,7 +51,7 @@
 1. 安装 Fabric Loader 0.20.1+ 与 Fabric API 0.165.2+26.3（Minecraft 26.3）。
 2. 把构建出的 jar 放进 `mods/`：
    - 只想要一个文件：使用整合包 `bundle`（同时加载五个模组，见 `bundle/README`）；
-   - 或分别安装 `infinity-0.1.6+mc26.3.jar` / `infinity-gameplay-0.9.39.jar`（玩法需要时再加 relay、Bingo）。
+   - 或分别安装 `infinity-0.1.7+mc26.3.jar` / `infinity-gameplay-0.9.40.jar`（玩法需要时再加 relay、Bingo）。
 3. 新建世界（默认生成器即可），拿一本**书与笔**写下地址文本，保存后丢进下界传送门。
 4. 常用命令：`/infinity goto <文本或id>`、`/infinity list`、`/infinity info <id>`。
 
@@ -68,13 +68,13 @@ cd mod
 ./gradlew build        # Windows: gradlew.bat build
 ```
 
-产物：`mod/build/libs/infinity-0.1.6+mc26.3.jar`。单元测试使用 `docs/research/` 下的金值向量（`06/09/10`）做回归。
+产物：`mod/build/libs/infinity-0.1.7+mc26.3.jar`。单元测试使用 `docs/research/` 下的金值向量（`06/09/10`）做回归。
 
 ### 玩法子模组
 
 `gameplay` 编译期需要主模组 jar、relay-survival 编译期 jar、以及可选的 Bingo jar：
 
-1. 先构建 `mod`（见上），确保 `mod/build/libs/infinity-0.1.6+mc26.3.jar` 存在；
+1. 先构建 `mod`（见上），确保 `mod/build/libs/infinity-0.1.7+mc26.3.jar` 存在；
 2. 把 [relay-survival](https://github.com/wan9fei/relay-survival) 仓库克隆到与本仓库**同级**（目录名 `relay-survival`）并构建，或下载其 release jar 放到 `relay-survival/build/libs/relay-survival-1.52.0.jar`；也可用 `-Prelay_jar_path=<绝对或相对路径>` 覆盖；
 3. 把 Yet Another Minecraft Bingo 2.15.1+mc26.3 的 jar 放到 `gameplay/run/mods/bingo-2.15.1+mc26.3.jar`（缺失时会跳过 Bingo 相关 mixin 源码，仍可构建其余功能）；
 4. 构建：
@@ -84,14 +84,14 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.52.0.jar
 ```
 
-产物：`gameplay/build/libs/infinity-gameplay-0.9.39.jar`。
+产物：`gameplay/build/libs/infinity-gameplay-0.9.40.jar`。
 
 ### 单 jar 整合包
 
 `bundle/build-bundle.ps1` 需要 Windows PowerShell 和 Python 3.10+，以及五个输入 jar（主模组、gameplay、Relay、Bingo 和 Ping Wheel）以及 `gameplay/datapacks/infinity-bingo.zip`：
 
 ```powershell
-./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.6+mc26.3.jar -WriteChecksums
+./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.7+mc26.3.jar -WriteChecksums
 ```
 
 默认从各 `build/libs/` 与同级 `relay-survival/` 取输入；可用参数覆盖路径。输出在 `bundle/dist/`，命名含 `∞` 字符，详见 [bundle/README.md](bundle/README.md) 与 [docs/BUILD.md](docs/BUILD.md)。

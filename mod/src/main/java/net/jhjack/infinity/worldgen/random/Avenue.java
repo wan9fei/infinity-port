@@ -182,7 +182,7 @@ final class Avenue {
             } else if (d == 2 && opening && floor > 1 && floor < 6) {
                 long light = Seeds.mix64(seed + (long) Math.floorDiv(along, repeat) * 8039 + (h >> 3) * 377L);
                 if ((light & 63) == 1 && floor == 4) out.put(h, LAMP);
-                else if ((light & 3) == 0) out.put(h, GLASS);
+                else if ((light & 3) == 0) out.put(h, depth <= end ? WINDOW_Z : WINDOW_X);
             }
         }
     }
@@ -192,7 +192,7 @@ final class Avenue {
     }
 
     private static void stairs(CityColumn out, int x, int z, int roof) {
-        // The first half step starts above the floor. At the top the last step is
+        // The first full step starts above the floor. At the top the last step is
         // flush with the next landing. Keep the other half of the roof walkable.
         if (z >= 4 && z < 12 && (x < 4) == (((roof - 8) & 8) == 0)) {
             out.span(roof - 1, roof, EMPTY);
