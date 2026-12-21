@@ -483,6 +483,35 @@ class ModernSubstrateTest {
     }
 
     @Test
+    void fastInteriorRequiresTheSameFloorDepthAndProtectsEveryBottomLayer() {
+        Fixture f = fixture();
+        BlockState ground = Blocks.TERRACOTTA.defaultBlockState();
+        var keys = List.of(f.vanillaKey());
+        var vanilla = MaterialRules.state(Blocks.SAND.defaultBlockState());
+        for (int mask = 0; mask < 8; mask++) {
+            boolean floor = (mask & 4) != 0;
+            var band = new RandomSurfaceRules.Substrate((mask & 1) != 0, (mask & 2) != 0);
+            var surfaces = RandomSurfaceRules.surfaces(f.generatedKeys(), f.oldIds(), ground, false, band);
+            var full = RandomSurfaceRules.build(surfaces, keys, f.registry(), ground, vanilla, floor);
+            var runtime = RandomSurfaceRules.forTerrain(surfaces, keys, f.registry(), ground, vanilla, floor);
+            var root = assertInstanceOf(SequenceRule.class, runtime.value());
+            assertEquals(2, root.sequence().size());
+            assertEquals(full.value(), root.sequence().get(1));
+            MaterialRule first = root.sequence().get(0);
+            int start = (mask & 3) != 0 ? 48 : floor ? 5 : 0;
+            if (start != 0) {
+                var above = assertInstanceOf(ConditionRule.class, first);
+                assertEquals(MaterialRules.yBlockCheck(VerticalAnchor.aboveBottom(start), 0), above.ifTrue());
+                first = above.thenRun();
+            }
+            var deep = assertInstanceOf(ConditionRule.class, first);
+            assertEquals(MaterialRules.not(MaterialRules.stoneDepthCheck(0, true, 8, CaveSurface.FLOOR)),
+                    deep.ifTrue());
+            assertEquals(MaterialRules.state(ground), deep.thenRun());
+        }
+    }
+
+    @Test
     @DisplayName("a nether-forest flag changes the surface blocks but adds no rule")
     void netherForestKeepsTheRuleShape() {
         Fixture fixture = fixture();

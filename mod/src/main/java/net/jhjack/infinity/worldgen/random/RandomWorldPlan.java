@@ -551,7 +551,7 @@ public final class RandomWorldPlan {
                 vanillaKeys.add(key);
             }
         }
-        Holder<MaterialRule> rule = RandomSurfaceRules.build(surfaces, vanillaKeys, biomes, ground,
+        Holder<MaterialRule> rule = RandomSurfaceRules.forTerrain(surfaces, vanillaKeys, biomes, ground,
                 preset.materialRule().value(), shouldPaintBedrockFloor(plan, floatingFamily));
 
         java.util.Optional<net.minecraft.world.level.levelgen.Aquifer.Config> aquifers =
@@ -943,7 +943,7 @@ public final class RandomWorldPlan {
                 vanillaKeys.add(entry.key());
             }
         }
-        return RandomSurfaceRules.build(surfaces, vanillaKeys, biomes,
+        return RandomSurfaceRules.forTerrain(surfaces, vanillaKeys, biomes,
                 ground,
                 NoodleNoise.overworldMaterialRule(registries).value(), true);
     }

@@ -577,7 +577,7 @@ public final class RandomSurfaceRules {
                 continue;
             }
             MaterialRule painted = MaterialRules.ifTrue(
-                    MaterialRules.stoneDepthCheck(0, true, SURFACE_BAND, CaveSurface.FLOOR),
+                    surfaceDepth(),
                     MaterialRules.sequence(
                             MaterialRules.ifTrue(
                                     MaterialRules.stoneDepthCheck(0, false, CaveSurface.FLOOR),
@@ -612,8 +612,7 @@ public final class RandomSurfaceRules {
                 rules.add(MaterialRules.ifTrue(
                         MaterialRules.isBiome(biomes, key),
                         MaterialRules.ifTrue(
-                                MaterialRules.stoneDepthCheck(0, true, SURFACE_BAND,
-                                        CaveSurface.FLOOR),
+                                surfaceDepth(),
                                 vanillaRule)));
                 applied++;
             }
@@ -622,6 +621,36 @@ public final class RandomSurfaceRules {
         InfinityMod.LOGGER.debug("[surface] built {} biome rule(s) + bedrock floor + fallback {}",
                 applied, fallback.getBlock());
         return Holder.direct(MaterialRules.sequence(rules));
+    }
+
+    /**
+     * Far below a floor and above every bottom band, all branches converge to the same
+     * fallback. Skip the eight-corner biome zoom and the whole biome table in this case.
+     * The predicate uses the very same depth test (including secondary surface noise)
+     * as the generated and vanilla branches, so it covers cave floors too. Keep the
+     * original tree intact for every other block, including the bedrock gradient.
+     */
+    static Holder<MaterialRule> forTerrain(List<BiomeSurface> surfaces, List<ResourceKey<Biome>> vanillaKeys,
+                                           HolderGetter<Biome> biomes, BlockState fallback,
+                                           @org.jspecify.annotations.Nullable MaterialRule vanillaRule,
+                                           boolean bedrockFloor) {
+        var full = build(surfaces, vanillaKeys, biomes, fallback, vanillaRule, bedrockFloor);
+        int bottom = bedrockFloor ? 5 : 0;
+        for (var surface : surfaces) {
+            var bands = surface.substrate();
+            if (bands != null && (bands.sulfurBand() || bands.stoneBand())) {
+                bottom = BAND_TOP;
+                break;
+            }
+        }
+        MaterialRule interior = MaterialRules.ifTrue(
+                MaterialRules.not(surfaceDepth()), MaterialRules.state(fallback));
+        if (bottom > 0) interior = MaterialRules.ifTrue(yAtOrAbove(bottom), interior);
+        return Holder.direct(MaterialRules.sequence(interior, full.value()));
+    }
+
+    private static MaterialCondition surfaceDepth() {
+        return MaterialRules.stoneDepthCheck(0, true, SURFACE_BAND, CaveSurface.FLOOR);
     }
 
     /** How far below the surface a biome may paint (1.16's surface builder band is ~5). */
