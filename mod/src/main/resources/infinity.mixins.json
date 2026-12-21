@@ -15,6 +15,7 @@
     "UndergroundStartMixin",
     "UndergroundTempleMixin",
     "UndergroundRoadMixin",
+    "MonumentWaterMixin",
     "LevelChunkPostProcessMixin",
     "FluidStateMixin",
     "WaterFluidMixin",
