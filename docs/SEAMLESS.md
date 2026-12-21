@@ -1,6 +1,6 @@
 # 换维预热与等待保护
 
-本版组合为 Infinity 0.1.8、Gameplay 0.9.41、Relay 1.52.0、Minecraft 26.3、Fabric Loader 0.20.1 和 Java 25。
+本版组合为 Infinity 0.1.9、Gameplay 0.9.42、Relay 1.52.0、Minecraft 26.3、Fabric Loader 0.20.1 和 Java 25。
 
 **客户端整合包额外包含小布丁 (BingKKni) 的 [NoLoadingScreen 1.3.2](https://github.com/BingKKni/NoLoadingScreen)**。原版 jar、作者和许可文件均保留。使用 `/nls` 打开选项，多人换世界默认开启，首次连接服务器是单独的选项。每个实例只装一份整合包，详见 [构建与安装](../bundle/README.md)。
 

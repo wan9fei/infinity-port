@@ -226,6 +226,7 @@ public final class DynamicRecipes {
             // 两条应用路径完成校验或重载后都会自动解锁原版配方书。
             boolean datapackApplied = source != DynamicRecipeSet.SOURCE_WORLD
                     && DynamicRecipeDatapack.apply(server, set);
+            if (!datapackApplied && identityChanged) JeiRecipeSync.changed(server);
             if (source != DynamicRecipeSet.SOURCE_WORLD && !datapackApplied) {
                 warnUnlockThrottled("fallback",
                         "[gameplay] 动态配方数据包未生效（运行期注入回退模式）：原版配方书不会解锁这两个配方，"

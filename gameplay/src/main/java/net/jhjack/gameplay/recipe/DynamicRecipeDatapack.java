@@ -136,6 +136,7 @@ public final class DynamicRecipeDatapack {
                             set.seed(), (System.nanoTime() - start) / 1_000_000L);
                     DynamicRecipes.unlockForOnlinePlayers(server);
                     ReiDynamicRecipeSync.onDatapackReloaded(server);
+                    JeiRecipeSync.changed(server);
                     return true;
                 } catch (RuntimeException | LinkageError ex) {
                     LOG.warn("[gameplay] 无法验证两条动态配方，改用完整数据包重载：{}", ex.toString());
@@ -156,6 +157,7 @@ public final class DynamicRecipeDatapack {
                             LOG.warn("[gameplay] 动态配方数据包热重载失败，回退到运行期注入：{}",
                                     throwable.toString());
                             active = false;
+                            JeiRecipeSync.changed(server);
                             return;
                         }
                         lastWrittenIdentity = identity;

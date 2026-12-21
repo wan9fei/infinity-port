@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.41** · Infinity 0.1.8+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.42** · Infinity 0.1.9+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -61,6 +61,16 @@
 
 首次安装动态数据包、其他数据包覆盖同名配方或校验失败时，服务器会完整重载数据包，可能短暂卡顿。用 `/gameplay recipe test` 检查两条配方的材料、显示和产物。需要手动重写并完整重载时使用 `/gameplay recipe resync`。
 
+### JEI 与 REI
+
+服务端可同时安装两种查看器。客户端选择其中一种即可。使用 JEI 时，在服务端和客户端的 `mods` 目录各安装 [JEI 31.25.0.136](https://modrinth.com/mod/jei/version/E9rh5OqA) 与 [MezzConfig 0.7.6](https://modrinth.com/mod/mezzconfig/version/MzGKWwYI)。两者是独立的 Fabric 26.3 文件。保留 Infinity 客户端包，主模组的方块和物品注册需要在客户端可用。
+
+* JEI 的工作台分类包含 19 条 `infinity_bingo` 静态配方和 2 条 `infinity_gameplay` 动态配方。可以按成品查合成，也可以按材料查用途。显示的精准采集附魔书带有等级 I，蜜脾块可拆成 4 个蜜脾。
+* 进服和完整重载使用 Fabric 的正常配方同步。换卡时，如果原地更新了两条动态配方，服务器会给已声明 JEI 通道的玩家重发协商过的配方集合，再通知 JEI 重建索引。Fabric 接收配方时会替换整个集合，只发送两条会导致其他配方消失。换维本身不会触发重建。旧材料不再匹配，新材料生效。可见性与原版配方书是否解锁独立。
+* 世界种子兜底或写盘失败时，运行期配方以相同的两个展示 ID 同步给 JEI，避免重复。服务端继续执行原来的合成匹配与解锁规则。
+* 使用 REI 26.3.824 或 26.3.825 时，专用服组装酿造显示只保留材料和药水组件。提示文本交给客户端生成。REI 用户仍需安装相应的 Architectury 和 Cloth Config。
+* 管理员可用 `/gameplay recipe verify` 检查内置配方，用 `/gameplay recipe test` 检查动态配方。需要强制完整刷新时使用 `/gameplay recipe resync`。
+
 ## 命令（部分）
 
 | 命令 | 作用 |
@@ -84,7 +94,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.41.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.42.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

@@ -1,6 +1,6 @@
 # 样板维度与逐群系结构
 
-适用于 Minecraft 26.3、Infinity 0.1.8 和 Infinity Gameplay 0.9.41。安装 Gameplay 后，`config/infinity.properties` 中的 `plan.mode=weighted` 启用下表。下表为当前源码生成新配置时使用的权重。已发布的 0.1.5 整合包最初将普通虚空设为 2、巨构设为 0。沿用该包时，可把 `plan.weight.void` 改为 0、`plan.weight.megastructure` 改为 2，重启后用 `/infinity perf plan` 核对。管理员可以调整各项相对权重，具体概率取决于该服配置。已有维度保留已保存的地形选择。
+适用于 Minecraft 26.3、Infinity 0.1.9 和 Infinity Gameplay 0.9.42。安装 Gameplay 后，`config/infinity.properties` 中的 `plan.mode=weighted` 启用下表。下表为当前源码生成新配置时使用的权重。已发布的 0.1.5 整合包最初将普通虚空设为 2、巨构设为 0。沿用该包时，可把 `plan.weight.void` 改为 0、`plan.weight.megastructure` 改为 2，重启后用 `/infinity perf plan` 核对。管理员可以调整各项相对权重，具体概率取决于该服配置。已有维度保留已保存的地形选择。
 
 ## 样板权重
 
