@@ -62,12 +62,18 @@ class InfinityStorePlanTest {
         var giant = planFor(4242).withTerrain(SampleDimensions.MEGASTRUCTURE, -64, 384);
         assertTrue(writer.recordPlan(97, inverted));
         assertTrue(writer.recordPlan(4242, giant));
+        var random = planFor(8501).withTerrain(SampleDimensions.MEGASTRUCTURE, -64, 1024, true);
+        assertTrue(writer.recordPlan(8501, random));
         writer.save();
         var reader = store();
         reader.load();
         assertEquals(inverted, reader.planOf(97));
         assertEquals(giant, reader.planOf(4242));
         assertTrue(reader.planOf(4242).megastructure());
+        assertFalse(reader.planOf(4242).randomizedDistricts());
+        assertEquals(random, reader.planOf(8501));
+        assertTrue(reader.planOf(8501).randomizedDistricts());
+        assertTrue(random.withContentSwitches(false, false).withDropToMinY(true).randomizedDistricts());
         assertTrue(reader.planOf(97).inverted());
     }
 

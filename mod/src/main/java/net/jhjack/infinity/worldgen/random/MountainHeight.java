@@ -17,17 +17,19 @@ import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 
 /** One height value per horizontal position, shared by terrain fill and surface estimation. */
-public record MountainHeight(long seed, int bottom, int height, int sea) implements DensityFunction {
+public record MountainHeight(long seed, int bottom, int height, int sea, boolean randomized) implements DensityFunction {
     public static final MapCodec<MountainHeight> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Codec.LONG.fieldOf("seed").forGetter(MountainHeight::seed),
             Codec.intRange(-2032, 2031).fieldOf("bottom").forGetter(MountainHeight::bottom),
             Codec.intRange(16, 4064).fieldOf("height").forGetter(MountainHeight::height),
-            Codec.INT.fieldOf("sea").forGetter(MountainHeight::sea)).apply(instance, MountainHeight::new));
+            Codec.INT.fieldOf("sea").forGetter(MountainHeight::sea),
+            Codec.BOOL.optionalFieldOf("randomized_districts", false).forGetter(MountainHeight::randomized)
+    ).apply(instance, MountainHeight::new));
 
     public static NoiseRouter router(RegistryAccess registries, NoiseRouter base, long seed, ResolvedPlan plan) {
         int bottom = plan.minY(), top = bottom + plan.height();
         DensityFunction height = DensityFunctions.cache(
-                new MountainHeight(seed, bottom, plan.height(), plan.surfaceSeaLevel()));
+                new MountainHeight(seed, bottom, plan.height(), plan.surfaceSeaLevel(), plan.randomizedDistricts()));
         DensityFunction y = DensityFunctions.yClampedGradient(bottom, top, bottom, top);
         DensityFunction depth = height.sub(y).add(.5F);
         DensityFunction rock = depth.mul(.055F).clamp(-1.0F, 1.0F);
@@ -42,7 +44,7 @@ public record MountainHeight(long seed, int bottom, int height, int sea) impleme
     }
 
     @Override public DensitySampler compileSampler(CompileContext context) {
-        MountainField field = new MountainField(seed, bottom, height, sea);
+        MountainField field = new MountainField(seed, bottom, height, sea, randomized);
         return new DensitySampler() {
             @Override public float sampleValue(SamplerContext context, int x, int y, int z) {
                 return (float) field.elevation(x, z);

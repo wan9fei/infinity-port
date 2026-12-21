@@ -49,6 +49,37 @@ class MegastructureLayoutTest {
         assertEquals(EnumSet.allOf(Kind.class), shapes);
     }
 
+    @Test void newWorldsHaveNoSpecialEntranceMonuments() {
+        for (int row : new int[]{-1, 0}) {
+            var shapes = EnumSet.noneOf(Kind.class);
+            for (long seed = 0; seed < 256; seed++) {
+                var field = new MountainField(seed, CityDistrict.BOTTOM, CityDistrict.HEIGHT, 128, true);
+                var site = MegastructureLayout.site(field, 0, row);
+                if (site != null && CityDistrict.allowsMonument(seed, site, true)) shapes.add(site.kind());
+            }
+            assertEquals(EnumSet.allOf(Kind.class), shapes);
+        }
+    }
+
+    @Test void landmarkClearanceMatchesAllNearbyShiftedDistricts() {
+        var field = new MountainField(-80513799L, CityDistrict.BOTTOM, CityDistrict.HEIGHT, 128, true);
+        int pitch = CityDistrict.PITCH;
+        int rejected = 0, allowed = 0;
+        for (int u = -32; u <= 32; u++) for (int v = -32; v <= 32; v++) {
+            Site site = MegastructureLayout.site(field, u, v);
+            if (site == null) continue;
+            boolean fits = true;
+            for (int dx = -pitch; dx <= pitch; dx += pitch) for (int dz = -pitch; dz <= pitch; dz += pitch) {
+                var city = CityDistrict.at(field.seed(), site.x() + dx, site.z() + dz, true);
+                if (city.includes(site.x(), site.z(), site.radius() + 96)) fits = false;
+            }
+            assertEquals(fits, CityDistrict.allowsMonument(field.seed(), site, true));
+            if (fits) allowed++;
+            else rejected++;
+        }
+        assertTrue(allowed > 0 && rejected > 0);
+    }
+
     @Test void allSixBuildingsAreFaceConnectedIncludingTheHighestRingsAndSpires() {
         for (var shape : Kind.values()) for (int r : new int[]{43, 59, 71}) {
             int nominal = switch (shape) {

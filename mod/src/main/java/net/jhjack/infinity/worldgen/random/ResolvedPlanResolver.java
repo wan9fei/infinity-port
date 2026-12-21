@@ -275,7 +275,8 @@ public final class ResolvedPlanResolver {
                 packedVoid, packedStructureId);
         return switch (choice) {
             case 8 -> plan.withTerrain(SampleDimensions.INVERTED, minY, height);
-            case 9 -> plan.withTerrain(SampleDimensions.MEGASTRUCTURE, CityDistrict.BOTTOM, CityDistrict.HEIGHT);
+            case 9 -> plan.withTerrain(SampleDimensions.MEGASTRUCTURE, CityDistrict.BOTTOM,
+                    CityDistrict.HEIGHT, true);
             default -> plan;
         };
     }

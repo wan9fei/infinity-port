@@ -4,7 +4,11 @@ package net.jhjack.infinity.worldgen.random;
  * Slowly warped drainage basins and ridgelines. Only horizontal coordinates enter the field.
  * Heights scale with the dimension's build range. Distances stay in blocks for walkable valleys.
  */
-public record MountainField(long seed, int bottom, int height, int sea) {
+public record MountainField(long seed, int bottom, int height, int sea, boolean randomized) {
+    public MountainField(long seed, int bottom, int height, int sea) {
+        this(seed, bottom, height, sea, false);
+    }
+
     public MountainField {
         if (height < 16 || sea < bottom || sea >= bottom + height) throw new IllegalArgumentException("terrain box");
     }
@@ -12,9 +16,9 @@ public record MountainField(long seed, int bottom, int height, int sea) {
     /** Elevation of the last solid block, before caves, structures and decoration. */
     public double elevation(int wx, int wz) {
         if (height == CityDistrict.HEIGHT) {
-            var district = CityDistrict.at(seed, wx, wz);
+            var district = CityDistrict.at(seed, wx, wz, randomized);
             double width = Math.clamp(690 + 98 * noise(26, wx, wz, 768), 540, 840);
-            double relief = district.relief(seed, wx, wz, width);
+            double relief = district.relief(seed, wx, wz, width, randomized);
             if (relief < 1) {
                 double basin = sea + CityDistrict.DECK - 7 + 4.2 * noise(24, wx, wz, 255)
                         + 1.5 * noise(25, wx, wz, 101);
@@ -60,7 +64,7 @@ public record MountainField(long seed, int bottom, int height, int sea) {
         // Enter on an uninterrupted valley floor. A high headwall behind the first colonnade
         // gives a sense of scale inside normal server view distances. Blend into the field.
         double distance = Math.sqrt(x * x + z * z);
-        if (distance < 720) {
+        if (!randomized && distance < 720) {
             double apron = .046 + .009 * noise(19, x, z, 167);
             double scarp = smooth(82, 388, distance + .19 * z + 54 * noise(20, u, v, 266));
             double wall = .41 + .14 * fold + .097 * spur + .023 * rock;

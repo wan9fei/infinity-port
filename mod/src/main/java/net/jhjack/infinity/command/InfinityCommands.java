@@ -1983,6 +1983,7 @@ public final class InfinityCommands {
                             + " preset=" + plan.presetName()
                             + " generatorType=" + plan.generatorType()
                             + " planVersion=" + plan.planVersion()
+                            + (plan.megastructure() ? " randomizedDistricts=" + plan.randomizedDistricts() : "")
                             + " minY=" + plan.minY()
                             + " height=" + plan.height()
                             + " logicalHeight=" + plan.logicalHeight()

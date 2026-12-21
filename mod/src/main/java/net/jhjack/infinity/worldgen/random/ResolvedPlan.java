@@ -105,13 +105,16 @@ public record ResolvedPlan(
          */
         String packedStructureId,
         /** Optional named terrain, blank in pre-0.1.5 saves and for all original templates. */
-        String terrainVariant) {
+        String terrainVariant,
+        /** Persist the layout so old cities keep meeting their foundations at chunk borders. */
+        boolean randomizedDistricts) {
 
     public ResolvedPlan {
         modernFeatures = List.copyOf(modernFeatures);
         modernBiomes = List.copyOf(modernBiomes);
         packedStructureId = packedStructureId == null ? "" : packedStructureId;
         if (!SampleDimensions.hasRandomPalette(terrainVariant)) terrainVariant = "";
+        randomizedDistricts &= SampleDimensions.MEGASTRUCTURE.equals(terrainVariant);
     }
 
     public ResolvedPlan(int planVersion, int generatorType, boolean noodle, boolean linePlane,
@@ -125,7 +128,7 @@ public record ResolvedPlan(
                 singleBiome, skyIslands, overworldShape, caveCeiling, minY, height, logicalHeight,
                 surfaceSeaLevel, dropToMinY, biomeSizeBlocks, featureCount, linePlaneDecoration,
                 linePlaneBiomeMaterials, modernFeatures, modernBiomes, noodleRandomSurface, packedVoid,
-                packedStructureId, "");
+                packedStructureId, "", false);
     }
 
     public boolean inverted() { return SampleDimensions.INVERTED.equals(terrainVariant); }
@@ -133,6 +136,11 @@ public record ResolvedPlan(
 
     /** Both variants use surface biomes, features and climate. The type bounds and density router must agree. */
     public ResolvedPlan withTerrain(String variant, int bottom, int size) {
+        // A tour may be built from an ID whose ordinary weighted plan is itself a random city.
+        return withTerrain(variant, bottom, size, false);
+    }
+
+    ResolvedPlan withTerrain(String variant, int bottom, int size, boolean randomize) {
         if (!SampleDimensions.hasRandomPalette(variant)) throw new IllegalArgumentException(variant);
         int sea = SampleDimensions.MEGASTRUCTURE.equals(variant)
                 ? bottom + (size == CityDistrict.HEIGHT ? size * 3 / 16 : size * 7 / 25)
@@ -140,7 +148,7 @@ public record ResolvedPlan(
         return new ResolvedPlan(planVersion, net.jhjack.infinity.core.DimensionSpec.GENERATOR_SURFACE,
                 false, false, false, false, false, false, singleBiome, false, true, 128,
                 bottom, size, size, sea, false, biomeSizeBlocks, featureCount, linePlaneDecoration,
-                linePlaneBiomeMaterials, modernFeatures, modernBiomes, false, false, "", variant);
+                linePlaneBiomeMaterials, modernFeatures, modernBiomes, false, false, "", variant, randomize);
     }
 
     /**
@@ -260,7 +268,7 @@ public record ResolvedPlan(
                 amplified, lush, singleBiome, skyIslands, overworldShape, caveCeiling, minY, height,
                 logicalHeight, surfaceSeaLevel, value, biomeSizeBlocks, featureCount,
                 linePlaneDecoration, linePlaneBiomeMaterials, modernFeatures, modernBiomes,
-                noodleRandomSurface, packedVoid, packedStructureId, terrainVariant);
+                noodleRandomSurface, packedVoid, packedStructureId, terrainVariant, randomizedDistricts);
     }
 
     /**
@@ -276,7 +284,7 @@ public record ResolvedPlan(
                 amplified, lush, singleBiome, skyIslands, overworldShape, caveCeiling, minY, height,
                 logicalHeight, surfaceSeaLevel, dropToMinY, biomeSizeBlocks, featureCount,
                 linePlaneDecor, linePlaneMaterials, modernFeatures, modernBiomes,
-                noodleRandomSurface, packedVoid, packedStructureId, terrainVariant);
+                noodleRandomSurface, packedVoid, packedStructureId, terrainVariant, randomizedDistricts);
     }
 
     /** A stable multi-line description for {@code /infinity info} and the {@code [plans]} log. */

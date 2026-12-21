@@ -4,6 +4,7 @@ import net.jhjack.infinity.core.DimHash;
 import net.jhjack.infinity.core.DimensionSpec;
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumSet;
 import java.util.Random;
 
 import static net.jhjack.infinity.worldgen.random.CityDistrict.*;
@@ -24,6 +25,52 @@ class CityDistrictTest {
         assertEquals(0, at(SEED, -1536, 0).x());
         assertEquals(PITCH, at(SEED, 1536, 0).x());
         assertNotEquals(at(SEED, 0, 0).seed(), at(SEED + 1, 0, 0).seed());
+    }
+
+    @Test
+    void everyCentralCellCanBeHighlandsOrAnyRotatedCity() {
+        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+            int x = a * PITCH, z = b * PITCH;
+            assertEquals(at(SEED, x, z), at(SEED, x, z, false));
+            var plain = EnumSet.noneOf(Kind.class);
+            var rotated = EnumSet.noneOf(Kind.class);
+            for (long seed = SEED; seed < SEED + 256; seed++) {
+                var district = at(seed, x, z, true);
+                (district.turned() ? rotated : plain).add(district.kind());
+                assertEquals(district, at(seed, district.x(), district.z(), true));
+                if (district.kind() == Kind.HIGHLANDS) continue;
+                int dx = Math.abs(district.x() - x), dz = Math.abs(district.z() - z);
+                assertTrue(dx >= 48 && dz >= 48);
+                assertEquals(0, (dx | dz) % 16);
+                int width = district.turned() ? district.kind().length : district.kind().width;
+                int length = district.turned() ? district.kind().width : district.kind().length;
+                // The widest small landmark and its 96-block gap must fit before the cell seam.
+                assertTrue(dx + width + 71 + 96 < PITCH / 2);
+                assertTrue(dz + length + 71 + 96 < PITCH / 2);
+            }
+            assertEquals(EnumSet.allOf(Kind.class), plain);
+            assertEquals(EnumSet.complementOf(EnumSet.of(Kind.HIGHLANDS)), rotated);
+        }
+    }
+
+    @Test
+    void shiftedBasinFollowsTheActualSiteAndStaysSmoothAcrossCellBoundaries() {
+        var field = new MountainField(SEED, BOTTOM, HEIGHT, 128, true);
+        for (int x = -4 * PITCH; x <= 4 * PITCH; x += PITCH) {
+            for (int z = -4 * PITCH; z <= 4 * PITCH; z += PITCH) {
+                var city = at(SEED, x, z, true);
+                if (city.kind() != Kind.HIGHLANDS) {
+                    assertTrue(Math.abs(field.groundAt(city.x(), city.z()) - 169) <= 8);
+                }
+                int edgeX = x + PITCH / 2, edgeZ = z + PITCH / 2;
+                for (int d = -PITCH / 2; d <= PITCH / 2; d += 32) {
+                    assertTrue(Math.abs(field.elevation(edgeX - 1, z + d)
+                            - field.elevation(edgeX, z + d)) < 5);
+                    assertTrue(Math.abs(field.elevation(x + d, edgeZ - 1)
+                            - field.elevation(x + d, edgeZ)) < 5);
+                }
+            }
+        }
     }
 
     @Test

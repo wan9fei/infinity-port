@@ -134,9 +134,10 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
                             .forGetter(RandomNoiseChunkGenerator::settingsHolder),
                     Codec.LONG.fieldOf("seed").forGetter(RandomNoiseChunkGenerator::seed),
                     Codec.INT.fieldOf("generator_type").forGetter(RandomNoiseChunkGenerator::generatorType),
-                    Codec.STRING.optionalFieldOf("terrain", "").forGetter(g -> g.terrainVariant)
-            ).apply(instance, (source, settings, seed, family, terrain) ->
-                    new RandomNoiseChunkGenerator(source, settings, seed, family).terrain(terrain))
+                    Codec.STRING.optionalFieldOf("terrain", "").forGetter(g -> g.terrainVariant),
+                    Codec.BOOL.optionalFieldOf("randomized_districts", false).forGetter(g -> g.randomizedDistricts)
+            ).apply(instance, (source, settings, seed, family, terrain, randomized) ->
+                    new RandomNoiseChunkGenerator(source, settings, seed, family).terrain(terrain, randomized))
     );
 
     /** Registers the codec so {@code ChunkGenerator.CODEC#byNameCodec} can resolve the level stem. */
@@ -152,11 +153,17 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     private final long seed;
     private final int generatorType;
     private String terrainVariant = "";
+    private boolean randomizedDistricts;
     private @Nullable Megastructures monuments;
 
-    RandomNoiseChunkGenerator terrain(String variant) {
+    RandomNoiseChunkGenerator terrain(String variant, boolean randomized) {
         terrainVariant = variant;
-        monuments = megastructure() ? new Megastructures(seed, settings.value()) : null;
+        randomizedDistricts = megastructure() && randomized;
+        if (megastructure() && !(getBiomeSource() instanceof ClimateBiomeSource)) {
+            throw new IllegalArgumentException("Megastructures require the dimension's climate biome source");
+        }
+        monuments = megastructure() ? new Megastructures(seed, settings.value(), randomizedDistricts,
+                (ClimateBiomeSource) getBiomeSource()) : null;
         return this;
     }
 
@@ -521,7 +528,8 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
             MirrorTerrain.mirrorChunk(result, false);
             return result;
         });
-        if (monuments != null) return terrain.thenApply(monuments::place);
+        var cities = monuments;
+        if (cities != null) return terrain.thenApply(result -> cities.place(result, biomeManager));
         return terrain;
     }
 

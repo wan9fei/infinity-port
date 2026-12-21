@@ -4,10 +4,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import net.jhjack.infinity.registry.Reflect;
+import net.jhjack.infinity.worldgen.random.RandomNoiseChunkGenerator;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.storage.DerivedLevelData;
 import net.minecraft.world.level.storage.LevelStorageSource;
@@ -42,6 +44,11 @@ public final class ServerLevelFactory {
                     + ": the overworld ServerLevel is not loaded yet");
         }
 
+        // Match WorldGenRegion and the client's respawn packet at the fuzzy biome boundary.
+        // The climate table and buildings themselves still use the dimension's own seeds.
+        if (stem.generator() instanceof RandomNoiseChunkGenerator g && g.megastructure()) {
+            biomeZoomSeed = BiomeManager.obfuscateSeed(overworld.getSeed());
+        }
         WorldData worldData = server.getWorldData();
         DerivedLevelData levelData = new DerivedLevelData(worldData, worldData.overworldData());
 

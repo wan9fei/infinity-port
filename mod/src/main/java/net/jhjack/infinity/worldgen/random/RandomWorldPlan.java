@@ -629,7 +629,7 @@ public final class RandomWorldPlan {
                 spec.generatorSeed(), generatorType,
                 lushDecoration == null ? null : lushDecoration.settings(),
                 modern.stream().map(ModernFeatures.Pick::feature).toList());
-        generator.terrain(plan.terrainVariant());
+        generator.terrain(plan.terrainVariant(), plan.randomizedDistricts());
         if (plan.packedVoid()) {
             // M40: bind the generator to the packed dimension. This is the runtime-only field the
             // PackedStructure dimension gate compares against (see RandomNoiseChunkGenerator).

@@ -2,6 +2,7 @@ package net.jhjack.infinity.worldgen.random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -79,6 +80,8 @@ class PlanWeightedMathTest {
                 ResolvedPlan plan = ResolvedPlanResolver.weighted(DimensionSpec.from(id));
                 assertEquals(variant, plan.terrainVariant());
                 assertTrue(plan.inverted() ^ plan.megastructure());
+                assertEquals(plan.megastructure(), plan.randomizedDistricts());
+                assertFalse(plan.withTerrain(variant, plan.minY(), plan.height()).randomizedDistricts());
                 assertTrue(!plan.noodle() && !plan.linePlane() && !plan.flatPreset() && !plan.packedVoid());
             }
             TuningSupport.override("plan.weight." + variant, 0);

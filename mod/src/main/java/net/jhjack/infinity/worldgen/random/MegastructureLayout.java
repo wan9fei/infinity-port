@@ -6,7 +6,8 @@ package net.jhjack.infinity.worldgen.random;
  */
 public final class MegastructureLayout {
     public static final int CELL = 224;
-    public static final int EMPTY = 0, BODY = 1, RIB = 2, EDGE = 3, WINDOW = 4, LAMP = 5;
+    public static final int EMPTY = CityColumn.EMPTY, BODY = CityColumn.WALL, RIB = CityColumn.FRAME,
+            EDGE = CityColumn.TRIM, WINDOW = CityColumn.GLASS, LAMP = CityColumn.LAMP;
     public enum Kind { GATE, ORRERY, ZIGGURAT, COOLING_TOWER, BASILICA, SKYBRIDGE }
     private static final Kind[] KINDS = Kind.values();
     private MegastructureLayout() {}
@@ -17,8 +18,8 @@ public final class MegastructureLayout {
 
     public static Site site(MountainField field, int u, int v) {
         long s = Seeds.mix64(field.seed() + u * 0x9E3779B97F4A7C15L + v * 0xC2B2AE3D27D4EB4FL);
-        boolean entrance = u == 0 && v == 0;
-        boolean rear = u == 0 && v == -1;
+        boolean entrance = !field.randomized() && u == 0 && v == 0;
+        boolean rear = !field.randomized() && u == 0 && v == -1;
         Kind kind = entrance ? Kind.GATE : rear ? Kind.ORRERY : KINDS[Math.floorMod(s, KINDS.length)];
         int x = u * CELL + (entrance || rear ? 0 : Math.floorMod(s >>> 7, 51) - 25);
         int z = v * CELL + CELL / 2 + (entrance || rear ? 0 : Math.floorMod(s >>> 15, 49) - 24);

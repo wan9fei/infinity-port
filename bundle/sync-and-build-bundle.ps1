@@ -15,7 +15,7 @@ param(
     [switch]$SyncToPcl,
     [string]$RelayDir   = "",
     [string]$PclModsDir = "D:\.MinecraftJHJack\PCL.PCL2\.minecraft\versions\26.3-Fabric-hsds\mods",
-    [string]$Output     = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.5+mc26.3.jar",
+    [string]$Output     = "$PSScriptRoot\dist\JH$([char]0x221E)Infinity-0.1.6+mc26.3.jar",
     [string]$ClientOutput = ""
 )
 
