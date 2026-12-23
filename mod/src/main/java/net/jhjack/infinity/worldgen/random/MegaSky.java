@@ -17,6 +17,11 @@ final class MegaSky {
         long seed = Seeds.mix64(primary.seed() ^ 0x53a47896c40f12b3L);
         var rng = new SplittableRandom(seed);
         Kind kind = KINDS[rng.nextInt(KINDS.length)];
+        if (PlanTuning.megaNature()) {
+            var extra = MegaNature.select(seed);
+            if (extra != null)
+                return natural(field, primary, seed, extra, rng);
+        }
         int r = switch (kind) {
             case DNA -> 42;
             case CHAIN -> 30;
@@ -39,12 +44,14 @@ final class MegaSky {
             // some high panoramas but try a smaller opening in crowded valleys.
             if (bounded && (site == null || (site.clearance > 214 && rng.nextInt(5) != 0))) {
                 var low = lowestGap(field, primary, rng, COMPACT_RADIUS, 98, true);
-                if (low != null && (site == null || low.clearance < site.clearance)) site = low;
+                if (low != null && (site == null || low.clearance < site.clearance))
+                    site = low;
             }
             if (site != null) {
                 switch (kind) {
-                    case DNA -> parts.add(new Helix(site.x, site.y, site.z, Math.min(top - site.y, rng.nextInt(241, 358)),
-                            rng.nextInt(24, 38), rng.nextInt(104, 148), rng.nextDouble(Math.TAU)));
+                    case DNA ->
+                        parts.add(new Helix(site.x, site.y, site.z, Math.min(top - site.y, rng.nextInt(241, 358)),
+                                rng.nextInt(24, 38), rng.nextInt(104, 148), rng.nextDouble(Math.TAU)));
                     case CHAIN -> chain(site, top, rng, parts);
                     case METEOR -> meteor(site, rng, parts);
                     case NEBULA -> nebula(site, rng, parts);
@@ -53,6 +60,43 @@ final class MegaSky {
             }
         }
         return new Sector(primary.u(), primary.v(), seed, kind, List.copyOf(parts));
+    }
+
+    private static Sector natural(MountainField field, Sector primary, long seed, Kind kind, SplittableRandom rng) {
+        List<Piece> pieces = List.of();
+        if (field.height() == CityDistrict.HEIGHT) {
+            int radius = rng.nextInt(113, 156);
+            int height = rng.nextInt(195, 276);
+            var site = lowestGap(field, primary, rng, radius, height, true);
+            if (site == null) {
+                radius = 94;
+                height = 175;
+                site = lowestGap(field, primary, rng, radius, height, true);
+            }
+            if (site != null) {
+                var m = MegaNature.make(kind, seed, radius, height);
+                int offset = rng.nextInt(0, Math.max(1, height - m.height() + 1));
+                pieces = List.of(new Giant(site.x, site.y + offset, site.z, m));
+            }
+        }
+        return new Sector(primary.u(), primary.v(), seed, kind, pieces);
+    }
+
+    record Giant(int x, int y, int z, Growth.Model model) implements Piece {
+        @Override
+        public int extent() {
+            return model.radius();
+        }
+        @Override
+        public void draw(MountainField field, int x0, int z0, Writer out) {
+            model.paint(x, y, z, x0, z0, (wx, wy, wz, role) -> out.set(wx, wy, wz, switch (role) {
+                case Growth.BODY -> WALL;
+                case Growth.VEIN -> FRAME;
+                case Growth.TIP -> TRIM;
+                case Growth.SEED -> ACCENT;
+                default -> throw new IllegalStateException("unknown growth role");
+            }));
+        }
     }
 
     private record Gap(int x, int y, int z, int clearance, boolean compact) {
@@ -68,8 +112,8 @@ final class MegaSky {
     }
 
     /** Prefer a low, visible opening between buildings. Raised sites clear the entire first layer. */
-    private static Gap lowestGap(MountainField field, Sector primary, SplittableRandom rng,
-                                 int r, int required, boolean bounded) {
+    private static Gap lowestGap(
+            MountainField field, Sector primary, SplittableRandom rng, int r, int required, boolean bounded) {
         int top = field.bottom() + field.height() - 3;
         int maxY = top - required;
         int x0 = primary.u() * SIZE, z0 = primary.v() * SIZE;
@@ -77,12 +121,15 @@ final class MegaSky {
         int score = Integer.MAX_VALUE;
         for (int i = 0; i < 9; i++) {
             int x = x0 + rng.nextInt(r, SIZE - r), z = z0 + rng.nextInt(r, SIZE - r);
-            if (city(field, x, z, r)) continue;
+            if (city(field, x, z, r))
+                continue;
             int floor = airFloor(field, x, z, r);
             int skyMin = Integer.MAX_VALUE, skyMax = Integer.MIN_VALUE;
             for (Piece p : primary.pieces()) {
-                if (Math.max(Math.abs(x - p.x()), Math.abs(z - p.z())) > r + p.extent()) continue;
-                if (p instanceof Pillar pillar) floor = Math.max(floor, pillar.top() + 20);
+                if (Math.max(Math.abs(x - p.x()), Math.abs(z - p.z())) > r + p.extent())
+                    continue;
+                if (p instanceof Pillar pillar)
+                    floor = Math.max(floor, pillar.top() + 20);
                 if (p instanceof Crystal crystal) {
                     skyMin = Math.min(skyMin, crystal.y() - crystal.half());
                     skyMax = Math.max(skyMax, crystal.y() + crystal.half());
@@ -93,13 +140,16 @@ final class MegaSky {
                 }
             }
             // Only the meteor and nebula have a fixed upper envelope and can pass below.
-            if (!bounded || floor + required + 14 > skyMin) floor = Math.max(floor, skyMax + 20);
-            if (floor > maxY) continue;
+            if (!bounded || floor + required + 14 > skyMin)
+                floor = Math.max(floor, skyMax + 20);
+            if (floor > maxY)
+                continue;
             int distance = floor - Math.max(field.sea(), field.groundAt(x, z));
             if (distance < score) {
                 score = distance;
                 best = new Gap(x, floor, z, distance, r == COMPACT_RADIUS);
-                if (distance < 58) break;
+                if (distance < 58)
+                    break;
             }
         }
         return best;
@@ -107,9 +157,13 @@ final class MegaSky {
 
     /** Two contrasting backbones with bi-coloured base pairs normal to the vertical axis. */
     record Helix(int x, int y, int z, int height, int radius, int pitch, double phase) implements Piece {
-        @Override public int extent() { return radius + 5; }
+        @Override
+        public int extent() {
+            return radius + 5;
+        }
 
-        @Override public void draw(MountainField field, int x0, int z0, Writer out) {
+        @Override
+        public void draw(MountainField field, int x0, int z0, Writer out) {
             for (int h = 0; h <= height; h++) {
                 double angle = phase + h * Math.TAU / pitch;
                 double c = Math.cos(angle), s = Math.sin(angle);
@@ -119,11 +173,13 @@ final class MegaSky {
                     int slot = band < 3 ? TRIM : sign > 0 ? WALL : FRAME;
                     disc(out, x0, z0, x + sign * dx, y + h, z + sign * dz, 4.35, slot);
                 }
-                if (band > 2) continue;
+                if (band > 2)
+                    continue;
                 int index = h / 12;
                 for (int t = -radius + 3; t <= radius - 3; t++) {
-                    int slot = Math.abs(t) < 2 ? BACKING_LIGHT :
-                            (index & 1) == 0 ? (t > 0 ? ACCENT : DARK) : (t > 0 ? ROOF : RETURN);
+                    int slot = Math.abs(t) < 2 ? BACKING_LIGHT
+                            : (index & 1) == 0 ? (t > 0 ? ACCENT : DARK)
+                                               : (t > 0 ? ROOF : RETURN);
                     disc(out, x0, z0, x + t * c, y + h, z + t * s, 1.75, slot);
                 }
             }
@@ -144,24 +200,32 @@ final class MegaSky {
     }
 
     record Link(int x, int y, int z, int radius, int tube, int straight, boolean turned) implements Piece {
-        @Override public int extent() { return radius + tube; }
-        @Override public boolean intersects(int x0, int z0) {
+        @Override
+        public int extent() {
+            return radius + tube;
+        }
+        @Override
+        public boolean intersects(int x0, int z0) {
             int a = turned ? tube : extent(), b = turned ? extent() : tube;
             return x + a >= x0 && x - a < x0 + 16 && z + b >= z0 && z - b < z0 + 16;
         }
 
-        @Override public void draw(MountainField field, int x0, int z0, Writer out) {
+        @Override
+        public void draw(MountainField field, int x0, int z0, Writer out) {
             int half = straight + extent();
             int a = turned ? z0 - z : x0 - x, b = turned ? x0 - x : z0 - z;
             for (int h = -half; h <= half; h++) {
                 int end = Math.max(0, Math.abs(h) - straight);
                 for (int u = Math.max(-extent(), a); u <= Math.min(extent(), a + 15); u++) {
                     double d = Math.sqrt(u * u + end * end) - radius;
-                    if (Math.abs(d) > tube) continue;
+                    if (Math.abs(d) > tube)
+                        continue;
                     for (int v = Math.max(-tube, b); v <= Math.min(tube, b + 15); v++) {
-                        if (d * d + v * v > tube * tube) continue;
+                        if (d * d + v * v > tube * tube)
+                            continue;
                         int slot = Math.abs(h) < 3 ? TRIM : d < -2 ? DARK : turned ? FRAME : WALL;
-                        if (h == 0 && d > tube - 2) slot = BACKING_LIGHT;
+                        if (h == 0 && d > tube - 2)
+                            slot = BACKING_LIGHT;
                         out.set(x + (turned ? v : u), y + h, z + (turned ? u : v), slot);
                     }
                 }
@@ -214,18 +278,21 @@ final class MegaSky {
     }
 
     record Orb(int x, int y, int z, int extent, int material) implements Piece {
-        @Override public void draw(MountainField field, int x0, int z0, Writer out) {
+        @Override
+        public void draw(MountainField field, int x0, int z0, Writer out) {
             if (material == DARK) {
                 // Coarse chipped facets and intermittent hot seams on a rocky meteor shell.
-                for (int wx = x0; wx < x0 + 16; wx++) for (int wz = z0; wz < z0 + 16; wz++) {
-                    int a = Math.abs(wx - x), b = Math.abs(wz - z);
-                    for (int h = -extent; h <= extent; h++) {
-                        int d = a * a + b * b + h * h + Math.abs(a - b - h) * 2;
-                        if (d > extent * extent || d < (extent - 3) * (extent - 3)) continue;
-                        int crack = Math.floorMod(wx * 3 + wz * 2 + h + a * b / 11, 37);
-                        out.set(wx, y + h, wz, crack < 2 ? BACKING_LIGHT : crack < 6 ? TRIM : DARK);
+                for (int wx = x0; wx < x0 + 16; wx++)
+                    for (int wz = z0; wz < z0 + 16; wz++) {
+                        int a = Math.abs(wx - x), b = Math.abs(wz - z);
+                        for (int h = -extent; h <= extent; h++) {
+                            int d = a * a + b * b + h * h + Math.abs(a - b - h) * 2;
+                            if (d > extent * extent || d < (extent - 3) * (extent - 3))
+                                continue;
+                            int crack = Math.floorMod(wx * 3 + wz * 2 + h + a * b / 11, 37);
+                            out.set(wx, y + h, wz, crack < 2 ? BACKING_LIGHT : crack < 6 ? TRIM : DARK);
+                        }
                     }
-                }
                 return;
             }
             for (int h = -extent; h <= extent; h++) {
@@ -237,13 +304,15 @@ final class MegaSky {
     }
 
     private static void disc(Writer out, int x0, int z0, double x, int y, double z, double radius, int slot) {
-        if (x + radius < x0 || x - radius >= x0 + 16 || z + radius < z0 || z - radius >= z0 + 16) return;
+        if (x + radius < x0 || x - radius >= x0 + 16 || z + radius < z0 || z - radius >= z0 + 16)
+            return;
         int z1 = Math.min(z0 + 15, (int) Math.floor(z + radius));
         int x1 = Math.min(x0 + 15, (int) Math.floor(x + radius));
         for (int wx = Math.max(x0, (int) Math.ceil(x - radius)); wx <= x1; wx++)
             for (int wz = Math.max(z0, (int) Math.ceil(z - radius)); wz <= z1; wz++) {
                 double dx = wx - x, dz = wz - z;
-                if (dx * dx + dz * dz <= radius * radius) out.set(wx, y, wz, slot);
+                if (dx * dx + dz * dz <= radius * radius)
+                    out.set(wx, y, wz, slot);
             }
     }
 }

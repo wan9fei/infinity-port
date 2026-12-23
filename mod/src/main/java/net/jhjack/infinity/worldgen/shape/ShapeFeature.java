@@ -13,6 +13,7 @@ import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.server.RandomDimensions;
 import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
 import net.jhjack.infinity.worldgen.random.RandomNoiseChunkGenerator;
+import net.jhjack.infinity.worldgen.random.PlanTuning;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -183,10 +184,16 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
         boolean clipped = false;
         int minY = level.getMinY();
         int maxY = minY + level.getHeight();
-        if (randomWorld && metric == ShapeMetric.CHESSBOARD && extent <= 15
+        if (randomWorld && extent <= 15
                 && level.getLevel().getChunkSource().getGenerator() instanceof RandomNoiseChunkGenerator generator) {
-            placeCube(level, random, origin, material, 2 * extent - 1, optimize, maxBlocks, generator.seed());
-            return;
+            int biome = level.getBiome(origin).unwrapKey().map(key -> key.identifier().hashCode()).orElse(0);
+            var style = ShapeVariation.at(generator.seed(),biome,origin.asLong());
+            boolean vary = style.variable() && PlanTuning.variableShapes();
+            if (metric == ShapeMetric.CHESSBOARD || vary) {
+                double actual = vary ? style.radius(radius,PlanTuning.shapeRadiusRange()[0]) : radius;
+                placeRotated(level, random, origin, material, metric, radius, actual, optimize, maxBlocks, style);
+                return;
+            }
         }
         // Original iteration order: x fastest, then y, then z (BlockPos.betweenClosed in 1.16).
         for (int dz = -extent; dz <= extent; dz++) {
@@ -240,17 +247,21 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
         return true;
     }
 
-    /** Random cubes shrink as a whole instead of truncating a scan mid-face. The host
-     * biome decides whether to tilt. Each origin then gets independent X/Y/Z angles. */
-    private static void placeCube(WorldGenLevel level, RandomSource random, BlockPos origin,
-                                  ShapeMaterial material, int side, boolean shell, int cap, long seed) {
+    /** Fit the whole shape under the old budget while preserving the material random stream. */
+    private static void placeRotated(WorldGenLevel level, RandomSource random, BlockPos origin,
+            ShapeMaterial material, ShapeMetric metric, double drawn, double radius,
+            boolean shell, int cap, ShapeVariation style) {
         int minY = level.getMinY(), maxY = level.getMaxY();
+        int side = 2*(int)Math.ceil(drawn)-1;
         int low = Math.max(minY, origin.getY() - side / 2);
         int high = Math.min(maxY, origin.getY() + side / 2);
         if (high < low) return;
-        int volume = side * side * (high - low + 1);
+        boolean cube = metric == ShapeMetric.CHESSBOARD;
+        int volume = cube ? side * side * (high - low + 1)
+                : ShapeVariation.legacyVolume(metric,drawn,low-origin.getY(),high-origin.getY());
+        if (volume < 1) return;
         int inner = Math.max(0, side - 2);
-        int budget = shell ? volume - inner * inner * Math.max(0, high - low - 1) : volume;
+        int budget = shell && cube ? volume - inner * inner * Math.max(0, high - low - 1) : volume;
         if (ShapeCost.capped(cap)) budget = Math.min(budget, cap);
 
         int x = origin.getX(), z = origin.getZ(), y = Math.clamp(origin.getY(), minY, maxY);
@@ -267,11 +278,10 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
             z0 = region.getCenter().getMinBlockZ() - border;
             width = 16 + 2 * border;
         }
-        int biome = level.getBiome(new BlockPos(x, y, z)).unwrapKey()
-                .map(key -> key.identifier().hashCode()).orElse(0);
-        var orientation = CubeRotation.forSite(seed, biome, origin.asLong());
         int maxExtent = (Math.min(width, level.getHeight()) - 1) / 2;
-        var raster = orientation.fit(side, volume, budget, shell, maxExtent);
+        var raster = cube
+                ? style.rotation().fit(2*(int)Math.ceil(radius)-1, volume, budget, shell, maxExtent)
+                : style.fit(metric,radius,volume,budget,shell,maxExtent);
         int r = raster.extent();
         int cx = Math.clamp(x, x0 + r, x0 + width - 1 - r);
         int cy = Math.clamp(y, minY + r, maxY - r);

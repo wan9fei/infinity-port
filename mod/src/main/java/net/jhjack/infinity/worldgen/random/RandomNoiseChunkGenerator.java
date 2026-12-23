@@ -157,6 +157,7 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     private String terrainVariant = "";
     private boolean randomizedDistricts;
     private @Nullable Megastructures monuments;
+    private final WildForms wildForms = new WildForms();
     private volatile @Nullable RegionalLandmarks regionalLandmarks;
 
     public @Nullable RegionalLandmarks regionalLandmarks() { return regionalLandmarks; }
@@ -535,11 +536,17 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         });
         var cities = monuments;
         if (cities != null) return terrain.thenApply(result -> cities.place(result, biomeManager));
-        if (!packedVoid() && (!linePlane() || linePlaneDecoration) && PlanTuning.skyForms()
+        if (!packedVoid() && (!linePlane() || linePlaneDecoration)
                 && getBiomeSource() instanceof ClimateBiomeSource source) {
+            boolean sky = PlanTuning.skyForms(), wild = PlanTuning.wildForms();
+            if (!sky && !wild) return terrain;
             var noise = settings.value().noiseSettings();
-            return terrain.thenApply(result -> SkyForms.decorate(result, source, seed, generatorType,
-                    noise.minY(), noise.height(), settings.value().seaLevel()));
+            int sea = settings.value().seaLevel();
+            return terrain.thenApply(result -> {
+                if (sky) SkyForms.decorate(result, source, seed, generatorType, noise.minY(), noise.height(), sea);
+                if (wild) wildForms.decorate(result, source, seed, generatorType, noise.minY(), noise.height(), sea);
+                return result;
+            });
         }
         return terrain;
     }
@@ -570,9 +577,9 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         // The upward-facing height map of a reflected world ends at the build limit.
         if (!inverted()) {
             OncePerChunkFeature.decorate(() -> super.applyBiomeDecoration(level, chunk, structures));
-            if (!megastructure() && !packedVoid() && (!linePlane() || linePlaneDecoration)
-                    && PlanTuning.skyForms()) {
-                net.jhjack.infinity.worldgen.feature.MicroLandforms.place(level, chunk, seed);
+            if (!megastructure() && !packedVoid() && (!linePlane() || linePlaneDecoration)) {
+                if (PlanTuning.skyForms()) net.jhjack.infinity.worldgen.feature.MicroLandforms.place(level, chunk, seed);
+                if (PlanTuning.wildForms()) WildForms.patch(level, chunk, seed);
             }
         }
     }

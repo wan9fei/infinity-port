@@ -38,6 +38,13 @@ public final class Seeds {
         return mix64(z);
     }
 
+    /** Keep both signed coordinates. XOR of separately multiplied components can map
+     * (u, v) and (-u, -v) to the same stream, particularly for pairs of odd numbers. */
+    static long cell(long seed, int u, int v) {
+        long pair = ((long) u << 32) | Integer.toUnsignedLong(v);
+        return mix64(mix64(seed) ^ pair);
+    }
+
     /** SplitMix64's finaliser. */
     public static long mix64(long z) {
         z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;

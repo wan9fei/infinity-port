@@ -15,13 +15,13 @@ record CubeRotation(int x, int y, int z) {
     }
 
     /** Local coordinates are dot products with the three rotated basis vectors. */
-    private record Axis(double x, double y, double z, double stride) {
+    record Axis(double x, double y, double z, double stride) {
         Axis(double x, double y, double z) {
             this(x, y, z, Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))));
         }
     }
 
-    private Axis[] axes() {
+    Axis[] axes() {
         double a = Math.toRadians(x), b = Math.toRadians(y), c = Math.toRadians(z);
         double sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
         double sc = Math.sin(c), cc = Math.cos(c);
@@ -35,7 +35,7 @@ record CubeRotation(int x, int y, int z) {
     /** X interval of the inverse-rotated cube on one scanline. The inner interval
      * subtracts the largest possible change from a single face step on each axis.
      * This is precisely the six-neighbour shell test, even at a compound angle. */
-    private static int span(Axis[] axes, int y, int z, double half, boolean interior, byte[] out, int at) {
+    static int span(Axis[] axes, int y, int z, double half, boolean interior, byte[] out, int at) {
         double low = -32, high = 32;
         for (Axis axis : axes) {
             double limit = half - (interior ? axis.stride : 0) - 1.0e-9;

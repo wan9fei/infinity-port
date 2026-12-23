@@ -109,6 +109,9 @@ public final class PlanTuning {
     // ---------------------------------------------------------------------------------------
 
     private static final String FEATURE_BALANCE = "feature.balanceFamilies";
+    private static final String VARIABLE_SHAPES = "feature.variableShapes";
+    private static final String WILD_FORMS = "feature.wildForms";
+    private static final String MEGA_NATURE = "feature.megaNature";
     private static final String SKY_FORMS = "feature.skyForms";
     private static final String FEATURE_COUNT_MIN = "feature.count.min";
     private static final String FEATURE_COUNT_MAX = "feature.count.max";
@@ -297,6 +300,12 @@ public final class PlanTuning {
         TuningSupport.define(FEATURE_BALANCE, "true",
                 "Share the old tree and fungus draws with shapes, letters and miscellaneous features."
                         + " Keep the original index weights instead by setting this to false.");
+        TuningSupport.define(VARIABLE_SHAPES, "true",
+                "Vary sizes of cubes and add rotated octahedra and ellipsoids in selected random biomes.");
+        TuningSupport.define(WILD_FORMS, "true",
+                "Enable the procedural floating and local natural forms in ordinary random dimensions.");
+        TuningSupport.define(MEGA_NATURE, "true",
+                "Allow extra giant natural formations and fractured columns in megastructure worlds.");
         TuningSupport.define(SKY_FORMS, "true",
                 "Enable the large sky sculptures and small biome-specific ornaments in ordinary random terrain.");
         TuningSupport.define(FEATURE_WEIGHT_STRUCTURE, "1",
@@ -640,6 +649,10 @@ public final class PlanTuning {
     public static boolean balanceFamilies() {
         return TuningSupport.flag(FEATURE_BALANCE, true);
     }
+
+    public static boolean variableShapes() { return TuningSupport.flag(VARIABLE_SHAPES, true); }
+    public static boolean wildForms() { return TuningSupport.flag(WILD_FORMS, true); }
+    public static boolean megaNature() { return TuningSupport.flag(MEGA_NATURE, true); }
 
     public static boolean skyForms() {
         return TuningSupport.flag(SKY_FORMS, true);

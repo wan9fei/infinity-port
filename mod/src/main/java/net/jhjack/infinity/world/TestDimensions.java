@@ -832,7 +832,7 @@ public final class TestDimensions {
 
     private static ResourceKey<Level> keyFor(String preset, TestOptions options) {
         String path = "test_" + preset + "_" + options.offsetTag() + options.tag()
-                + "_" + (SampleDimensions.MEGASTRUCTURE.equals(preset) ? "v23" : KEY_VERSION);
+                + "_" + (SampleDimensions.MEGASTRUCTURE.equals(preset) ? "v24" : KEY_VERSION);
         return ResourceKey.create(Registries.DIMENSION,
                 Identifier.fromNamespaceAndPath(InfinityMod.MOD_ID, path));
     }
