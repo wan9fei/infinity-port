@@ -588,6 +588,12 @@ public final class RandomFeatureFactory {
                     RandomSource.create(Seeds.of(oldBiomeId, i)), oldBiomeId, i);
             GenerationStep.Decoration step = STEP_MAP[ctx.random().nextInt(stepCount)];
             PlacedFeature feature = ctx.drawDecorated();
+            if (feature.feature().value() instanceof CharFeature glyph) {
+                // A scenic letter chooses its own surface and local density. Applying
+                // the arbitrary old 0..49 count / underground band again buries it.
+                feature = new PlacedFeature(Holder.direct(glyph.forBiome(oldBiomeId)), List.of());
+                step = STEP_MAP[stepCount - 1];
+            }
             plan.add(new Prepared(step, ctx.lastFeatureIndex(), ctx.lastDecoratorIndex(), feature));
         }
         return clampShapeCount(oldBiomeId, plan);
@@ -666,8 +672,6 @@ public final class RandomFeatureFactory {
             return new net.jhjack.infinity.worldgen.feature.glyph.WatermarkFeature(material, text,
                     orientation);
         }
-        char glyph = CharFeature.randomGlyph(random);
-        int orientation = random.nextInt(CharFeature.ORIENTATIONS);
-        return new CharFeature(material, glyph, orientation);
+        return CharFeature.scenic(material, random);
     }
 }

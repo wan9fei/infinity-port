@@ -10,10 +10,12 @@ public final class Megastructures {
     private final MountainField field;
     private final MegastructureMaterials materials;
     private final MegastructureBiomes biomes;
+    private final MegaLandforms landforms;
 
     Megastructures(long seed, NoiseGeneratorSettings settings, boolean randomized, ClimateBiomeSource climate) {
         var box = settings.noiseSettings();
         field = new MountainField(seed, box.minY(), box.height(), settings.seaLevel(), randomized);
+        landforms = new MegaLandforms(field);
         biomes = new MegastructureBiomes(climate);
         materials = new MegastructureMaterials(seed);
     }
@@ -39,6 +41,19 @@ public final class Megastructures {
         fixtures.finish();
     }
 
+    private void placeFormation(ChunkAccess chunk, int x0, int z0, BiomeManager manager,
+                                MegaLandforms.Sector sector) {
+        if (!sector.intersects(x0, z0)) return;
+        var window = biomes.window(x0, z0, manager, index -> materials.palette(sector.seed(), index, false));
+        var pos = new BlockPos.MutableBlockPos();
+        boolean airborne = sector.kind() != MegaLandforms.Kind.PILLARS;
+        sector.draw(field, x0, z0, (x, y, z, slot) -> {
+            pos.set(x, y, z);
+            if (airborne && !chunk.getBlockState(pos).isAir()) return;
+            chunk.setBlockState(pos, window.at(window.uniformColumn(x, z), x, y, z, slot));
+        });
+    }
+
     ChunkAccess place(ChunkAccess chunk, BiomeManager manager) {
         int x0 = chunk.getPos().getMinBlockX(), z0 = chunk.getPos().getMinBlockZ();
         if (field.height() == CityDistrict.HEIGHT) {
@@ -47,6 +62,9 @@ public final class Megastructures {
                 districtBlocks(chunk, district, x0, z0, manager);
                 return chunk;
             }
+            var cell = landforms.cell(x0, z0);
+            placeFormation(chunk, x0, z0, manager, cell.primary());
+            placeFormation(chunk, x0, z0, manager, cell.sky());
         }
         var site = MegastructureLayout.at(field, x0, z0);
         if (field.height() == CityDistrict.HEIGHT && site != null

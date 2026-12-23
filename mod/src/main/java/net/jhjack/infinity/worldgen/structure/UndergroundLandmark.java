@@ -38,21 +38,24 @@ public final class UndergroundLandmark extends Structure {
                     Structure.CODEC.fieldOf("delegate").forGetter(s -> s.delegate),
                     Biome.LIST_CODEC.fieldOf("biomes").forGetter(UndergroundLandmark::biomes),
                     Codec.STRING.xmap(LandmarkMode::valueOf, LandmarkMode::name)
-                            .optionalFieldOf("mode", LandmarkMode.UNDERGROUND).forGetter(s -> s.mode)
+                            .optionalFieldOf("mode", LandmarkMode.UNDERGROUND).forGetter(s -> s.mode),
+                    Codec.BOOL.optionalFieldOf("dense", false).forGetter(UndergroundLandmark::dense)
             ).apply(instance, UndergroundLandmark::new));
     public static final StructureType<UndergroundLandmark> TYPE = () -> CODEC;
     public static final ScopedValue<Integer> FLOOR = ScopedValue.newInstance();
 
     public static final ScopedValue<LandmarkMode> PLACEMENT = ScopedValue.newInstance();
     private final LandmarkMode mode;
+    private final boolean dense;
     private final Holder<Structure> delegate;
     private final String typeName;
     private volatile HolderSet<Biome> eligible;
 
-    public UndergroundLandmark(Holder<Structure> delegate, HolderSet<Biome> biomes, LandmarkMode mode) {
+    public UndergroundLandmark(Holder<Structure> delegate, HolderSet<Biome> biomes, LandmarkMode mode, boolean dense) {
         super(new StructureSettings(biomes, delegate.value().spawnOverrides(),
                 GenerationStep.Decoration.TOP_LAYER_MODIFICATION, TerrainAdjustment.NONE));
         this.mode = mode;
+        this.dense = dense;
         this.delegate = delegate;
         this.typeName = delegate.unwrapKey().orElseThrow().identifier().getPath();
         this.eligible = biomes;
@@ -61,11 +64,16 @@ public final class UndergroundLandmark extends Structure {
     /** New Infinity biomes are registered while the server is running. Publish an immutable snapshot. */
     public void updateBiomes(HolderSet<Biome> biomes) { eligible = biomes; }
 
+    public boolean dense() { return dense; }
     public LandmarkMode mode() { return mode; }
     public String typeName() { return typeName; }
     @Override public HolderSet<Biome> biomes() { return eligible; }
     @Override public StructureType<?> type() { return TYPE; }
-    @Override public BoundingBox adjustBoundingBox(BoundingBox b) { return b.inflatedBy(8, 12, 8); }
+    @Override public BoundingBox adjustBoundingBox(BoundingBox b) {
+        // A dense house never reaches a neighbouring chunk, including its one-block foundation.
+        if (dense && typeName.startsWith("village_")) return b.inflatedBy(1, 2, 1);
+        return b.inflatedBy(8, 12, 8);
+    }
 
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext ctx) {
@@ -77,7 +85,7 @@ public final class UndergroundLandmark extends Structure {
         var regional = generator.regionalLandmarks();
         var biome = ctx.biomeResolver().getNoiseBiome(QuartPos.fromBlock(x), 0, QuartPos.fromBlock(z));
         if (regional != null) {
-            if (!regional.accepts(biome, typeName, mode, ctx.chunkPos().x(), ctx.chunkPos().z())) {
+            if (!regional.accepts(biome, typeName, mode, dense, ctx.chunkPos().x(), ctx.chunkPos().z())) {
                 return Optional.empty();
             }
         } else if (mode != LandmarkMode.UNDERGROUND || !typeName.equals(UndergroundSites.choose(hash))
@@ -88,7 +96,8 @@ public final class UndergroundLandmark extends Structure {
 
         // Do not build a single template or sample a terrain column until the biome, grid,
         // variant and retention checks have all passed.
-        StructurePiecesBuilder pieces = RegionalPieces.build(typeName, delegate.value(), ctx);
+        StructurePiecesBuilder pieces = dense && typeName.startsWith("village_")
+                ? RegionalPieces.house(typeName, ctx) : RegionalPieces.build(typeName, delegate.value(), ctx);
         if (pieces == null || pieces.isEmpty()) return Optional.empty();
         var list = pieces.build().pieces();
         if (list.size() > 768) return Optional.empty();

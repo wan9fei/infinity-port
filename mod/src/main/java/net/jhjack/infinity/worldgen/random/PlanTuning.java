@@ -108,6 +108,8 @@ public final class PlanTuning {
     // feature.*
     // ---------------------------------------------------------------------------------------
 
+    private static final String FEATURE_BALANCE = "feature.balanceFamilies";
+    private static final String SKY_FORMS = "feature.skyForms";
     private static final String FEATURE_COUNT_MIN = "feature.count.min";
     private static final String FEATURE_COUNT_MAX = "feature.count.max";
     private static final String FEATURE_STEP_COUNT = "feature.step.count";
@@ -292,6 +294,11 @@ public final class PlanTuning {
                         + " above the pickIds count cannot add entries (documented limitation).");
         TuningSupport.define(FEATURE_MODERN_COUNT_MAX, "4",
                 "maximum number of 26.3 modern features (default 4).");
+        TuningSupport.define(FEATURE_BALANCE, "true",
+                "Share the old tree and fungus draws with shapes, letters and miscellaneous features."
+                        + " Keep the original index weights instead by setting this to false.");
+        TuningSupport.define(SKY_FORMS, "true",
+                "Enable the large sky sculptures and small biome-specific ornaments in ordinary random terrain.");
         TuningSupport.define(FEATURE_WEIGHT_STRUCTURE, "1",
                 "relative weight of the 17 1.16 structure-feature indices (0..16) in the post-draw"
                         + " index remap; 1 = uniform (pre-M39), all weights 1 = identity.");
@@ -628,6 +635,14 @@ public final class PlanTuning {
     public static int[] modernFeatureCountRange() {
         return TuningSupport.integerRange(FEATURE_MODERN_COUNT_MIN, 2, FEATURE_MODERN_COUNT_MAX, 4,
                 0, 23);
+    }
+
+    public static boolean balanceFamilies() {
+        return TuningSupport.flag(FEATURE_BALANCE, true);
+    }
+
+    public static boolean skyForms() {
+        return TuningSupport.flag(SKY_FORMS, true);
     }
 
     public static int featureWeightStructure() {

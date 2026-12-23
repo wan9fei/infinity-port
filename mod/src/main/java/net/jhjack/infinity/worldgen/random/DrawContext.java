@@ -210,6 +210,11 @@ public final class DrawContext {
         // stream is untouched (the remap uses its own SplitMix64 stream keyed by biome/draw/depth),
         // and with the default weights (all 1) the function is the identity.
         int index = PlanTuning.remapFeatureIndex(drawn, remapSalt());
+        if (FeatureBalance.canopy(index) && PlanTuning.balanceFamilies()) {
+            // Include the actual draw in the salt. Siblings share drawIndex and depth.
+            index = FeatureBalance.choose(index, remapSalt() ^ ((long) drawn << 32),
+                    PlanTuning.featureWeightShape() > 0);
+        }
         PlacedFeature feature = FeaturePalette.create(index, child());
         lastFeatureIndex = index;
         return feature;
@@ -252,6 +257,9 @@ public final class DrawContext {
         // M17: a column of a model-heavy material (glass pane, wall, flower pot, ...) repeated by a
         // count decorator is thousands of visible models per chunk. The material stays random (the
         // user explicitly wanted pane/vine columns), only that column's density is bounded.
+        if (depth == 0 && FeatureBalance.canopy(lastFeatureIndex) && PlanTuning.balanceFamilies()) {
+            outer = DecoratorPalette.clampCounts(outer, 6);
+        }
         if (depth == 0 && isModelHeavyColumn(inner.feature().value())) {
             int columnCap = configuredColumnModelMaxCount();
             if (columnCap > 0) {

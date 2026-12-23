@@ -8,6 +8,7 @@ import java.util.Objects;
 import net.jhjack.infinity.worldgen.RandomBiomeRegistry;
 import net.jhjack.infinity.worldgen.RandomStructureSelection;
 import net.jhjack.infinity.worldgen.random.Seeds;
+import net.jhjack.infinity.worldgen.random.PlanTuning;
 
 /** Immutable biome rules for the 26.3 built-in structures. All type names are bare vanilla paths. */
 public final class LandmarkProfiles {
@@ -112,10 +113,62 @@ public final class LandmarkProfiles {
         return Seeds.mix64(hash);
     }
 
-    public record Rule(String type, LandmarkMode mode, int chance) {
+    private static final List<String> HOUSE_STYLES = List.of("village_plains", "village_desert",
+            "village_savanna", "village_snowy", "village_taiga");
+
+    /** Dense starts must not share a placement with the sparse version in a neighbouring biome.
+     * Hold one extra grid per *active* variant. House plots contain one template, not a full
+     * vanilla village. Camps, portals and pyramids get a 32-block cell each. */
+    public static boolean denseVariant(String type, LandmarkMode mode) {
+        if (type.equals("desert_pyramid")) return mode == LandmarkMode.FLOATING;
+        return mode == LandmarkMode.SURFACE && (type.startsWith("abandoned_camp_")
+                || type.startsWith("ruined_portal") || type.startsWith("village_"));
+    }
+
+    public static int denseSpacing(String type) {
+        return type.startsWith("village_") ? 1 : 2;
+    }
+
+    /** One in eight nonempty vanilla draws (roughly one in ten biome profiles). Reuse
+     * the biome's slot budget, respect a zero portal weight and keep only one look of
+     * the featured family. A biome without any vanilla slots must stay empty. */
+    public static List<Rule> regionalRules(long dimensionSeed, String biomeKey) {
+        List<Rule> base = rules(dimensionSeed, biomeKey);
+        if (base.isEmpty()) return base;
+        long hash = Seeds.mix64(dimensionSeed ^ keySeed(biomeKey) ^ 0xe84c559b53a31317L);
+        if ((hash & 7) != 0) return base;
+        int variant = (int) (hash >>> 32);
+        String target = switch ((int) (hash >>> 3) & 3) {
+            case 0 -> pick(RandomStructureSelection.ABANDONED_CAMP_VARIANTS, variant);
+            case 1 -> pick(RandomStructureSelection.RUINED_PORTAL_VARIANTS, variant);
+            case 2 -> pick(HOUSE_STYLES, variant);
+            default -> "desert_pyramid";
+        };
+        if (target.startsWith("ruined_portal")
+                && PlanTuning.structureWeights().getOrDefault("ruinedPortal", 1) <= 0) return base;
+
+        var result = new ArrayList<>(base);
+        int familySalt = salt(target);
+        boolean found = result.removeIf(r -> salt(r.type()) == familySalt);
+        if (!found) result.remove(Math.floorMod(Seeds.mix64(hash), result.size()));
+        var mode = target.equals("desert_pyramid") ? LandmarkMode.FLOATING : LandmarkMode.SURFACE;
+        result.add(new Rule(target, mode, target.startsWith("village_") ? 85 : 100, true));
+        return List.copyOf(result);
+    }
+
+    private static String pick(List<String> names, int variant) {
+        return names.get(Math.floorMod(variant, names.size()));
+    }
+
+    public record Rule(String type, LandmarkMode mode, int chance, boolean dense) {
+        public Rule(String type, LandmarkMode mode, int chance) { this(type, mode, chance, false); }
+
+        public int spacing() { return dense ? denseSpacing(type) : LandmarkProfiles.spacing(type); }
+
         public Rule {
             grid(type);
             Objects.requireNonNull(mode);
+            if (dense && !denseVariant(type, mode)) throw new IllegalArgumentException("Unsupported dense start: " + type);
             if (chance < 0 || chance > 100) throw new IllegalArgumentException("chance: " + chance);
         }
 

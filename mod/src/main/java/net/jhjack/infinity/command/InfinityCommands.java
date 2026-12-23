@@ -2149,7 +2149,7 @@ public final class InfinityCommands {
                             case FLOATING -> "浮空";
                         };
                         entries.add(rule.type() + "/" + mode + "/" + rule.chance() + "%/"
-                                + net.jhjack.infinity.worldgen.structure.LandmarkProfiles.spacing(rule.type()) + "区块");
+                                + rule.spacing() + "区块" + (rule.dense() ? "（密铺）" : ""));
                     }
                     if (RandomBiomeRegistry.isGeneratedKey(key)
                             && GeneratedStructureRegistry.structureIds(Integer.parseInt(key.identifier().getPath()), true)

@@ -7,6 +7,7 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,11 +47,11 @@ import net.minecraft.world.level.levelgen.feature.Feature;
  * rotations) is reduced to the 8 orientations that matter visually: four standing planes and four
  * lying flat on the ground, each with the two mirror directions.
  *
- * <p>Like the original, placement is unconditional ({@code flag 3}) and the glyph hangs <b>below</b>
- * the anchor (row 0 at the anchor, row 7 seven blocks down); a glyph can therefore cut through
- * terrain, which is exactly the "scattered blocks spelling something" look.
+ * <p>Unbound glyphs (including nested selectors) keep the original anchor semantics. A top-level
+ * glyph bound by {@link #forBiome(int)} owns its placement, with upright letters resting on
+ * terrain and horizontal letters suspended above it. Old serialized entries remain unbound.
  */
-public record CharFeature(ShapeMaterial material, char glyph, int orientation) implements Feature {
+public record CharFeature(ShapeMaterial material, char glyph, int orientation, int biomeId) implements Feature {
 
     /** Orientation count: 4 standing (X-Y / Z-Y) + 4 flat (X-Z), two mirror directions each. */
     public static final int ORIENTATIONS = 8;
@@ -58,15 +59,43 @@ public record CharFeature(ShapeMaterial material, char glyph, int orientation) i
     public static final MapCodec<CharFeature> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     ShapeMaterial.CODEC.fieldOf("material").forGetter(CharFeature::material),
                     Codec.INT.fieldOf("glyph").forGetter(feature -> (int) feature.glyph()),
-                    Codec.INT.fieldOf("orientation").forGetter(CharFeature::orientation)
-            ).apply(instance, (state, glyph, orientation) ->
-                    new CharFeature(state, (char) (int) glyph, orientation)));
+                    Codec.INT.fieldOf("orientation").forGetter(CharFeature::orientation),
+                    Codec.INT.optionalFieldOf("biome_id", -1).forGetter(CharFeature::biomeId)
+            ).apply(instance, (state, glyph, orientation, biomeId) ->
+                    new CharFeature(state, (char) (int) glyph, orientation, biomeId)));
 
     /** Glyph bitmaps in file order; {@code LinkedHashMap} keeps the random pick deterministic. */
     private static final Map<Character, byte[]> GLYPHS = loadGlyphs();
     private static final List<Character> GLYPH_KEYS = List.copyOf(GLYPHS.keySet());
     /** Fallback bitmap: the replacement character, as in the original. */
     private static final byte[] REPLACEMENT = GLYPHS.getOrDefault('\uFFFD', new byte[8]);
+    private static final List<Character> VISIBLE = GLYPH_KEYS.stream()
+            .filter(c -> GlyphField.legible(bitmap(c))).toList();
+    private static final String FAMILIAR = "0123456789ΣΔΘΦΨΩαβγλπ∞#%&@+×♥8β";
+
+    public CharFeature(ShapeMaterial material, char glyph, int orientation) {
+        this(material, glyph, orientation, -1);
+    }
+
+    /** Bias one third of the draws towards familiar silhouettes, retaining the full legible font. */
+    public static CharFeature scenic(ShapeMaterial material, RandomSource random) {
+        // Draw one code point and one orientation, just as for the original decorator stream.
+        int n = Math.max(1, VISIBLE.size());
+        int roll = random.nextInt(3 * FAMILIAR.length() * n);
+        char glyph = roll < FAMILIAR.length() * n ? FAMILIAR.charAt(roll / n)
+                : VISIBLE.isEmpty() ? '\uFFFD' : VISIBLE.get(roll % n);
+        return new CharFeature(material, glyph, random.nextInt(ORIENTATIONS));
+    }
+
+    /** Bind only the final, top-level occurrence. Selector children retain their own decorators. */
+    public CharFeature forBiome(int id) {
+        return new CharFeature(material, glyph, orientation, id);
+    }
+
+    /** 1 = sparse, 2 = one per chunk, 3 = dense (up to four). Fixed for a biome's field. */
+    public int density() {
+        return GlyphField.density(biomeId, glyph);
+    }
 
     public CharFeature {
         if (material == null) {
@@ -85,6 +114,7 @@ public record CharFeature(ShapeMaterial material, char glyph, int orientation) i
     @Override
     public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random,
                          BlockPos origin) {
+        if (biomeId >= 0) return GlyphField.place(this, level, random, origin);
         placeGlyph(level, origin, bitmap(glyph), orientation, material, random);
         return true;
     }
@@ -226,9 +256,7 @@ public record CharFeature(ShapeMaterial material, char glyph, int orientation) i
                 } catch (java.io.EOFException end) {
                     break;
                 }
-                if (data.read(bytes) != 8) {
-                    break;
-                }
+                data.readFully(bytes);
                 glyphs.put(code, bytes);
             }
         } catch (IOException e) {
@@ -236,7 +264,8 @@ public record CharFeature(ShapeMaterial material, char glyph, int orientation) i
             return Map.of();
         }
         InfinityMod.LOGGER.info("[char] loaded {} glyph bitmap(s)", glyphs.size());
-        return Map.copyOf(glyphs);
+        // Map.copyOf randomizes iteration order between JVM launches.
+        return Collections.unmodifiableMap(glyphs);
     }
 
     /** All loaded code points, in file order (tests / diagnostics). */

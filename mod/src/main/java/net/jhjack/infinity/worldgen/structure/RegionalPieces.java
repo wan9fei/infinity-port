@@ -4,6 +4,11 @@ import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.pools.EmptyPoolElement;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.block.Blocks;
@@ -26,6 +31,34 @@ public final class RegionalPieces {
     public static final ScopedValue<NoiseColumn> MODEL = ScopedValue.newInstance();
 
     private RegionalPieces() {}
+
+    /** Pick one building from the actual house pool. Never expand its roads or spawn a
+     * village's worth of entities per plot. Each rotated house fits in its own chunk,
+     * with at least a block of clearance on all four boundaries. */
+    static StructurePiecesBuilder house(String type, Structure.GenerationContext ctx) {
+        var id = Identifier.withDefaultNamespace("village/" + type.substring("village_".length()) + "/houses");
+        var pool = ctx.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL).getValue(id);
+        if (pool == null || pool.size() == 0) return null;
+        var templates = ctx.structureTemplateManager();
+        var random = ctx.random();
+        for (int i = 0; i < 5; i++) {
+            var house = pool.getRandomTemplate(random);
+            if (house == EmptyPoolElement.INSTANCE) continue;
+            var rotation = Rotation.getRandom(random);
+            var bounds = house.getBoundingBox(templates, BlockPos.ZERO, rotation);
+            int width = bounds.getXSpan(), depth = bounds.getZSpan();
+            if (width > 14 || depth > 14) continue;
+            int x = ctx.chunkPos().getMinBlockX() + 1 + random.nextInt(15 - width);
+            int z = ctx.chunkPos().getMinBlockZ() + 1 + random.nextInt(15 - depth);
+            var origin = new BlockPos(x - bounds.minX(), PLANE, z - bounds.minZ());
+            var result = new StructurePiecesBuilder();
+            result.addPiece(new PoolElementStructurePiece(templates, house, origin,
+                    house.getGroundLevelDelta(), rotation, house.getBoundingBox(templates, origin, rotation),
+                    LiquidSettings.IGNORE_WATERLOGGING));
+            return result;
+        }
+        return null;
+    }
 
     static StructurePiecesBuilder build(String name, Structure delegate, Structure.GenerationContext ctx) {
         int x = ctx.chunkPos().getMinBlockX(), z = ctx.chunkPos().getMinBlockZ();

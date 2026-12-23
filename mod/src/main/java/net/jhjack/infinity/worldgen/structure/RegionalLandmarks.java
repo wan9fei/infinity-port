@@ -29,14 +29,14 @@ public final class RegionalLandmarks {
         for (var biome : biomes) {
             var key = biome.unwrapKey();
             if (key.isEmpty()) continue;
-            var rules = LandmarkProfiles.rules(seed, key.get().identifier().toString());
+            var rules = LandmarkProfiles.regionalRules(seed, key.get().identifier().toString());
             profiles.put(biome, rules);
-            for (var r : rules) active.add(setName(r.type(), r.mode()));
+            for (var r : rules) active.add(setName(r.type(), r.mode(), r.dense()));
         }
     }
 
-    public static String setName(String type, LandmarkMode mode) {
-        return "regional_" + mode.name().toLowerCase(Locale.ROOT) + "_" + type;
+    public static String setName(String type, LandmarkMode mode, boolean dense) {
+        return (dense ? "regional_dense_" : "regional_") + mode.name().toLowerCase(Locale.ROOT) + "_" + type;
     }
 
     public List<LandmarkProfiles.Rule> rules(Holder<Biome> biome) {
@@ -44,12 +44,12 @@ public final class RegionalLandmarks {
     }
 
     /** Variants of one family share a grid. Break a tie once, before sampling any heights. */
-    public boolean accepts(Holder<Biome> biome, String type, LandmarkMode mode, int cx, int cz) {
+    public boolean accepts(Holder<Biome> biome, String type, LandmarkMode mode, boolean dense, int cx, int cz) {
         int salt = LandmarkProfiles.salt(type);
         LandmarkProfiles.Rule winner = null;
         long priority = Long.MIN_VALUE;
         for (var r : rules(biome)) {
-            if (LandmarkProfiles.salt(r.type()) != salt || !r.accepts(seed, cx, cz)) continue;
+            if (r.dense() != dense || LandmarkProfiles.salt(r.type()) != salt || !r.accepts(seed, cx, cz)) continue;
             long score = Seeds.mix64(seed ^ (cx * 341873128712L + cz * 132897987541L) ^ r.type().hashCode());
             if (winner == null || score > priority) {
                 priority = score;

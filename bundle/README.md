@@ -1,16 +1,16 @@
 # JH∞Infinity 整合包
 
-整合包 0.1.15 使用 Gameplay 0.9.48。要启用 164 项综合进度池，请先按[任务设置说明](../gameplay/BINGO.md)在服务器为当前世界准备本地条件包。
+整合包 0.1.16 使用 Gameplay 0.9.48。要启用 164 项综合进度池，请先按[任务设置说明](../gameplay/BINGO.md)在服务器为当前世界准备本地条件包。
 
-**客户端**使用 `Client-JH-Infinity-0.1.15+mc26.3.jar`。其中原样收录了小布丁 (BingKKni) 的 [NoLoadingScreen](https://github.com/BingKKni/NoLoadingScreen) 1.3.2，采用[原项目许可证](https://github.com/BingKKni/NoLoadingScreen/blob/v1.3.2/LICENSE)。
+**客户端**使用 `Client-JH-Infinity-0.1.16+mc26.3.jar`。其中原样收录了小布丁 (BingKKni) 的 [NoLoadingScreen](https://github.com/BingKKni/NoLoadingScreen) 1.3.2，采用[原项目许可证](https://github.com/BingKKni/NoLoadingScreen/blob/v1.3.2/LICENSE)。
 
-**专用服务器**使用 `JH-Infinity-0.1.15+mc26.3.jar` 或同内容的 `JH∞Infinity-0.1.15+mc26.3.jar`。服务端无需安装 NoLoadingScreen。想保留原版加载画面的客户端也可以使用这一版。
+**专用服务器**使用 `JH-Infinity-0.1.16+mc26.3.jar` 或同内容的 `JH∞Infinity-0.1.16+mc26.3.jar`。服务端无需安装 NoLoadingScreen。想保留原版加载画面的客户端也可以使用这一版。
 
 安装 Minecraft 26.3、Java 25、Fabric Loader 0.20.1 或更高版本及相应的 Fabric API。每个实例只在 `mods/` 里放一份整合包。请移除以下组件的重复副本。两份包均内置 `gameplay/datapacks/infinity-bingo.zip` 的数据，无需放入世界目录。
 
 | 组件 | 版本 | 使用范围 |
 | --- | --- | --- |
-| Infinity Port | 0.1.9+mc26.3 | 两份包 |
+| Infinity Port | 0.1.10+mc26.3 | 两份包 |
 | Infinity Gameplay | 0.9.48 | 两份包 |
 | Relay Survival | 1.52.0 | 两份包 |
 | Yet Another Minecraft Bingo | 2.15.1+mc26.3 | 两份包 |
@@ -28,11 +28,11 @@
 按 [构建说明](../docs/BUILD.md) 用 Gradle 构建本仓库的 `mod`、`gameplay` 和相邻仓库的 `relay-survival`。准备 `gameplay/run/mods/bingo-2.15.1+mc26.3.jar` 和 `bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar`。在仓库根目录运行以下任一命令。
 
 ```powershell
-./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.15+mc26.3.jar -WriteChecksums
+./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.16+mc26.3.jar -WriteChecksums
 ```
 
 ```sh
-python3 bundle/build_bundle.py --client-output bundle/dist/Client-JH-Infinity-0.1.15+mc26.3.jar --write-checksums
+python3 bundle/build_bundle.py --client-output bundle/dist/Client-JH-Infinity-0.1.16+mc26.3.jar --write-checksums
 ```
 
 不指定客户端输出路径时只构建原有五组件整合包，无需下载 NoLoadingScreen。指定后，脚本从 [v1.3.2 官方发布页](https://github.com/BingKKni/NoLoadingScreen/releases/tag/v1.3.2) 获取 Fabric 26.3 原包，校验 SHA-256，再原样嵌套。离线构建可将原件放到 `bundle/work/NoLoadingScreen-1.3.2-Fabric-26.3.jar`。缓存同样需要通过校验。

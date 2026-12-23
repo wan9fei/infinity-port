@@ -95,6 +95,68 @@ class LandmarkProfilesTest {
         assertTrue(campChances.stream().anyMatch(chance -> chance >= 90));
     }
 
+    @Test void denseProfilesAreRareDeterministicAndHaveOneFamilyWithinTheExistingBudget() {
+        var counts = new HashMap<Integer, Integer>();
+        int featured = 0;
+        for (int id = 0; id < 10000; id++) {
+            String key = "_generated:" + id;
+            var draw = rules(5600263L, key);
+            var actual = regionalRules(5600263L, key);
+            assertTrue(actual.size() <= draw.size());
+            var dense = actual.stream().filter(Rule::dense).toList();
+            if (dense.isEmpty()) {
+                assertEquals(draw, actual);
+                continue;
+            }
+            assertEquals(1, dense.size());
+            var rule = dense.getFirst();
+            int family = salt(rule.type());
+            assertEquals(1, actual.stream().filter(r -> salt(r.type()) == family).count());
+            assertEquals(actual, regionalRules(5600263L, key));
+            assertNotEquals(RegionalLandmarks.setName(rule.type(), rule.mode(), false),
+                    RegionalLandmarks.setName(rule.type(), rule.mode(), true));
+            counts.merge(family, 1, Integer::sum);
+            featured++;
+        }
+        assertTrue(featured >= 900 && featured <= 1200, counts.toString());
+        assertEquals(4, counts.size());
+        assertTrue(counts.values().stream().allMatch(n -> n >= 200 && n <= 340), counts.toString());
+    }
+
+    @Test void denseGridsAreSeparateFromOrdinaryStructuresAndHonourDisabledContent() {
+        // Real generator seeds and single-biome keys from four illustrative dimension plans.
+        var samples = List.of(
+                new Rule("abandoned_camp_dappled_forest", LandmarkMode.SURFACE, 100, true),
+                new Rule("ruined_portal_mountain", LandmarkMode.SURFACE, 100, true),
+                new Rule("village_taiga", LandmarkMode.SURFACE, 85, true),
+                new Rule("desert_pyramid", LandmarkMode.FLOATING, 100, true));
+        long[] seeds = {-1206893942L, -1395100400L, -504110837L, -1720034010L};
+        String[] keys = {"_generated:1439139957", "minecraft:stony_peaks", "_generated:552584379",
+                "_generated:1943820550"};
+        for (int i = 0; i < samples.size(); i++) {
+            var sample = samples.get(i);
+            assertTrue(regionalRules(seeds[i], keys[i]).contains(sample), sample.type());
+            assertTrue(sample.spacing() < spacing(sample.type()));
+            int accepted = 0;
+            for (int x = -16; x < 16; x += sample.spacing()) {
+                for (int z = -16; z < 16; z += sample.spacing()) {
+                    if (sample.accepts(seeds[i], x, z)) accepted++;
+                }
+            }
+            if (sample.type().startsWith("village_")) {
+                assertTrue(accepted > 800 && accepted <= 935, Integer.toString(accepted));
+            } else {
+                assertEquals(256, accepted);
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () ->
+                new Rule("ancient_city", LandmarkMode.SURFACE, 100, true));
+        TuningSupport.override("structure.weight.ruinedPortal", 0);
+        assertFalse(regionalRules(seeds[1], keys[1]).contains(samples.get(1)));
+        TuningSupport.override("structure.all.count.max", 0);
+        for (int i = 0; i < samples.size(); i++) assertTrue(regionalRules(seeds[i], keys[i]).isEmpty());
+    }
+
     @Test void candidateAcceptanceIsRepeatableAndIndependentOfChunkVisitOrder() {
         String type = "abandoned_camp_bamboo_jungle";
         var mode = LandmarkMode.FLOATING;

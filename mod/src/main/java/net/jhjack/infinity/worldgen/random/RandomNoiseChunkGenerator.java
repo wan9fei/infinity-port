@@ -535,6 +535,12 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         });
         var cities = monuments;
         if (cities != null) return terrain.thenApply(result -> cities.place(result, biomeManager));
+        if (!packedVoid() && (!linePlane() || linePlaneDecoration) && PlanTuning.skyForms()
+                && getBiomeSource() instanceof ClimateBiomeSource source) {
+            var noise = settings.value().noiseSettings();
+            return terrain.thenApply(result -> SkyForms.decorate(result, source, seed, generatorType,
+                    noise.minY(), noise.height(), settings.value().seaLevel()));
+        }
         return terrain;
     }
 
@@ -564,6 +570,10 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
         // The upward-facing height map of a reflected world ends at the build limit.
         if (!inverted()) {
             OncePerChunkFeature.decorate(() -> super.applyBiomeDecoration(level, chunk, structures));
+            if (!megastructure() && !packedVoid() && (!linePlane() || linePlaneDecoration)
+                    && PlanTuning.skyForms()) {
+                net.jhjack.infinity.worldgen.feature.MicroLandforms.place(level, chunk, seed);
+            }
         }
     }
 

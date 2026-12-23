@@ -34,7 +34,8 @@ public final class UndergroundChamber {
         }
         // Keep the tower and dig site embedded even when its floor is hanging in the sky.
         // Floating buildings get a shallow footprint instead of columns down to minY.
-        if (buried || landmark.mode() == LandmarkMode.FLOATING
+        if (buried || (landmark.dense() && type.startsWith("village_"))
+                || landmark.mode() == LandmarkMode.FLOATING
                 && (type.startsWith("abandoned_camp_") || type.startsWith("village_")
                 || type.endsWith("_pyramid") || type.equals("pillager_outpost") || type.equals("igloo"))) {
             foundationSlice(level, generator, pieces, floor, clip, pos, buried);

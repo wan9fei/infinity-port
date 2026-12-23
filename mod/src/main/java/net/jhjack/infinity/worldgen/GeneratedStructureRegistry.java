@@ -314,12 +314,20 @@ public final class GeneratedStructureRegistry {
                 var delegate = structures.get(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(name)));
                 if (delegate.isEmpty()) continue;
                 for (var mode : LandmarkMode.values()) {
-                    String path = RegionalLandmarks.setName(name, mode);
+                    String path = RegionalLandmarks.setName(name, mode, false);
                     var key = ResourceKey.create(Registries.STRUCTURE, InfinityMod.id(
                             mode == LandmarkMode.UNDERGROUND ? "underground_" + name : path));
                     variants.put(key, ResourceKey.create(Registries.STRUCTURE_SET, InfinityMod.id(path)));
                     if (!structures.containsKey(key)) {
-                        additions.put(key, new UndergroundLandmark(delegate.get(), eligible, mode));
+                        additions.put(key, new UndergroundLandmark(delegate.get(), eligible, mode, false));
+                    }
+                    if (LandmarkProfiles.denseVariant(name, mode)) {
+                        var denseId = InfinityMod.id(RegionalLandmarks.setName(name, mode, true));
+                        var denseKey = ResourceKey.create(Registries.STRUCTURE, denseId);
+                        variants.put(denseKey, ResourceKey.create(Registries.STRUCTURE_SET, denseId));
+                        if (!structures.containsKey(denseKey)) {
+                            additions.put(denseKey, new UndergroundLandmark(delegate.get(), eligible, mode, true));
+                        }
                     }
                 }
             }
@@ -338,8 +346,10 @@ public final class GeneratedStructureRegistry {
                 }
                 var id = variant.getValue();
                 if (structureSets.containsKey(id)) continue;
-                var spread = new RandomSpreadStructurePlacement(LandmarkProfiles.spacing(name),
-                        LandmarkProfiles.separation(name), RandomSpreadType.LINEAR, LandmarkProfiles.salt(name));
+                int spacing = landmark.dense() ? LandmarkProfiles.denseSpacing(name) : LandmarkProfiles.spacing(name);
+                int separation = landmark.dense() ? spacing - 1 : LandmarkProfiles.separation(name);
+                var spread = new RandomSpreadStructurePlacement(spacing, separation,
+                        RandomSpreadType.LINEAR, LandmarkProfiles.salt(name));
                 grids.put(id, new StructureSet(List.of(StructureSet.entry(wrapper)), spread));
                 if (STRONGHOLD_MODERN_ID.equals(name)) StrongholdEyeTag.add(structures, wrapper);
             }

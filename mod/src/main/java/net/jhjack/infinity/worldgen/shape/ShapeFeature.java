@@ -12,6 +12,8 @@ import net.jhjack.infinity.InfinityConfig;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.server.RandomDimensions;
 import net.jhjack.infinity.worldgen.feature.DecorationTargetTest;
+import net.jhjack.infinity.worldgen.random.RandomNoiseChunkGenerator;
+import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
@@ -56,9 +58,10 @@ import net.minecraft.world.level.levelgen.feature.Feature;
  * "seconds to build, then 1 TPS" the user reported. See {@link ShapeCost} for the measured table.
  *
  * <p>The 26.3 entry point ({@link #place(WorldGenLevel, ChunkGenerator, RandomSource, BlockPos)})
- * therefore stops writing after {@code shapeMaxBlocks} blocks (default
- * {@link ShapeCost#DEFAULT_MAX_BLOCKS}) and logs one WARN per dimension the first time it clips. The
- * cap only removes <b>writes</b>: the material RNG is still drawn for every candidate position, so the
+ * therefore limits writes to {@code shapeMaxBlocks} blocks (default
+ * {@link ShapeCost#DEFAULT_MAX_BLOCKS}). Random cubes fit their full geometry inside that budget
+ * before placement. Other shapes log one WARN per dimension the first time they clip.
+ * The material RNG is still drawn for every original candidate position, so the
  * stream — and with it every later feature of the same chunk — stays bit-for-bit identical to the
  * uncapped run. {@code -Dinfinity.shapeMaxBlocks=0} restores 20w14's unlimited cost.
  *
@@ -152,10 +155,8 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
     /**
      * The body with a block-write cap.
      *
-     * <p>{@code maxBlocks <= 0} writes everything (20w14 behaviour). The cap only affects
-     * {@code setBlock}: the material draw happens for every surviving candidate in the original
-     * iteration order, so the RNG stream does not depend on the cap and two runs with different caps
-     * place exactly the same blocks up to the cut-off.
+     * <p>{@code maxBlocks <= 0} disables the cap. Material draws always preserve the original
+     * stream length. Random cubes may shrink to fit the cap, keeping all six faces intact.
      *
      * @param maxBlocks maximum number of block writes for this one placement, or
      *                  {@link ShapeCost#NO_CAP}
@@ -182,6 +183,11 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
         boolean clipped = false;
         int minY = level.getMinY();
         int maxY = minY + level.getHeight();
+        if (randomWorld && metric == ShapeMetric.CHESSBOARD && extent <= 15
+                && level.getLevel().getChunkSource().getGenerator() instanceof RandomNoiseChunkGenerator generator) {
+            placeCube(level, random, origin, material, 2 * extent - 1, optimize, maxBlocks, generator.seed());
+            return;
+        }
         // Original iteration order: x fastest, then y, then z (BlockPos.betweenClosed in 1.16).
         for (int dz = -extent; dz <= extent; dz++) {
             for (int dy = -extent; dy <= extent; dy++) {
@@ -211,25 +217,82 @@ public record ShapeFeature(ShapeMaterial material, ShapeMetric metric, float rad
                         clipped = true;
                         continue;
                     }
-                    if (level instanceof net.minecraft.server.level.WorldGenRegion region
-                            && !region.isWithinWriteZone(pos)) continue;
-                    if (randomWorld || state.isAir()) {
-                        BlockState existing = level.getBlockState(pos);
-                        if (randomWorld && !DecorationTargetTest.canReplace(existing)) continue;
-                        if (state.isAir()) {
-                            // Air is a real material choice. Skip the no-op of clearing air.
-                            if (existing.isAir()) continue;
-                            state = Blocks.AIR.defaultBlockState();
-                        }
-                    }
-                    level.setBlock(pos, state, 3);
-                    written++;
+                    if (write(level, pos, state, randomWorld)) written++;
                 }
             }
         }
         if (clipped) {
             reportClip(level, metric, radius, maxBlocks, written);
         }
+    }
+
+    private static boolean write(WorldGenLevel level, BlockPos pos, BlockState state, boolean randomWorld) {
+        if (level instanceof WorldGenRegion region && !region.isWithinWriteZone(pos)) return false;
+        if (randomWorld || state.isAir()) {
+            BlockState existing = level.getBlockState(pos);
+            if (randomWorld && !DecorationTargetTest.canReplace(existing)) return false;
+            if (state.isAir()) {
+                if (existing.isAir()) return false;
+                state = Blocks.AIR.defaultBlockState();
+            }
+        }
+        level.setBlock(pos, state, 3);
+        return true;
+    }
+
+    /** Random cubes shrink as a whole instead of truncating a scan mid-face. The host
+     * biome decides whether to tilt. Each origin then gets independent X/Y/Z angles. */
+    private static void placeCube(WorldGenLevel level, RandomSource random, BlockPos origin,
+                                  ShapeMaterial material, int side, boolean shell, int cap, long seed) {
+        int minY = level.getMinY(), maxY = level.getMaxY();
+        int low = Math.max(minY, origin.getY() - side / 2);
+        int high = Math.min(maxY, origin.getY() + side / 2);
+        if (high < low) return;
+        int volume = side * side * (high - low + 1);
+        int inner = Math.max(0, side - 2);
+        int budget = shell ? volume - inner * inner * Math.max(0, high - low - 1) : volume;
+        if (ShapeCost.capped(cap)) budget = Math.min(budget, cap);
+
+        int x = origin.getX(), z = origin.getZ(), y = Math.clamp(origin.getY(), minY, maxY);
+        int x0 = x - 32, z0 = z - 32, width = 65;
+        if (level instanceof WorldGenRegion region) {
+            if (!region.isWithinWriteZone(origin)) {
+                skipDraws(material, random, origin, volume);
+                return;
+            }
+            // 26.3 write zones are squares. Use at most the centre chunk and its first ring.
+            int edge = region.getCenter().getMinBlockX();
+            int border = region.isWithinWriteZone(new BlockPos(edge - 1, y, z)) ? 16 : 0;
+            x0 = edge - border;
+            z0 = region.getCenter().getMinBlockZ() - border;
+            width = 16 + 2 * border;
+        }
+        int biome = level.getBiome(new BlockPos(x, y, z)).unwrapKey()
+                .map(key -> key.identifier().hashCode()).orElse(0);
+        var orientation = CubeRotation.forSite(seed, biome, origin.asLong());
+        int maxExtent = (Math.min(width, level.getHeight()) - 1) / 2;
+        var raster = orientation.fit(side, volume, budget, shell, maxExtent);
+        int r = raster.extent();
+        int cx = Math.clamp(x, x0 + r, x0 + width - 1 - r);
+        int cy = Math.clamp(y, minY + r, maxY - r);
+        int cz = Math.clamp(z, z0 + r, z0 + width - 1 - r);
+        raster.visit((dx, dy, dz, inside) -> {
+            if (inside) {
+                skipDraws(material, random, origin, 1);
+                return;
+            }
+            BlockPos pos = new BlockPos(cx + dx, cy + dy, cz + dz);
+            BlockState state = material.stateAt(random, pos);
+            if (shell) state = ShapeMaterial.shapeOptimizeFallback(material, state);
+            write(level, pos, state, true);
+        });
+        // Keep downstream features on their original stream even if fitting reduced the volume.
+        skipDraws(material, random, origin, volume - raster.volume());
+    }
+
+    private static void skipDraws(ShapeMaterial material, RandomSource random, BlockPos origin, int count) {
+        if (material instanceof ShapeMaterial.Constant || material instanceof ShapeMaterial.Rainbow) return;
+        for (int i = 0; i < count; i++) material.stateAt(random, origin);
     }
 
     /**
