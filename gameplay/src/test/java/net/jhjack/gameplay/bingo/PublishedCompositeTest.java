@@ -52,7 +52,7 @@ class PublishedCompositeTest {
             var ctor = entry.getConstructor(String.class, loader.loadClass(base + "ObjectiveData"), Set.class, int.class, int.class);
             String id = "infinity_bingo:rand_some_8_16";
             Object raw = ctor.newInstance(id, data, Set.of("minecraft:clay_ball"), 1, 1);
-            var rewrite = loader.loadClass(CompositeGoalRandomizer.class.getName()).getMethod("rewrite", String.class, Object.class, Random.class, double.class, int.class, int.class);
+            var rewrite = loader.loadClass(CompositeGoalRandomizer.class.getName()).getMethod("rewrite", String.class, Object.class, Random.class, double.class, int.class, int.class, int.class, int.class);
             Object ten = roll(rewrite, id, raw, 2);
             Object eleven = roll(rewrite, id, raw, 3);
             assertEquals(10, entry.getMethod("getValueMin").invoke(ten));
@@ -64,7 +64,7 @@ class PublishedCompositeTest {
             var draws = new java.util.concurrent.atomic.AtomicInteger();
             assertNull(rewrite.invoke(null, id, restored, new Random(123) {
                 @Override protected int next(int bits) { draws.incrementAndGet(); return super.next(bits); }
-            }, 0.2, 1, 12));
+            }, 0.2, 1, 12, 3, 5));
             assertEquals(0, draws.get(), "must not reroll published members or threshold");
             assertEquals(10, entry.getMethod("getValueMin").invoke(restored));
         }
@@ -76,7 +76,7 @@ class PublishedCompositeTest {
                 if (initial) { initial = false; assertEquals(9, bound); return first; }
                 return super.nextInt(bound);
             }
-        }, 0.2, 1, 12);
+        }, 0.2, 1, 12, 3, 5);
         assertNotNull(r);
         return r.getClass().getMethod("objective").invoke(r);
     }

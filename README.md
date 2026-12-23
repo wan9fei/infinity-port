@@ -16,7 +16,7 @@
 | 目录 | 内容 |
 | --- | --- |
 | [`mod/`](mod/) | 主模组 **infinity 0.1.9+mc26.3**：20w14∞ 语义移植（书→传送门、确定性维度、43 个硬编码彩蛋维度、`/infinity` 命令、随机世界生成、性能守卫等） |
-| [`gameplay/`](gameplay/) | 玩法子模组 **infinity-gameplay 0.9.42**：随机维度 Bingo、单人切换维度计时、奖励箱、配方解锁、`/gameplay defaults` 等（可选集成 relay-survival / Yet Another Bingo） |
+| [`gameplay/`](gameplay/) | 玩法子模组 **infinity-gameplay 0.9.48**：随机维度 Bingo、单人切换维度计时、奖励箱、配方解锁、`/gameplay defaults` 等（可选集成 relay-survival / Yet Another Bingo） |
 | [`bundle/`](bundle/) | 单 jar 整合包打包脚本：把 `infinity + gameplay + relay-survival + bingo + Ping Wheel` 以 Fabric 嵌套 jar（JiJ）形式打成一个可分发 jar，并内嵌 `infinity-bingo` 数据包 |
 
 `relay-survival`（接力生存）是**独立开源仓库**：<https://github.com/wan9fei/relay-survival>，不在本仓库内；本仓库只把它作为可选编译期/运行期依赖。
@@ -25,6 +25,7 @@
 
 - **无限维度 / 确定性世界**：`/infinity goto <文本|数字id>`；书与笔写下地址丢进下界传送门，即可进入对应维度；同一 id 永远生成同一个世界。
 - **20w14∞ 内容移植**：随机维度（surface / caves / floating / void / flat…）、随机方块调色板、随机群系气候、雾色/天空色、结构/矿物/地物随机化；43 个硬编码彩蛋维度按原版语义复刻。
+- **Bingo 任务**　可选固定格数或逐格独立概率。进度池由服端本地准备，见[任务与设置](gameplay/BINGO.md)。
 - **配方查看器**　支持 REI 和 JEI。Gameplay 0.9.42 修复 REI 专用服酿造显示，JEI 可查询 19 条静态配方，另有 2 条配方随 Bingo 卡种子刷新。见[安装说明](gameplay/README.md#jei-与-rei)。
 - **玩法整合**：
   - 随机维度 + Bingo（配合 [Yet Another Minecraft Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 与 `infinity-bingo` 数据包）；
@@ -52,7 +53,7 @@
 1. 安装 Fabric Loader 0.20.1+ 与 Fabric API 0.165.2+26.3（Minecraft 26.3）。
 2. 把构建出的 jar 放进 `mods/`：
    - 只想要一个文件：使用整合包 `bundle`（同时加载五个模组，见 `bundle/README`）；
-   - 或分别安装 `infinity-0.1.9+mc26.3.jar` / `infinity-gameplay-0.9.42.jar`（玩法需要时再加 relay、Bingo）。
+   - 或分别安装 `infinity-0.1.9+mc26.3.jar` / `infinity-gameplay-0.9.48.jar`（玩法需要时再加 relay、Bingo）。
 3. 新建世界（默认生成器即可），拿一本**书与笔**写下地址文本，保存后丢进下界传送门。
 4. 常用命令：`/infinity goto <文本或id>`、`/infinity list`、`/infinity info <id>`。
 
@@ -85,14 +86,14 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.52.0.jar
 ```
 
-产物：`gameplay/build/libs/infinity-gameplay-0.9.42.jar`。
+产物：`gameplay/build/libs/infinity-gameplay-0.9.48.jar`。
 
 ### 单 jar 整合包
 
 `bundle/build-bundle.ps1` 需要 Windows PowerShell 和 Python 3.10+，以及五个输入 jar（主模组、gameplay、Relay、Bingo 和 Ping Wheel）以及 `gameplay/datapacks/infinity-bingo.zip`：
 
 ```powershell
-./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.9+mc26.3.jar -WriteChecksums
+./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.15+mc26.3.jar -WriteChecksums
 ```
 
 默认从各 `build/libs/` 与同级 `relay-survival/` 取输入；可用参数覆盖路径。输出在 `bundle/dist/`，命名含 `∞` 字符，详见 [bundle/README.md](bundle/README.md) 与 [docs/BUILD.md](docs/BUILD.md)。

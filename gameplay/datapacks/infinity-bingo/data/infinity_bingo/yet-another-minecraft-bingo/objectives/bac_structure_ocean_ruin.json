@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/structure/ocean_ruin",
+    "display": {
+        "item": "minecraft:suspicious_gravel",
+        "name": {
+            "text": "找到海底废墟"
+        },
+        "lore": [
+            {
+                "text": "靠近实际结构部件即可，地表、地下和浮空均有效"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "结构探索"
+            }
+        ]
+    }
+}

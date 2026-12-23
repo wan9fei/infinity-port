@@ -3,7 +3,7 @@
     "display": {
         "item": "minecraft:sheep_spawn_egg",
         "name": {
-            "text": "击杀 %min% 只羊"
+            "text": "击杀 %min% 只绵羊"
         },
         "lore": [
             {

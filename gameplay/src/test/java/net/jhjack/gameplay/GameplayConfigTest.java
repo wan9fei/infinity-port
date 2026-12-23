@@ -20,7 +20,7 @@ class GameplayConfigTest {
     @Test
     void defaultsAreSafe() {
         GameplayConfig config = new GameplayConfig();
-        assertEquals(8, config.configVersion, "默认配置结构版本（0.9.7）");
+        assertEquals(10, config.configVersion, "默认配置结构版本（0.9.48）");
         assertTrue(config.relay.enabled, "接力换维默认开启");
         assertTrue(config.relay.bingoOnly, "默认只接管 Bingo 模式");
         assertTrue(config.relay.hopOnStart, "首个接力者默认立刻换维");
@@ -32,7 +32,7 @@ class GameplayConfigTest {
         assertEquals(10, config.relay.hopDelayTicks, "交接后默认延迟 10 tick 换维");
         assertTrue(config.bingo.applyFilter, "默认开启 Bingo 卡池守卫");
         assertEquals(GameplayConfig.DEFAULT_BINGO_FILTER, config.bingo.filter);
-        assertEquals("+infinity_all_items +infinity_extra_goals -unobtainable",
+        assertEquals("+infinity_all_items +infinity_relay_goals -unobtainable",
                 GameplayConfig.DEFAULT_BINGO_FILTER, "0.5.0 卡池 = 全部物品 + 自定义目标");
         assertTrue(config.bingo.applyCardDifficulty, "默认每局 PREGAME 套用卡面难度分布");
         assertTrue(config.bingo.randomizeItemCount, "默认把 item 格子数量随机化");
@@ -52,8 +52,8 @@ class GameplayConfigTest {
         assertTrue(config.voidRescue.enabled, "默认启用虚空救援");
         assertTrue(config.bingo.hideLobbyPrompt, "默认进服隐藏 Bingo 大厅提示");
         assertTrue(config.bingo.hideQuickStartButton, "默认隐藏客户端标题界面 BINGO! 按钮");
-        assertArrayEquals(new int[] {1, 4, 3, 2, 15}, config.bingo.itemDistribution,
-                "默认卡面分布 = S(铜系列)1 + A(随机池)4 + B(其它固定复合)3 + C(击杀)2 + D(物品)15");
+        assertArrayEquals(new int[] {1, 5, 0, 1, 1, 2, 15}, config.bingo.itemDistribution,
+                "默认卡面分布 = S(铜系列)1 + A(随机池)5 + B(其它固定复合)0 + C(进度)4 + D(物品)15");
         assertEquals(100, config.bingo.checkIntervalTicks);
     }
 
@@ -226,13 +226,13 @@ class GameplayConfigTest {
         GameplayConfig config = new GameplayConfig();
         config.bingo.itemDistribution = new int[] {-5, 0, 0, 0, 30};
         config.sanitize(LOG);
-        assertArrayEquals(new int[] {0, 0, 0, 0, 25}, config.bingo.itemDistribution,
+        assertArrayEquals(new int[] {0, 0, 0, 0, 0, 0, 25}, config.bingo.itemDistribution,
                 "每项夹到 0..25，总和 ≤25");
 
         GameplayConfig config2 = new GameplayConfig();
         config2.bingo.itemDistribution = new int[] {10, 10, 10, 10, 10};
         config2.sanitize(LOG);
-        assertArrayEquals(new int[] {10, 10, 5, 0, 0}, config2.bingo.itemDistribution,
+        assertArrayEquals(new int[] {10, 10, 5, 0, 0, 0, 0}, config2.bingo.itemDistribution,
                 "总和超过 25 时从前往后削减");
     }
 
@@ -241,13 +241,13 @@ class GameplayConfigTest {
         GameplayConfig wrongLength = new GameplayConfig();
         wrongLength.bingo.itemDistribution = new int[] {1, 2, 3};
         wrongLength.sanitize(LOG);
-        assertArrayEquals(new int[] {1, 4, 3, 2, 15}, wrongLength.bingo.itemDistribution,
+        assertArrayEquals(new int[] {1, 5, 0, 1, 1, 2, 15}, wrongLength.bingo.itemDistribution,
                 "长度不是 5 → 回默认");
 
         GameplayConfig nullArray = new GameplayConfig();
         nullArray.bingo.itemDistribution = null;
         nullArray.sanitize(LOG);
-        assertArrayEquals(new int[] {1, 4, 3, 2, 15}, nullArray.bingo.itemDistribution,
+        assertArrayEquals(new int[] {1, 5, 0, 1, 1, 2, 15}, nullArray.bingo.itemDistribution,
                 "null → 回默认");
     }
 
@@ -262,7 +262,7 @@ class GameplayConfigTest {
         assertNotNull(config.bingo, "bingo 段缺失时补默认值");
         assertNotNull(config.relay, "relay 段缺失时补默认值");
         assertEquals(GameplayConfig.DEFAULT_BINGO_FILTER, config.bingo.filter);
-        assertArrayEquals(new int[] {1, 4, 3, 2, 15}, config.bingo.itemDistribution);
+        assertArrayEquals(new int[] {1, 5, 0, 1, 1, 2, 15}, config.bingo.itemDistribution);
     }
 
     @Test
@@ -296,12 +296,12 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertEquals(8, config.configVersion, "旧配置应升级到 0.9.7 结构版本");
+        assertEquals(10, config.configVersion, "旧配置应升级到 0.9.48 结构版本");
         assertEquals(GameplayConfig.DEFAULT_BINGO_FILTER, config.bingo.filter,
                 "旧默认 filter 应换成 0.5.0 新默认（含 infinity_all_items）");
         assertTrue(config.relay.enabled, "0.3.x 默认接管 relay（旧 false 被迁移为 true）");
         String saved = Files.readString(file);
-        assertTrue(saved.contains("\"configVersion\": 8"), "迁移后写回 configVersion=8");
+        assertTrue(saved.contains("\"configVersion\": 10"), "迁移后写回 configVersion=10");
         assertTrue(saved.contains("infinity_all_items"), "迁移后文件里是新 filter");
     }
 
@@ -322,7 +322,7 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertEquals(8, config.configVersion, "v1 → v8");
+        assertEquals(10, config.configVersion, "v1 → v10");
         assertEquals("+infinity_all_blocks -unobtainable -minecraft:spawner", config.bingo.filter,
                 "用户自定义 filter 必须保留，不能被默认值覆盖");
         assertTrue(config.relay.enabled, "v1 的 relay.enabled=false 仍迁移为 true");
@@ -346,7 +346,7 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertEquals(8, config.configVersion, "v2 → v8");
+        assertEquals(10, config.configVersion, "v2 → v10");
         assertEquals(GameplayConfig.DEFAULT_BINGO_FILTER, config.bingo.filter,
                 "0.4.0 的旧默认 filter（只有方块）换成 0.5.0 默认（全部物品）");
         assertFalse(config.relay.enabled, "v2 显式关闭 relay 不应被迁移");
@@ -370,7 +370,7 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertEquals(8, config.configVersion, "v3 → v8");
+        assertEquals(10, config.configVersion, "v3 → v10");
         assertEquals("+infinity_all_items -unobtainable", config.bingo.filter, "v3 自定义 filter 保留");
         assertFalse(config.bingo.randomizeCompositeGoals, "用户关掉的复合目标随机保留");
     }
@@ -392,8 +392,8 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertEquals(8, config.configVersion, "v4 → v8");
-        assertArrayEquals(new int[] {1, 4, 3, 2, 15}, config.bingo.itemDistribution,
+        assertEquals(10, config.configVersion, "v4 → v10");
+        assertArrayEquals(new int[] {1, 5, 0, 1, 1, 2, 15}, config.bingo.itemDistribution,
                 "旧默认分布应迁移为 0.9.1 分布");
         String saved = Files.readString(file);
         assertTrue(saved.contains("15"), "迁移后写回新分布");
@@ -413,12 +413,12 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertArrayEquals(new int[] {1, 2, 3, 4, 15}, config.bingo.itemDistribution,
+        assertArrayEquals(new int[] {1, 2, 3, 1, 1, 2, 15}, config.bingo.itemDistribution,
                 "自定义分布必须保留");
     }
 
     @Test
-    void v8ConfigIsNotMigrated(@TempDir Path tempDir) throws Exception {
+    void v8CustomSettingsArePreserved(@TempDir Path tempDir) throws Exception {
         Path file = tempDir.resolve("infinity-gameplay.json");
         Files.writeString(file, """
                 {
@@ -437,7 +437,7 @@ class GameplayConfigTest {
 
         GameplayConfig config = GameplayConfig.load(file, LOG);
 
-        assertEquals(8, config.configVersion);
+        assertEquals(10, config.configVersion);
         assertEquals("+items -unobtainable", config.bingo.filter, "v3 配置原样保留");
         assertFalse(config.relay.enabled, "v3 显式关闭 relay 不应被迁移");
         assertFalse(config.bingo.hideLobbyPrompt);

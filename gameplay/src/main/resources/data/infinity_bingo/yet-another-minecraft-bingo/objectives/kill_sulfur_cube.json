@@ -3,7 +3,7 @@
     "display": {
         "item": "minecraft:sulfur_cube_spawn_egg",
         "name": {
-            "text": "击杀 %min% 只硫磺怪"
+            "text": "击杀 %min% 只硫方怪"
         },
         "lore": [
             {

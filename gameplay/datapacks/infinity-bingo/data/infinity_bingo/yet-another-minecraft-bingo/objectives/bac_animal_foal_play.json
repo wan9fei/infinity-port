@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/animal/foal_play",
+    "display": {
+        "item": "minecraft:golden_apple",
+        "name": {
+            "text": "繁殖两匹马"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

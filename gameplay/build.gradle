@@ -34,7 +34,8 @@ dependencies {
     // 未提供新版同级工程时继续支持旧版编译期 jar。
     def relayJar = file(project.relay_jar_path)
     if (!relayJar.exists()) {
-        def localRelayJar = [file("../../relay-survival/release/relay-survival-1.48.1.jar"),
+        def localRelayJar = [file("run/mods/relay-survival-1.52.0.jar"),
+                             file("../../relay-survival/release/relay-survival-1.48.1.jar"),
                              file("run/mods/relay-survival-1.46.0.jar")].find { it.exists() }
         if (localRelayJar != null) {
             logger.warn("[gameplay] relay-survival release jar 不存在，回退到 ${localRelayJar}")

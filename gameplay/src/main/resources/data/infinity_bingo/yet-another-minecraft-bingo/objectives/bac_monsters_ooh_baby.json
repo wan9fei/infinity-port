@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/monsters/ooh_baby",
+    "display": {
+        "item": "minecraft:zombie_head",
+        "name": {
+            "text": "击杀幼年僵尸或其变种"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

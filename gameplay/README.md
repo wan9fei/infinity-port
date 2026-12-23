@@ -5,16 +5,18 @@
 
 ## 版本
 
-**0.9.42** · Infinity 0.1.9+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.48** · Infinity 0.1.9+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
 [查看所有样板权重与两种新世界的试游命令](../docs/WORLDS.md)
 
+[任务设置、队内进度和 BlazeandCave 条件包](BINGO.md)
+
 ## 功能
 
 - **随机维度 Bingo**：把 Bingo 卡池限制在生存可获得物品池（`infinity_all_items` + 自定义目标
-  `infinity_extra_goals`），按难度分档随机化单格数量、复合目标（`all_of` / `one_of` / `some_of`）的候选与要求数量，
+  `infinity_relay_goals`），按难度分档随机化单格数量、复合目标（`all_of` / `one_of` / `some_of`）的候选与要求数量，
   卡面显示数量与实际判定阈值一致（`/gameplay bingo card` 可核对）。
 - **单人/团队切换维度计时**：为 Bingo 单人局提供切维倒计时（右上角 HUD + actionbar fallback），
   暂停/开局倒数不扣时、掉线冻结剩余时间、重连续计；与 relay 的计时面板协同。
@@ -39,7 +41,7 @@
 
 用 `/gameplay status` 检查计数。对局进行中，`ran` 为卡面判定次数，`skipped` 为按间隔跳过的次数，`snapshots` 为已生成的背包快照数，`playerScans` 为快照累计包含的玩家数。这些计数在重启时清零。如果存在活跃的物品目标且 `ran` 增长、`snapshots` 持续为零，请检查 Bingo 版本和服务端的 Mixin 日志。
 
-自然换棒会换维，手动跳过、返回上一位或移除队员不触发换维。单人队使用右上角计时面板，旧客户端回退到动作栏。仅整局一人时投票换维重置单人计时。多人局中的单人队保留剩余时间。新落点使用临时传送票，离开后不再由接力逻辑永久加载原点区块。
+自然换棒会换维，手动跳过、返回上一位或移除队员不触发换维。单人队使用右上角计时面板，旧客户端回退到动作栏。单人队和多人队共用 `/relay settings` 的回合时长。设置变更在新回合生效，队伍缩编为一人时保留当前剩余时间。只有无法读取 Relay 队伍或配置时才使用 `relay.soloTurnSeconds`。仅整局一人时投票换维重置单人计时。多人局中的单人队保留剩余时间。新落点使用临时传送票，离开后不再由接力逻辑永久加载原点区块。
 
 换维完成后，队员在动作栏短暂看到本队的新维度编号。设置 `relay.announce=false` 可关闭。用 `/gameplay dims` 查看全部分配与落点。
 
@@ -77,6 +79,7 @@
 | --- | --- |
 | `/gameplay status` | 模块状态与版本 |
 | `/gameplay defaults` / `/gameplay defaults dry-run` | 应用/预览服务器默认配置（op 2） |
+| `/gameplay bingo settings` | 打开任务与卡池设置，需要管理员权限和匹配的客户端 |
 | `/gameplay bingo status` / `/gameplay bingo card` | Bingo 卡池/卡面诊断 |
 | `/gameplay dims` | 各队伍随机维度与跳维状态 |
 | `/gameplay relay status` | 接力/切维计时状态 |
@@ -94,7 +97,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.42.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.48.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

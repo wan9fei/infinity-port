@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/potion/a_weak_brew",
+    "display": {
+        "item": "minecraft:fermented_spider_eye",
+        "name": {
+            "text": "酿造一瓶虚弱药水"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

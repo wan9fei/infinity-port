@@ -134,7 +134,7 @@ final class RelayHopScheduler {
     }
 
     /**
-     * 跳维完成后，是否应该把单人队倒计时重置为满额 {@code soloTurnSeconds}（例如 5 分钟）。
+     * 跳维完成后，是否应该按 Relay 设置的每棒时长重启单人队倒计时。
      *
      * <ul>
      *   <li>{@link HopReason#SOLO_TIMER} / {@link HopReason#HANDOVER}：回合正常结束 → 重置；</li>

@@ -86,6 +86,14 @@ public final class GameplayManager {
     }
 
     /** 重新读配置（{@code /gameplay reload}）。 */
+    public boolean saveBingo(GameplayConfig.Bingo next) {
+        GameplayConfig.Bingo previous = config.bingo;
+        config.bingo = next;
+        if (configPath != null && config.save(configPath, LOG)) return true;
+        config.bingo = previous;
+        return false;
+    }
+
     public String reload() {
         if (configPath == null) {
             return "配置尚未初始化（服务器还没启动完）。";

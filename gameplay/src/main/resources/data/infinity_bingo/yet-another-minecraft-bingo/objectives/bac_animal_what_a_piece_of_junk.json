@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/animal/what_a_piece_of_junk",
+    "display": {
+        "item": "minecraft:fishing_rod",
+        "name": {
+            "text": "钓上一件垃圾类物品"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

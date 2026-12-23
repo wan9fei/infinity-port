@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/structure/abandoned_camp",
+    "display": {
+        "item": "minecraft:campfire",
+        "name": {
+            "text": "找到废弃营地"
+        },
+        "lore": [
+            {
+                "text": "靠近实际结构部件即可，地表、地下和浮空均有效"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "结构探索"
+            }
+        ]
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/adventure/avoid_vibration",
+    "display": {
+        "item": "minecraft:sculk_sensor",
+        "name": {
+            "text": "潜行避免被振动侦测"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

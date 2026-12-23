@@ -1,0 +1,655 @@
+{
+  "version": 2,
+  "sourceVersion": "YPEkY5bZ",
+  "goals": [
+    {
+      "id": "blazeandcave:animal/feeding_the_chickens",
+      "name": "让两只鸡繁殖",
+      "icon": "minecraft:wheat_seeds"
+    },
+    {
+      "id": "blazeandcave:animal/mary_had_a_little_lamb",
+      "name": "让两只绵羊繁殖",
+      "icon": "minecraft:wheat"
+    },
+    {
+      "id": "blazeandcave:animal/what_a_piece_of_junk",
+      "name": "钓上一件垃圾类物品",
+      "icon": "minecraft:fishing_rod"
+    },
+    {
+      "id": "blazeandcave:mining/aww_it_broke",
+      "name": "耗尽一件工具或装备的耐久",
+      "icon": "minecraft:wooden_pickaxe"
+    },
+    {
+      "id": "blazeandcave:monsters/blast_shield",
+      "name": "用盾牌挡住苦力怕爆炸",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:monsters/controlled_detonation",
+      "name": "亲手点燃苦力怕",
+      "icon": "minecraft:flint_and_steel"
+    },
+    {
+      "id": "blazeandcave:monsters/ooh_baby",
+      "name": "击杀幼年僵尸或其变种",
+      "icon": "minecraft:zombie_head",
+      "killConflicts": [
+        "zombie",
+        "husk",
+        "zombie_villager",
+        "drowned",
+        "zombified_piglin"
+      ]
+    },
+    {
+      "id": "blazeandcave:adventure/from_under_your_feet",
+      "name": "用风弹击中站在活板门上的生物",
+      "icon": "minecraft:oxidized_copper_trapdoor"
+    },
+    {
+      "id": "blazeandcave:adventure/i_am_ravager_hear_me_roar",
+      "name": "用盾牌挡住劫掠兽的攻击",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:adventure/riot_shield",
+      "name": "格挡掠夺者发射的弹射物",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:adventure/the_shielding",
+      "name": "用盾牌挡下卫道士的攻击",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:animal/are_we_there_yet",
+      "name": "驯服一头驴",
+      "icon": "minecraft:chest"
+    },
+    {
+      "id": "blazeandcave:animal/billy_the_kid",
+      "name": "用小麦繁殖两只山羊",
+      "icon": "minecraft:goat_spawn_egg"
+    },
+    {
+      "id": "blazeandcave:animal/cowboy",
+      "name": "驯服一匹马",
+      "icon": "minecraft:saddle"
+    },
+    {
+      "id": "blazeandcave:animal/hey_look_mom",
+      "name": "用海草繁殖两只海龟",
+      "icon": "minecraft:turtle_egg"
+    },
+    {
+      "id": "blazeandcave:animal/hump_day",
+      "name": "用仙人掌繁殖两只骆驼",
+      "icon": "minecraft:cactus"
+    },
+    {
+      "id": "blazeandcave:animal/theyre_breeding_like_rabbits",
+      "name": "繁殖两只兔子",
+      "icon": "minecraft:carrot"
+    },
+    {
+      "id": "blazeandcave:animal/ya_like_jazz",
+      "name": "用花繁殖两只蜜蜂",
+      "icon": "minecraft:honeycomb"
+    },
+    {
+      "id": "blazeandcave:mining/dripstone_drop",
+      "name": "从至少 10 格高处落到滴水石锥尖端",
+      "icon": "minecraft:dripstone_block",
+      "details": [
+        "须落在未含水的尖端"
+      ]
+    },
+    {
+      "id": "blazeandcave:mining/punching_bag",
+      "name": "让成年硫方怪吞下方块",
+      "icon": "minecraft:polished_sulfur"
+    },
+    {
+      "id": "blazeandcave:monsters/ricochet_swoop",
+      "name": "用盾牌格挡幻翼攻击",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:monsters/tele_morph",
+      "name": "用末影珍珠击中生物",
+      "icon": "minecraft:ender_pearl"
+    },
+    {
+      "id": "blazeandcave:monsters/trampoline",
+      "name": "从至少 30 格高处落到黏液块上",
+      "icon": "minecraft:slime_block"
+    },
+    {
+      "id": "blazeandcave:nether/fire_blast_shield",
+      "name": "用盾牌格挡恶魂的攻击",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:nether/hot_reels",
+      "name": "用钓竿钩住一只炽足兽",
+      "icon": "minecraft:fishing_rod"
+    },
+    {
+      "id": "blazeandcave:nether/im_in_lava_with_you",
+      "name": "与生物同在熔岩中时击中它",
+      "icon": "minecraft:lava_bucket"
+    },
+    {
+      "id": "blazeandcave:nether/the_nethers_shield",
+      "name": "格挡至少 3 格外烈焰人发射的小火球",
+      "icon": "minecraft:shield"
+    },
+    {
+      "id": "blazeandcave:potion/a_weak_brew",
+      "name": "酿造一瓶虚弱药水",
+      "icon": "minecraft:fermented_spider_eye"
+    },
+    {
+      "id": "blazeandcave:potion/medic",
+      "name": "酿造一瓶治疗药水",
+      "icon": "minecraft:glistering_melon_slice"
+    },
+    {
+      "id": "blazeandcave:potion/performance_enhancing_drugs",
+      "name": "酿造一瓶迅捷药水",
+      "icon": "minecraft:sugar"
+    },
+    {
+      "id": "blazeandcave:potion/secret_of_the_ooze",
+      "name": "用黏液块酿造一瓶渗浆药水",
+      "icon": "minecraft:slime_block"
+    },
+    {
+      "id": "blazeandcave:potion/super_strength",
+      "name": "酿造一瓶力量药水",
+      "icon": "minecraft:blaze_powder"
+    },
+    {
+      "id": "blazeandcave:weaponry/a_snowballs_chance_in_hell",
+      "name": "用雪球杀死烈焰人",
+      "icon": "minecraft:blaze_powder",
+      "killConflicts": [
+        "blaze"
+      ]
+    },
+    {
+      "id": "blazeandcave:weaponry/pig_fishing_tournament",
+      "name": "用钓鱼竿钩住一只猪",
+      "icon": "minecraft:porkchop"
+    },
+    {
+      "id": "blazeandcave:weaponry/revenge",
+      "name": "用 TNT 炸死苦力怕",
+      "icon": "minecraft:creeper_head",
+      "killConflicts": [
+        "creeper"
+      ]
+    },
+    {
+      "id": "blazeandcave:weaponry/shield_luck",
+      "name": "用盾牌挡下一次攻击",
+      "icon": "minecraft:rotten_flesh"
+    },
+    {
+      "id": "blazeandcave:adventure/allayance",
+      "name": "交给悦灵一件物品",
+      "icon": "minecraft:allay_spawn_egg",
+      "details": [
+        "须成功把物品放入悦灵手中，空手取回不计"
+      ]
+    },
+    {
+      "id": "blazeandcave:adventure/rekt",
+      "name": "被非玩家建造的铁傀儡击杀",
+      "icon": "minecraft:iron_bars"
+    },
+    {
+      "id": "blazeandcave:adventure/slenderman",
+      "name": "击杀名为 Slenderman 的末影人",
+      "icon": "minecraft:enderman_spawn_egg",
+      "details": [
+        "名称区分大小写"
+      ],
+      "killConflicts": [
+        "enderman"
+      ]
+    },
+    {
+      "id": "blazeandcave:biomes/welcome_to_neverland",
+      "name": "用金蒲公英阻止幼年生物长大",
+      "icon": "minecraft:golden_dandelion"
+    },
+    {
+      "id": "blazeandcave:mining/shriek_forever_after",
+      "name": "触发幽匿尖啸体",
+      "icon": "minecraft:sculk_shrieker",
+      "details": [
+        "须由你实际引发尖啸，仅获得黑暗效果不计"
+      ]
+    },
+    {
+      "id": "blazeandcave:animal/farmadillo",
+      "name": "用蜘蛛眼繁殖两只犰狳",
+      "icon": "minecraft:spider_eye"
+    },
+    {
+      "id": "blazeandcave:animal/foal_play",
+      "name": "繁殖两匹马",
+      "icon": "minecraft:golden_apple"
+    },
+    {
+      "id": "blazeandcave:animal/frog_family",
+      "name": "用黏液球繁殖两只青蛙",
+      "icon": "minecraft:frogspawn"
+    },
+    {
+      "id": "blazeandcave:biomes/moskstraumen",
+      "name": "获得潮涌能量效果",
+      "icon": "minecraft:conduit"
+    },
+    {
+      "id": "blazeandcave:monsters/camouflage",
+      "name": "戴着对应的头颅击杀同种生物",
+      "icon": "minecraft:wither_skeleton_skull",
+      "details": [
+        "苦力怕、僵尸、骷髅、凋灵骷髅或猪灵"
+      ],
+      "killConflicts": [
+        "creeper",
+        "zombie",
+        "skeleton",
+        "wither_skeleton",
+        "piglin"
+      ]
+    },
+    {
+      "id": "blazeandcave:monsters/poison_dart",
+      "name": "用剧毒之箭射中生物",
+      "icon": "minecraft:tipped_arrow",
+      "details": [
+        "普通、延长和加强的剧毒之箭均可"
+      ]
+    },
+    {
+      "id": "blazeandcave:monsters/spider_skeleton",
+      "name": "击杀蜘蛛骑士或其坐骑",
+      "icon": "minecraft:cobweb",
+      "details": [
+        "骷髅类须骑在蜘蛛身上，击杀任一方即可"
+      ],
+      "killConflicts": [
+        "spider",
+        "skeleton",
+        "stray",
+        "bogged",
+        "wither_skeleton",
+        "parched",
+        "skeleton_horse"
+      ]
+    },
+    {
+      "id": "minecraft:adventure/avoid_vibration",
+      "name": "潜行避免被振动侦测",
+      "icon": "minecraft:sculk_sensor"
+    },
+    {
+      "id": "minecraft:adventure/shoot_arrow",
+      "name": "用箭射中生物",
+      "icon": "minecraft:bow"
+    },
+    {
+      "id": "minecraft:adventure/trade",
+      "name": "与村民或流浪商人完成一次交易",
+      "icon": "minecraft:emerald"
+    },
+    {
+      "id": "minecraft:adventure/who_needs_rockets",
+      "name": "用风弹将自己向上弹射至少 7 格",
+      "icon": "minecraft:wind_charge"
+    },
+    {
+      "id": "minecraft:husbandry/allay_deliver_item_to_player",
+      "name": "拾取悦灵投给你的物品",
+      "icon": "minecraft:cookie"
+    },
+    {
+      "id": "minecraft:husbandry/fishy_business",
+      "name": "用钓竿钓到一条鱼",
+      "icon": "minecraft:fishing_rod"
+    },
+    {
+      "id": "minecraft:husbandry/ride_a_boat_with_a_goat",
+      "name": "登上已载有山羊的船",
+      "icon": "minecraft:oak_boat"
+    },
+    {
+      "id": "minecraft:nether/distract_piglin",
+      "name": "不穿金甲，用金质物品吸引成年猪灵",
+      "icon": "minecraft:gold_ingot"
+    },
+    {
+      "id": "minecraft:nether/ride_strider",
+      "name": "骑乘炽足兽并用诡异菌钓竿加速",
+      "icon": "minecraft:warped_fungus_on_a_stick"
+    },
+    {
+      "id": "minecraft:story/enchant_item",
+      "name": "用附魔台给一件物品附魔",
+      "icon": "minecraft:enchanted_book"
+    },
+    {
+      "id": "structure:igloo",
+      "name": "找到雪屋",
+      "icon": "minecraft:snow_block",
+      "structures": [
+        "igloo"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:village",
+      "name": "找到村庄",
+      "icon": "minecraft:bell",
+      "structures": [
+        "village_desert",
+        "village_plains",
+        "village_savanna",
+        "village_snowy",
+        "village_taiga"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:pillager_outpost",
+      "name": "找到掠夺者前哨站",
+      "icon": "minecraft:crossbow",
+      "structures": [
+        "pillager_outpost"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:mansion",
+      "name": "找到林地府邸",
+      "icon": "minecraft:dark_oak_door",
+      "structures": [
+        "mansion"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:desert_pyramid",
+      "name": "找到沙漠神殿",
+      "icon": "minecraft:chiseled_sandstone",
+      "structures": [
+        "desert_pyramid"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:jungle_pyramid",
+      "name": "找到丛林神庙",
+      "icon": "minecraft:mossy_cobblestone",
+      "structures": [
+        "jungle_pyramid"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:swamp_hut",
+      "name": "找到沼泽小屋",
+      "icon": "minecraft:cauldron",
+      "structures": [
+        "swamp_hut"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:mineshaft",
+      "name": "找到废弃矿井",
+      "icon": "minecraft:rail",
+      "structures": [
+        "mineshaft",
+        "mineshaft_mesa"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:stronghold",
+      "name": "找到要塞",
+      "icon": "minecraft:ender_eye",
+      "structures": [
+        "stronghold"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:ancient_city",
+      "name": "找到远古城市",
+      "icon": "minecraft:sculk_catalyst",
+      "structures": [
+        "ancient_city"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:trial_chambers",
+      "name": "找到试炼密室",
+      "icon": "minecraft:trial_key",
+      "structures": [
+        "trial_chambers"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:trail_ruins",
+      "name": "找到古迹废墟",
+      "icon": "minecraft:brush",
+      "structures": [
+        "trail_ruins"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:abandoned_camp",
+      "name": "找到废弃营地",
+      "icon": "minecraft:campfire",
+      "structures": [
+        "abandoned_camp_bamboo_jungle",
+        "abandoned_camp_birch_forest",
+        "abandoned_camp_cherry_grove",
+        "abandoned_camp_dappled_forest",
+        "abandoned_camp_flower_forest",
+        "abandoned_camp_forest",
+        "abandoned_camp_meadow",
+        "abandoned_camp_old_growth_birch_forest",
+        "abandoned_camp_old_growth_pine_taiga",
+        "abandoned_camp_old_growth_spruce_taiga",
+        "abandoned_camp_pale_garden",
+        "abandoned_camp_savanna",
+        "abandoned_camp_snowy_taiga",
+        "abandoned_camp_sparse_jungle",
+        "abandoned_camp_swamp",
+        "abandoned_camp_taiga",
+        "abandoned_camp_windswept_forest",
+        "abandoned_camp_wooded_badlands"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:buried_treasure",
+      "name": "找到埋藏的宝藏",
+      "icon": "minecraft:heart_of_the_sea",
+      "structures": [
+        "buried_treasure"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:shipwreck",
+      "name": "找到沉船",
+      "icon": "minecraft:oak_boat",
+      "structures": [
+        "shipwreck",
+        "shipwreck_beached"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:ocean_ruin",
+      "name": "找到海底废墟",
+      "icon": "minecraft:suspicious_gravel",
+      "structures": [
+        "ocean_ruin_cold",
+        "ocean_ruin_warm"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:monument",
+      "name": "找到海底神殿",
+      "icon": "minecraft:prismarine_bricks",
+      "structures": [
+        "monument"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:ruined_portal",
+      "name": "找到废弃传送门",
+      "icon": "minecraft:crying_obsidian",
+      "structures": [
+        "ruined_portal",
+        "ruined_portal_desert",
+        "ruined_portal_jungle",
+        "ruined_portal_mountain",
+        "ruined_portal_nether",
+        "ruined_portal_ocean",
+        "ruined_portal_swamp"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:fortress",
+      "name": "找到下界要塞",
+      "icon": "minecraft:nether_bricks",
+      "structures": [
+        "fortress"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:bastion_remnant",
+      "name": "找到堡垒遗迹",
+      "icon": "minecraft:gilded_blackstone",
+      "structures": [
+        "bastion_remnant"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:nether_fossil",
+      "name": "找到下界化石",
+      "icon": "minecraft:bone_block",
+      "structures": [
+        "nether_fossil"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    },
+    {
+      "id": "structure:end_city",
+      "name": "找到末地城",
+      "icon": "minecraft:purpur_block",
+      "structures": [
+        "end_city"
+      ],
+      "details": [
+        "靠近实际结构部件即可，地表、地下和浮空均有效"
+      ]
+    }
+  ],
+  "overlaps": [
+    [
+      "blazeandcave:monsters/poison_dart",
+      "minecraft:adventure/shoot_arrow"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:monsters/blast_shield"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:adventure/i_am_ravager_hear_me_roar"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:adventure/riot_shield"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:adventure/the_shielding"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:monsters/ricochet_swoop"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:nether/fire_blast_shield"
+    ],
+    [
+      "blazeandcave:weaponry/shield_luck",
+      "blazeandcave:nether/the_nethers_shield"
+    ]
+  ]
+}

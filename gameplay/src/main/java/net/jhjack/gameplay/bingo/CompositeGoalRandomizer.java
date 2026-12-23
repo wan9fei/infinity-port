@@ -90,7 +90,7 @@ public final class CompositeGoalRandomizer {
      * @return 改写结果；不是随机目标 / 资源不可用 / 结构变化时返回 {@code null}（保持原样）
      */
     public static Replacement rewrite(String goalId, Object objective, Random random,
-            double escapeProbability, int fallbackMinKinds, int fallbackMaxKinds) {
+            double escapeProbability, int fallbackMinKinds, int fallbackMaxKinds, int allOfMin, int allOfMax) {
         if (objective == null || random == null || goalId == null) {
             return null;
         }
@@ -121,7 +121,10 @@ public final class CompositeGoalRandomizer {
             }
             int kMin = spec.kMin();
             int kMax = spec.kMax();
-            if (kind.equals(KIND_ALL_OF) || kind.equals(KIND_ONE_OF)) {
+            if (kind.equals(KIND_ALL_OF)) {
+                kMin = Math.clamp(allOfMin, 1, RandomGoalPool.MAX_K);
+                kMax = Math.clamp(allOfMax, kMin, RandomGoalPool.MAX_K);
+            } else if (kind.equals(KIND_ONE_OF)) {
                 // all_of / one_of 的 JSON 没有 min/max，K 只用 meta；meta 异常时用配置兜底。
                 if (kMin <= 0 || kMax < kMin) {
                     kMin = Math.max(1, fallbackMinKinds);

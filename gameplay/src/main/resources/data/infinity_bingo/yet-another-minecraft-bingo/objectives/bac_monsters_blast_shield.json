@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/monsters/blast_shield",
+    "display": {
+        "item": "minecraft:shield",
+        "name": {
+            "text": "用盾牌挡住苦力怕爆炸"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

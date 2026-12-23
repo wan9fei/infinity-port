@@ -5,7 +5,11 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "net.jhjack.gameplay.mixin.RelayMixinPlugin",
   "mixins": [
-    "RelayRuntimeMixin"
+    "RelayRuntimeMixin",
+    "RelayTeamAdvancementsMixin"
+  ],
+  "client": [
+    "RelaySetupScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 0

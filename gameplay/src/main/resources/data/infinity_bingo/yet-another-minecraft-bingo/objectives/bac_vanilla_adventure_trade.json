@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/adventure/trade",
+    "display": {
+        "item": "minecraft:emerald",
+        "name": {
+            "text": "与村民或流浪商人完成一次交易"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

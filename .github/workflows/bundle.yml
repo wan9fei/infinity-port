@@ -174,6 +174,7 @@ jobs:
 
       - name: Build server and client bundles with verified NoLoadingScreen
         run: |
+          BUNDLE_VER=$(python3 -c 'import json; print(json.load(open("infinity-port/bundle/fabric.mod.json", encoding="utf-8"))["version"])')
           mkdir -p infinity-port/bundle/dist
           cp "${{ steps.build-mod.outputs.jar }}" infinity-port/bundle/dist/
           cp "${{ steps.build-gameplay.outputs.jar }}" infinity-port/bundle/dist/
@@ -184,9 +185,9 @@ jobs:
             --relay "${{ steps.build-relay.outputs.jar }}" \
             --bingo infinity-port/gameplay/run/mods/bingo-2.15.1+mc26.3.jar \
             --pingwheel infinity-port/bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar \
-            --output "infinity-port/bundle/dist/JH∞Infinity-${{ steps.build-mod.outputs.ver }}.jar" \
-            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-${{ steps.build-mod.outputs.ver }}.jar" \
-            --client-output "infinity-port/bundle/dist/Client-JH-Infinity-${{ steps.build-mod.outputs.ver }}.jar" \
+            --output "infinity-port/bundle/dist/JH∞Infinity-${BUNDLE_VER}.jar" \
+            --ascii-copy "infinity-port/bundle/dist/JH-Infinity-${BUNDLE_VER}.jar" \
+            --client-output "infinity-port/bundle/dist/Client-JH-Infinity-${BUNDLE_VER}.jar" \
             --write-checksums
           cat infinity-port/bundle/dist/SHA256SUMS.txt
 

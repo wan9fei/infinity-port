@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/biomes/welcome_to_neverland",
+    "display": {
+        "item": "minecraft:golden_dandelion",
+        "name": {
+            "text": "用金蒲公英阻止幼年生物长大"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

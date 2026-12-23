@@ -1,0 +1,18 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:raw_copper",
+        "name": {
+            "text": "集齐粗铜与粗铜块"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 2 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:raw_copper",
+        "minecraft:raw_copper_block"
+    ]
+}

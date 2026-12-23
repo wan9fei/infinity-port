@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/monsters/controlled_detonation",
+    "display": {
+        "item": "minecraft:flint_and_steel",
+        "name": {
+            "text": "亲手点燃苦力怕"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

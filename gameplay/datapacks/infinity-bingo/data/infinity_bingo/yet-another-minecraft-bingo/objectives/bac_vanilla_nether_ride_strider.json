@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/nether/ride_strider",
+    "display": {
+        "item": "minecraft:warped_fungus_on_a_stick",
+        "name": {
+            "text": "骑乘炽足兽并用诡异菌钓竿加速"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

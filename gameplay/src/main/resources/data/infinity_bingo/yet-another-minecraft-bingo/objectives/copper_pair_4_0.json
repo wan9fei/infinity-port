@@ -1,0 +1,19 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_torch",
+        "name": {
+            "text": "集齐铜火把、火把与灵魂火把"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 3 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_torch",
+        "minecraft:torch",
+        "minecraft:soul_torch"
+    ]
+}

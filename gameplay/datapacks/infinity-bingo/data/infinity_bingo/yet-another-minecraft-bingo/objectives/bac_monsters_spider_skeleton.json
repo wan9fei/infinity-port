@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/monsters/spider_skeleton",
+    "display": {
+        "item": "minecraft:cobweb",
+        "name": {
+            "text": "击杀蜘蛛骑士或其坐骑"
+        },
+        "lore": [
+            {
+                "text": "骷髅类须骑在蜘蛛身上，击杀任一方即可"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

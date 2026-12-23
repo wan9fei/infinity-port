@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/animal/feeding_the_chickens",
+    "display": {
+        "item": "minecraft:wheat_seeds",
+        "name": {
+            "text": "让两只鸡繁殖"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

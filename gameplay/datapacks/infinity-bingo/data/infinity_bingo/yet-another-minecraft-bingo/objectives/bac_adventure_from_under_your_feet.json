@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/adventure/from_under_your_feet",
+    "display": {
+        "item": "minecraft:oxidized_copper_trapdoor",
+        "name": {
+            "text": "用风弹击中站在活板门上的生物"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

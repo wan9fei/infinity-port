@@ -109,12 +109,16 @@ public final class RandomGoalPool {
 
     /** 该 objective id 是否是“真正随机化”的目标。 */
     public boolean isRandomGoal(String objectiveId) {
-        return objectiveId != null && specs.containsKey(objectiveId);
+        return spec(objectiveId) != null;
     }
 
     /** 该 target 的元数据；不是随机目标返回 {@code null}。 */
     public Spec spec(String objectiveId) {
-        return objectiveId == null ? null : specs.get(objectiveId);
+        if (objectiveId == null) return null;
+        if (objectiveId.endsWith("_extra0") || objectiveId.endsWith("_extra1")) {
+            objectiveId = objectiveId.substring(0, objectiveId.length() - 7);
+        }
+        return specs.get(objectiveId);
     }
 
     /** 随机目标总数（给 /gameplay status 展示）。 */

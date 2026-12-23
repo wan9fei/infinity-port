@@ -1,0 +1,20 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:orange_wool",
+        "name": {
+            "text": "集齐橙色纺织品"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 4 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:orange_wool",
+        "minecraft:orange_carpet",
+        "minecraft:orange_bed",
+        "minecraft:orange_banner"
+    ]
+}

@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/mining/aww_it_broke",
+    "display": {
+        "item": "minecraft:wooden_pickaxe",
+        "name": {
+            "text": "耗尽一件工具或装备的耐久"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

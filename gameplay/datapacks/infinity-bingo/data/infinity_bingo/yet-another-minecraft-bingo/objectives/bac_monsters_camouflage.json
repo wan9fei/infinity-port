@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/monsters/camouflage",
+    "display": {
+        "item": "minecraft:wither_skeleton_skull",
+        "name": {
+            "text": "戴着对应的头颅击杀同种生物"
+        },
+        "lore": [
+            {
+                "text": "苦力怕、僵尸、骷髅、凋灵骷髅或猪灵"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/animal/mary_had_a_little_lamb",
+    "display": {
+        "item": "minecraft:wheat",
+        "name": {
+            "text": "让两只绵羊繁殖"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

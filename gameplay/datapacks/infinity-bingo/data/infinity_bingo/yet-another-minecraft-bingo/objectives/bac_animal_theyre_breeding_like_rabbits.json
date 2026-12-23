@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/animal/theyre_breeding_like_rabbits",
+    "display": {
+        "item": "minecraft:carrot",
+        "name": {
+            "text": "繁殖两只兔子"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

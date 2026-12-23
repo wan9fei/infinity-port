@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/adventure/rekt",
+    "display": {
+        "item": "minecraft:iron_bars",
+        "name": {
+            "text": "被非玩家建造的铁傀儡击杀"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

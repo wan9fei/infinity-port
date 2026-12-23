@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/structure/mansion",
+    "display": {
+        "item": "minecraft:dark_oak_door",
+        "name": {
+            "text": "找到林地府邸"
+        },
+        "lore": [
+            {
+                "text": "靠近实际结构部件即可，地表、地下和浮空均有效"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "结构探索"
+            }
+        ]
+    }
+}

@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/structure/trial_chambers",
+    "display": {
+        "item": "minecraft:trial_key",
+        "name": {
+            "text": "找到试炼密室"
+        },
+        "lore": [
+            {
+                "text": "靠近实际结构部件即可，地表、地下和浮空均有效"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "结构探索"
+            }
+        ]
+    }
+}

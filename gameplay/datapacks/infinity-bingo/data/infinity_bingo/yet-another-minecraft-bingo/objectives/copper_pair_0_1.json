@@ -1,0 +1,18 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_shovel",
+        "name": {
+            "text": "集齐铜制农具"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 2 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_shovel",
+        "minecraft:copper_hoe"
+    ]
+}

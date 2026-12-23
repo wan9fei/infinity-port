@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/adventure/allayance",
+    "display": {
+        "item": "minecraft:allay_spawn_egg",
+        "name": {
+            "text": "交给悦灵一件物品"
+        },
+        "lore": [
+            {
+                "text": "须成功把物品放入悦灵手中，空手取回不计"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

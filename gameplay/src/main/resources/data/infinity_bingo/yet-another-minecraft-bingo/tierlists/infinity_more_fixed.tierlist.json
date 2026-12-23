@@ -1,0 +1,26 @@
+{
+    "replace": false,
+    "values": [],
+    "S": [],
+    "A": [],
+    "B": [
+        "infinity_bingo:textile_white",
+        "infinity_bingo:textile_orange",
+        "infinity_bingo:textile_magenta",
+        "infinity_bingo:textile_light_blue",
+        "infinity_bingo:textile_yellow",
+        "infinity_bingo:textile_lime",
+        "infinity_bingo:textile_pink",
+        "infinity_bingo:textile_gray",
+        "infinity_bingo:textile_light_gray",
+        "infinity_bingo:textile_cyan",
+        "infinity_bingo:textile_purple",
+        "infinity_bingo:textile_blue",
+        "infinity_bingo:textile_brown",
+        "infinity_bingo:textile_green",
+        "infinity_bingo:textile_red",
+        "infinity_bingo:textile_black"
+    ],
+    "C": [],
+    "D": []
+}

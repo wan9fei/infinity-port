@@ -13,6 +13,7 @@
     "preLaunch": [
       "net.jhjack.gameplay.GameplayPreLaunch"
     ],
+    "client": ["net.jhjack.gameplay.bingo.client.BingoSettingsClient"],
     "main": [
       "net.jhjack.gameplay.GameplayMod"
     ]

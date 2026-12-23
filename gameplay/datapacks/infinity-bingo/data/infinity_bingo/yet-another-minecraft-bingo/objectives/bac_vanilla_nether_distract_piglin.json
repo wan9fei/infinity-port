@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/nether/distract_piglin",
+    "display": {
+        "item": "minecraft:gold_ingot",
+        "name": {
+            "text": "不穿金甲，用金质物品吸引成年猪灵"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

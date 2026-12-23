@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/husbandry/allay_deliver_item_to_player",
+    "display": {
+        "item": "minecraft:cookie",
+        "name": {
+            "text": "拾取悦灵投给你的物品"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

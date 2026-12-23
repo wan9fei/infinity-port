@@ -6,6 +6,13 @@
   "plugin": "net.jhjack.gameplay.mixin.BingoMixinPlugin",
   "mixins": [
     "BingoObjectiveManagerMixin",
+    "BingoDistributionMixin",
+    "PlayerAdvancementsMixin",
+    "PlayerKillStatMixin",
+    "LegacyKillStatsMixin",
+    "ShriekerGoalMixin",
+    "AllayGoalMixin",
+    "AgeLockGoalMixin",
     "BingoCardRemovePlayerMixin",
     "BingoTeamShuffleMixin",
     "BingoStartLineMixin",

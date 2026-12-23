@@ -1,0 +1,20 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:red_wool",
+        "name": {
+            "text": "集齐红色纺织品"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 4 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:red_wool",
+        "minecraft:red_carpet",
+        "minecraft:red_bed",
+        "minecraft:red_banner"
+    ]
+}

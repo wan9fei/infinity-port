@@ -1,0 +1,18 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_ore",
+        "name": {
+            "text": "集齐两种铜矿石"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 2 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_ore",
+        "minecraft:deepslate_copper_ore"
+    ]
+}

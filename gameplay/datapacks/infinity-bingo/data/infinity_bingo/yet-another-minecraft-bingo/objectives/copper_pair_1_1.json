@@ -1,0 +1,18 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_leggings",
+        "name": {
+            "text": "集齐铜护腿与靴子"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 2 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_leggings",
+        "minecraft:copper_boots"
+    ]
+}

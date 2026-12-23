@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/husbandry/fishy_business",
+    "display": {
+        "item": "minecraft:fishing_rod",
+        "name": {
+            "text": "用钓竿钓到一条鱼"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/adventure/shoot_arrow",
+    "display": {
+        "item": "minecraft:bow",
+        "name": {
+            "text": "用箭射中生物"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

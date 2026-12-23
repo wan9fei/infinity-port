@@ -1,0 +1,20 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:pink_wool",
+        "name": {
+            "text": "集齐粉红色纺织品"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 4 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:pink_wool",
+        "minecraft:pink_carpet",
+        "minecraft:pink_bed",
+        "minecraft:pink_banner"
+    ]
+}

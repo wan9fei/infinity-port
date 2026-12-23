@@ -1,0 +1,20 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:magenta_wool",
+        "name": {
+            "text": "集齐品红色纺织品"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 4 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:magenta_wool",
+        "minecraft:magenta_carpet",
+        "minecraft:magenta_bed",
+        "minecraft:magenta_banner"
+    ]
+}

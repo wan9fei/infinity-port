@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/adventure/who_needs_rockets",
+    "display": {
+        "item": "minecraft:wind_charge",
+        "name": {
+            "text": "用风弹将自己向上弹射至少 7 格"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

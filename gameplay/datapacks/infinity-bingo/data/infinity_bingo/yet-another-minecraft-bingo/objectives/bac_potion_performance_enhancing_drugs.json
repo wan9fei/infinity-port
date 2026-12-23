@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/potion/performance_enhancing_drugs",
+    "display": {
+        "item": "minecraft:sugar",
+        "name": {
+            "text": "酿造一瓶迅捷药水"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

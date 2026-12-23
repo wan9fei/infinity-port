@@ -100,7 +100,7 @@ public final class BingoPoolGuard {
         if ("pregame".equals(state)) {
             if (!appliedForPregame) {
                 tryApply(server, config, "Bingo 回到 pregame");
-            } else if (pregameAttempts < MAX_PREGAME_ATTEMPTS && !cardMatchesConfig(config)) {
+            } else if (pregameAttempts < MAX_PREGAME_ATTEMPTS && !cardMatchesConfig(server, config)) {
                 // 已标记「本局已套用」，但活动卡面又被换回了旧分布 —— 实测 Bingo 会在
                 // SERVER_STARTED 之后从 bingo.db 恢复上一局的卡（带着旧 filter/分布），
                 // 把守卫刚做的套用覆盖掉。这里检测到不一致就再套用一次（最多 MAX 次）。
@@ -157,14 +157,17 @@ public final class BingoPoolGuard {
                 .append("（难度分布：").append(config.bingo.applyCardDifficulty ? "开启" : "关闭").append("）");
         sb.append("\n  filter：").append(config.bingo.filter == null || config.bingo.filter.isBlank()
                 ? "（空，不执行）" : config.bingo.filter);
-        sb.append("\n  难度分布：")
-                .append(GameplayConfig.formatDistribution(config.bingo.itemDistribution))
-                .append("（S/A/B/C/D）");
-        sb.append("\n  Bingo：").append(isInstalled(server) ? "已安装（命令树 /bingo 存在）" : "未安装");
-        sb.append("\n  卡池数据包：已内置（infinity-gameplay.jar 的 data/：infinity_all_items 1304 项"
-                + "（方块+物品；其中 10 个稀缺物品固定数量 1；探险家地图/唱片/生物头颅为 one_of 任意 1 个）"
-                + "+ infinity_extra_goals 144 个自定义目标：S 档铜系列 15 / A 档随机池 9"
-                + " / B 档固定复合 13 / C 档击杀 84 / D 档随机数量 23）");
+        sb.append(config.bingo.probabilityMode ? "\n  逐格概率 (%) " : "\n  固定格数 ")
+                .append(GameplayConfig.formatDistribution(config.bingo.probabilityMode
+                        ? config.bingo.slotWeights : config.bingo.itemDistribution))
+                .append("（S/A/B/C1 击杀/C2 寻找结构/C3 其他进度/D）");
+        sb.append("\n  Bingo：").append(isInstalled(server) ? "已安装" : "未安装");
+        boolean bac = BingoDistribution.hasPack(server);
+        sb.append("\n  接力池：S 铜系列 / A 随机复合（全收集 ").append(config.bingo.allOfMinKinds)
+                .append("–").append(config.bingo.allOfMaxKinds).append(" 种）/ B 固定复合 / C ")
+                .append(bac ? "综合进度（普通击杀、寻找结构、其他进度）" : "条件包不完整，使用原版进度")
+                .append("共 ").append(BingoDistribution.poolSize(bac)).append(" 项，最多 ")
+                .append(BingoDistribution.capacity(bac)).append(" 格 / D 物品");
         sb.append("\n  物品数量：").append(config.bingo.randomizeItemCount
                 ? "随机 " + config.bingo.itemCountMin + "~" + config.bingo.itemCountMax
                         + "（按物品堆叠上限收口）"
@@ -187,7 +190,12 @@ public final class BingoPoolGuard {
         BingoCardProbe.CardView card = BingoCardProbe.readActiveCard();
         if (card != null && card.distribution() != null && !card.distribution().isEmpty()) {
             sb.append("\n  当前卡面分布：").append(card.distribution())
-                    .append(cardMatchesConfig(config) ? "（与配置一致）" : "（与配置不一致，等待守卫重试）");
+                    .append(cardMatchesConfig(server, config) ? "（与配置一致）" : "（与配置不一致，等待守卫重试）");
+            if (BingoDistribution.managed(config.bingo)) {
+                int[] c = BingoDistribution.progressOn(card);
+                sb.append("\n  当前进度格：击杀 ").append(c[0]).append("，寻找结构 ").append(c[1])
+                        .append("，其他进度 ").append(c[2]);
+            }
         }
         String state = isInstalled(server) ? BingoStateProbe.state() : null;
         sb.append("\n  当前状态：").append(state == null ? "读不到（反射失败/未安装）" : state);
@@ -319,7 +327,7 @@ public final class BingoPoolGuard {
         // 实测：Bingo 会把上一局的活动卡持久化在 bingo.db 里，SERVER_STARTED 时还没恢复，
         // 守卫的两次命令会打到旧卡对象上；等 Bingo 恢复完，卡面仍是旧 filter/分布。
         // 因此这里做一次校验，不一致就不标记已套用，交给 5 秒检查重试。
-        boolean cardMatches = cardMatchesConfig(config);
+        boolean cardMatches = cardMatchesConfig(server, config);
         if (filterOk && difficulty.ok() && !cardMatches) {
             LOG.warn("[gameplay] 卡面未采用新 filter/分布（Bingo 恢复了持久化卡面？），{} 秒后重试",
                     Math.max(1, config.bingo.checkIntervalTicks / 20));
@@ -343,14 +351,19 @@ public final class BingoPoolGuard {
      *
      * <p>读不到卡面（无卡/反射失败）时返回 {@code true}：宁可认为「没问题」，也不要因为读不到就无限重试。
      */
-    static boolean cardMatchesConfig(GameplayConfig config) {
+    static boolean cardMatchesConfig(MinecraftServer server, GameplayConfig config) {
         BingoCardProbe.CardView card = BingoCardProbe.readActiveCard();
         if (card == null || card.distribution() == null || card.distribution().isEmpty()) {
             return true;
         }
         int[] actual = parseDistribution(card.distribution());
+        int[] categories = BingoDistribution.categories(config.bingo, card.seed(), BingoDistribution.hasPack(server));
         boolean distributionOk = actual != null
-                && java.util.Arrays.equals(actual, config.bingo.itemDistribution);
+                && java.util.Arrays.equals(actual, GameplayConfig.yambDistribution(categories));
+        if (distributionOk && config.bingo.applyCardDifficulty && BingoDistribution.managed(config.bingo)) {
+            distributionOk = java.util.Arrays.equals(BingoDistribution.progressOn(card),
+                    java.util.Arrays.copyOfRange(categories, 3, 6));
+        }
         if (!config.bingo.applyCardGoal) {
             return distributionOk;
         }
@@ -392,7 +405,7 @@ public final class BingoPoolGuard {
             lastDifficultyResult = "配置关闭（bingo.applyCardDifficulty=false）";
             return new ApplyResult(true, lastDifficultyResult);
         }
-        String command = "bingo difficulty " + difficultyArgs(config.bingo.itemDistribution);
+        String command = "bingo difficulty " + difficultyArgs(GameplayConfig.yambDistribution(config.bingo.itemDistribution));
         ApplyResult result = execute(server, command);
         lastDifficultyResult = result.message();
         if (result.ok()) {

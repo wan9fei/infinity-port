@@ -45,8 +45,8 @@ import org.slf4j.LoggerFactory;
  * </ul>
  * 调度逻辑抽到纯函数 {@link RelayHopScheduler}，由单测覆盖 skip/正常计时/watchdog/缺 runner 四种时序。
  *
- * <p>单人队（{@code order.size()<=1}）没有交接对象，relay 自己也不计时；本类用
- * {@code relay.soloTurnSeconds} 自建计时，到点就换维（只换维，不换人）。
+ * <p>单人队没有交接对象，Relay 自己也不计时。本类沿用 Relay 的每棒时长，
+ * 到点只换维，不换人。中途修改设置在下个回合生效。
  *
  * <p>Bingo 的队伍、颜色、胜负、HUD 全部由 relay-survival 1.42+ 内置的 Bingo 模式处理，
  * 本类<b>完全不知道 Bingo 的存在</b>；它只负责把 relay 的 Bingo 模式（或配置允许的其它模式）
@@ -113,8 +113,7 @@ public final class RelayDimensionManager {
 
     /** teamIndex -> 已经因 watchdog 隔离而跳走的维度 id（防止同一维度重复触发）。 */
     private final Map<Integer, Integer> watchdogHopped = new HashMap<>();
-    /** 单人队剩余 tick（队伍 → ticks）。 */
-    private final Map<Integer, Integer> soloTicksLeft = new HashMap<>();
+    private final Map<Integer, SoloTurnClock> soloClocks = new HashMap<>();
     /** teamIndex -> tick of the last dimension hop (M36.8 hop rate limit). */
     private final Map<Integer, Integer> lastHopTick = new HashMap<>();
 
@@ -482,8 +481,9 @@ public final class RelayDimensionManager {
             boolean running = "RUNNING".equals(team.phase) && team.hasRunner() && !team.isWaiting() && !frozen;
             if (!running && reason != null) hopQueue.pause(index, tickCounter);
             int left = hopQueue.remaining(index, tickCounter);
+            SoloTurnClock solo = soloClocks.get(index);
             boolean forecast = (running || (starting && !frozen)) && RelayHopScheduler.forecast(team.orderSize,
-                    starting ? 0 : team.remainingTicks, starting ? 0 : soloTicksLeft.getOrDefault(index, 0),
+                    starting ? 0 : team.remainingTicks, starting || solo == null ? 0 : solo.remainingTicks(),
                     team.startCountdownSeconds, config.relay.hopOnStart);
             boolean needed = reason == null ? forecast : running && RelayHopScheduler.preparePending(reason, left);
             if (!needed) {
@@ -501,7 +501,8 @@ public final class RelayDimensionManager {
         int index = team.teamIndex;
         hopQueue.onHopFailed(index);
         releaseDestination(index);
-        if (soloTicksLeft.getOrDefault(index, -1) == 0) soloTicksLeft.remove(index);
+        SoloTurnClock solo = soloClocks.get(index);
+        if (solo != null && solo.remainingTicks() == 0) soloClocks.remove(index);
         Component text = Component.literal("换维 · " + message + "，留在当前维度").withStyle(ChatFormatting.YELLOW);
         for (ServerPlayer player : team.members) player.sendSystemMessage(text);
         LOG.warn("[gameplay] 队伍 {} 换维失败：{}", index, message);
@@ -603,12 +604,12 @@ public final class RelayDimensionManager {
                     for (ServerPlayer member : team.members) member.sendSystemMessage(line, true);
                 }
                 if (config.relay.soloTurnTimer && team != null && team.orderSize == 1) {
-                    boolean alreadyRunningSolo = soloTicksLeft.containsKey(teamIndex);
-                    if (soloTicksLeft.getOrDefault(teamIndex, -1) == 0
-                            || RelayHopScheduler.shouldResetSoloTimerOnHop(reason, totalPlayers, alreadyRunningSolo)) {
-                        int fullTicks = Math.max(1, config.relay.soloTurnSeconds) * 20;
-                        soloTicksLeft.put(teamIndex,
-                                syncSoloResetTicks(teams, teamIndex, fullTicks, totalPlayers));
+                    SoloTurnClock clock = soloClocks.get(teamIndex);
+                    if ((clock != null && clock.remainingTicks() == 0)
+                            || RelayHopScheduler.shouldResetSoloTimerOnHop(reason, totalPlayers, clock != null)) {
+                        int fullTicks = RelayBridge.nextSoloTurnTicks(team, config.relay.soloTurnSeconds);
+                        int left = syncSoloResetTicks(teams, teamIndex, fullTicks, totalPlayers);
+                        soloClocks.put(teamIndex, new SoloTurnClock(fullTicks, left));
                         soloLastShown.remove(teamIndex);
                     }
                 }
@@ -644,16 +645,15 @@ public final class RelayDimensionManager {
 
     private void tickSoloTimers(List<RelayTeamState> teams, GameplayConfig config) {
         if (!config.relay.soloTurnTimer) {
-            if (!soloTicksLeft.isEmpty()) {
+            if (!soloClocks.isEmpty()) {
                 LOG.info("[gameplay] relay.soloTurnTimer=false：停止单人队计时");
                 clearSoloDisplays();
-                soloTicksLeft.clear();
+                soloClocks.clear();
                 soloLastShown.clear();
             }
             return;
         }
         boolean waiting = RelayBridge.isWaiting();
-        int fullTicks = Math.max(1, config.relay.soloTurnSeconds) * 20;
         int totalPlayers = totalPlayers(teams);
         for (RelayTeamState team : teams) {
             Integer prevOrder = lastOrderSize.put(team.teamIndex, team.orderSize);
@@ -663,7 +663,7 @@ public final class RelayDimensionManager {
                     waiting || warmups.isWaiting(team.teamIndex), runner != null);
             if (step == SoloClockStep.CLEAR) {
                 abnormalSwitchTracker.consumeOrderShrinkToSolo(team.teamIndex);
-                if (soloTicksLeft.remove(team.teamIndex) != null) {
+                if (soloClocks.remove(team.teamIndex) != null) {
                     RelayBridge.publishSoloTimer(team.teamIndex, 0, 0, false, null);
                     soloLastShown.remove(team.teamIndex);
                     LOG.info("[gameplay] 队伍 {}（{}）不再是单人队（order={}），停止单人计时",
@@ -672,14 +672,18 @@ public final class RelayDimensionManager {
                 continue;
             }
             if (step == SoloClockStep.HOLD) continue;
-            Integer existingLeft = soloTicksLeft.get(team.teamIndex);
-            boolean newlyInitialized = (existingLeft == null);
-            int baseLeft;
+            SoloTurnClock clock = soloClocks.get(team.teamIndex);
+            boolean newlyInitialized = clock == null;
             if (newlyInitialized) {
                 RelayAbnormalSwitchTracker.ShrinkClock shrink =
                         abnormalSwitchTracker.consumeOrderShrinkToSolo(team.teamIndex);
+                // Relay already opened the current turn. A shrinking team keeps its pre-removal
+                // clock, including earned time. Subsequent solo turns sample fresh settings.
+                int fullTicks = shrink != null && shrink.turnTotalTicks() > 0
+                        ? shrink.turnTotalTicks() : team.turnTotalTicks;
+                if (fullTicks <= 0) fullTicks = RelayBridge.nextSoloTurnTicks(team, config.relay.soloTurnSeconds);
                 RelayTeamState peer = findSyncPeerTeam(teams, team.teamIndex, fullTicks);
-                baseLeft = RelayHopScheduler.initialSoloTicks(
+                int baseLeft = RelayHopScheduler.initialSoloTicks(
                         fullTicks,
                         shrink == null ? null : shrink.remainingTicks(),
                         team.remainingTicks,
@@ -691,12 +695,12 @@ public final class RelayDimensionManager {
                     LOG.info("[gameplay] 队伍 {}（{}）从多人缩减为单人，继承剩余计时 {} tick（约 {} 秒，不重置）",
                             team.teamIndex, team.teamName, baseLeft, SoloClockStep.secondsLeft(baseLeft));
                 }
-            } else {
-                baseLeft = existingLeft;
+                clock = new SoloTurnClock(fullTicks, baseLeft);
+                soloClocks.put(team.teamIndex, clock);
             }
-            if (baseLeft == 0 && hopQueue.contains(team.teamIndex)) continue;
-            int left = Math.max(0, baseLeft - 1);
-            soloTicksLeft.put(team.teamIndex, left);
+            if (clock.remainingTicks() == 0 && hopQueue.contains(team.teamIndex)) continue;
+            int fullTicks = clock.totalTicks;
+            int left = clock.advance();
             int secondsLeft = SoloClockStep.secondsLeft(left);
             // Publish the first tick of each displayed second (including zero), not an unrelated
             // global tick phase. Only gameplay owns the deadline and queues the dimension hop.
@@ -709,7 +713,7 @@ public final class RelayDimensionManager {
             }
             if (left <= 0) {
                 LOG.info("[gameplay] 单人回合到点 → 跳维：队伍 {}（{}，接力者 {}），本回合 {} 秒",
-                        team.teamIndex, team.teamName, team.runnerId, config.relay.soloTurnSeconds);
+                        team.teamIndex, team.teamName, team.runnerId, SoloClockStep.secondsLeft(fullTicks));
                 hopQueue.queueNow(team.teamIndex, tickCounter, RelayHopScheduler.HopReason.SOLO_TIMER);
                 soloSwitchUsedInTurn.remove(team.teamIndex);
             }
@@ -1090,9 +1094,9 @@ public final class RelayDimensionManager {
         for (RelayTeamState team : RelayBridge.snapshot()) {
             if (team.orderSize != 1 || !team.isRunning()) continue;
             anySolo = true;
-            Integer ticks = soloTicksLeft.get(team.teamIndex);
+            SoloTurnClock clock = soloClocks.get(team.teamIndex);
             sb.append(" · #").append(team.teamIndex + 1).append(" 剩余 ")
-                    .append(ticks == null ? "?" : SoloClockStep.secondsLeft(ticks)).append(" 秒");
+                    .append(clock == null ? "?" : SoloClockStep.secondsLeft(clock.remainingTicks())).append(" 秒");
         }
         if (!anySolo) {
             sb.append("（当前没有单人队）");
@@ -1226,7 +1230,7 @@ public final class RelayDimensionManager {
             lastHopTick.remove(index);
             firstHopDone.remove(index);
             watchdogHopped.remove(index);
-            soloTicksLeft.remove(index);
+            soloClocks.remove(index);
             soloLastShown.remove(index);
             lastOrderSize.remove(index);
             soloSwitchUsedInTurn.remove(index);
@@ -1256,7 +1260,7 @@ public final class RelayDimensionManager {
         hopQueue.clear();
         watchdogHopped.clear();
         clearSoloDisplays();
-        soloTicksLeft.clear();
+        soloClocks.clear();
         soloLastShown.clear();
         lastOrderSize.clear();
         soloSwitchUsedInTurn.clear();
@@ -1266,7 +1270,7 @@ public final class RelayDimensionManager {
     }
 
     private void clearSoloDisplays() {
-        for (int index : soloTicksLeft.keySet()) RelayBridge.publishSoloTimer(index, 0, 0, false, null);
+        for (int index : soloClocks.keySet()) RelayBridge.publishSoloTimer(index, 0, 0, false, null);
     }
 
     /** 避免 RelayDimensionManager 直接依赖 GameplayManager（保持类加载简单）。 */

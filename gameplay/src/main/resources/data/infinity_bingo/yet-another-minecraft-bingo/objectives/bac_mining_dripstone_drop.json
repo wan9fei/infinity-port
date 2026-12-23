@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/mining/dripstone_drop",
+    "display": {
+        "item": "minecraft:dripstone_block",
+        "name": {
+            "text": "从至少 10 格高处落到滴水石锥尖端"
+        },
+        "lore": [
+            {
+                "text": "须落在未含水的尖端"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

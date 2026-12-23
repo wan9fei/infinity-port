@@ -1,0 +1,18 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:copper_ingot",
+        "name": {
+            "text": "集齐铜锭与铜粒"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 2 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:copper_ingot",
+        "minecraft:copper_nugget"
+    ]
+}

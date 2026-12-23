@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/adventure/i_am_ravager_hear_me_roar",
+    "display": {
+        "item": "minecraft:shield",
+        "name": {
+            "text": "用盾牌挡住劫掠兽的攻击"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

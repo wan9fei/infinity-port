@@ -1,0 +1,20 @@
+{
+    "type": "all_of",
+    "display": {
+        "item": "minecraft:light_gray_wool",
+        "name": {
+            "text": "集齐淡灰色纺织品"
+        },
+        "lore": [
+            {
+                "text": "集齐列出的 4 种物品"
+            }
+        ]
+    },
+    "objectives": [
+        "minecraft:light_gray_wool",
+        "minecraft:light_gray_carpet",
+        "minecraft:light_gray_bed",
+        "minecraft:light_gray_banner"
+    ]
+}

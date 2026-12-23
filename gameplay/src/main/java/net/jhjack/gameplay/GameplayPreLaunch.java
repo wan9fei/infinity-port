@@ -179,10 +179,10 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
             Pattern.compile("(\"giveMementoInSurvival\"\\s*:\\s*)(true|false)");
 
     /** 0.4.0 默认卡池 filter（与 {@code GameplayConfig.DEFAULT_BINGO_FILTER} 保持一致）。 */
-    private static final String DEFAULT_FILTER = "+infinity_all_blocks +infinity_extra_goals -unobtainable";
+    private static final String DEFAULT_FILTER = GameplayConfig.DEFAULT_BINGO_FILTER;
 
     /** 0.4.0 默认卡面分布（S/A/B/C/D，每档抽几格）。 */
-    private static final int[] DEFAULT_DISTRIBUTION = {1, 4, 3, 2, 15};
+    private static final int[] DEFAULT_DISTRIBUTION = GameplayConfig.DEFAULT_ITEM_DISTRIBUTION;
 
     /** 0.7.0 及更早的默认分布（25 格全 D）；preLaunch 读到它时按新默认处理。 */
     private static final int[] LEGACY_DISTRIBUTION = {0, 0, 0, 0, 25};
@@ -310,13 +310,21 @@ public final class GameplayPreLaunch implements PreLaunchEntrypoint {
         // 因此把「想要的 filter + 分布」也在 preLaunch 写进文件，保证初始卡面从第一局起就正确。
         String configuredFilter = readString(gameplayJson, "filter", DEFAULT_FILTER);
         int[] configuredDistribution = readIntArray(gameplayJson, "itemDistribution", DEFAULT_DISTRIBUTION);
-        // preLaunch 跑在 main entrypoint 之前：此时 gameplay 配置还没经过 GameplayConfig 的
-        // 「旧默认分布 → 加权分布」迁移，读到 [0,0,0,0,25] 时按新默认处理，避免第一局仍用旧分布。
-        if (java.util.Arrays.equals(configuredDistribution, LEGACY_DISTRIBUTION)
+        int schema = GameplayConfig.readConfigVersion(gameplayJson);
+        if (schema < 9 && (GameplayConfig.LEGACY_RELAY_FILTER.equals(configuredFilter)
+                || GameplayConfig.LEGACY_BINGO_FILTER.equals(configuredFilter)
+                || GameplayConfig.LEGACY_BINGO_FILTER_V2.equals(configuredFilter))) {
+            configuredFilter = DEFAULT_FILTER;
+        }
+        // Only migrate old defaults once. A user may deliberately select an all-D card.
+        if ((schema < 8 && (java.util.Arrays.equals(configuredDistribution, LEGACY_DISTRIBUTION)
                 || java.util.Arrays.equals(configuredDistribution, LEGACY_DISTRIBUTION_V2)
-                || java.util.Arrays.equals(configuredDistribution, LEGACY_DISTRIBUTION_V3)) {
+                || java.util.Arrays.equals(configuredDistribution, LEGACY_DISTRIBUTION_V3)))
+                || (schema < 9 && java.util.Arrays.equals(configuredDistribution, GameplayConfig.LEGACY_ITEM_DISTRIBUTION_V4))) {
             configuredDistribution = DEFAULT_DISTRIBUTION.clone();
         }
+        // YAMB reads exactly five integers even when Gameplay stores seven categories.
+        configuredDistribution = GameplayConfig.yambDistribution(configuredDistribution);
         if (applyFilter || applyCardDifficulty) {
             Path gameOptions = configDir.resolve(BINGO_DIR).resolve(BINGO_GAME_OPTIONS_FILE);
             if (Files.exists(gameOptions)) {

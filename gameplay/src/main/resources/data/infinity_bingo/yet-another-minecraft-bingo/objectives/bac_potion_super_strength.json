@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/potion/super_strength",
+    "display": {
+        "item": "minecraft:blaze_powder",
+        "name": {
+            "text": "酿造一瓶力量药水"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

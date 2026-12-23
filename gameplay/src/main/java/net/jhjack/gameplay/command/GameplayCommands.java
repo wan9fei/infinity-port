@@ -80,6 +80,11 @@ public final class GameplayCommands {
                                         .executes(ctx -> reply(ctx, GameplayDefaultsService.apply(
                                                 ctx.getSource().getServer(), true)))))
                         .then(Commands.literal("bingo")
+                                .then(Commands.literal("settings").executes(ctx -> {
+                                    net.jhjack.gameplay.bingo.BingoSettingsNetwork.open(
+                                            ctx.getSource().getPlayerOrException());
+                                    return 1;
+                                }))
                                 .then(Commands.literal("status")
                                         .executes(ctx -> reply(ctx, BingoPoolGuard.status(
                                                 ctx.getSource().getServer(), GameplayManager.get().config()))))

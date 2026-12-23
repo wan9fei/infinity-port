@@ -1,0 +1,28 @@
+{
+    "replace": false,
+    "values": [],
+    "S": [],
+    "A": [
+        "infinity_bingo:rand_some_2_4_extra0",
+        "infinity_bingo:rand_some_3_6_extra0",
+        "infinity_bingo:rand_some_4_8_extra0",
+        "infinity_bingo:rand_some_6_10_extra0",
+        "infinity_bingo:rand_some_8_16_extra0",
+        "infinity_bingo:rand_all_2_3_extra0",
+        "infinity_bingo:rand_all_3_4_extra0",
+        "infinity_bingo:rand_one_3_5_extra0",
+        "infinity_bingo:rand_one_4_6_extra0",
+        "infinity_bingo:rand_some_2_4_extra1",
+        "infinity_bingo:rand_some_3_6_extra1",
+        "infinity_bingo:rand_some_4_8_extra1",
+        "infinity_bingo:rand_some_6_10_extra1",
+        "infinity_bingo:rand_some_8_16_extra1",
+        "infinity_bingo:rand_all_2_3_extra1",
+        "infinity_bingo:rand_all_3_4_extra1",
+        "infinity_bingo:rand_one_3_5_extra1",
+        "infinity_bingo:rand_one_4_6_extra1"
+    ],
+    "B": [],
+    "C": [],
+    "D": []
+}

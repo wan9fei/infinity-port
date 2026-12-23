@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/animal/ya_like_jazz",
+    "display": {
+        "item": "minecraft:honeycomb",
+        "name": {
+            "text": "用花繁殖两只蜜蜂"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

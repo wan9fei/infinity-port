@@ -1,11 +1,11 @@
 {
-  "configVersion": 8,
+  "configVersion": 10,
   "mainmod": {
     "enableBedAndAnchorRespawn": true
   },
   "bingo": {
     "applyFilter": true,
-    "filter": "+infinity_all_items +infinity_extra_goals -unobtainable",
+    "filter": "+infinity_all_items +infinity_relay_goals -unobtainable",
     "hideLobbyPrompt": true,
     "hideQuickStartButton": true,
     "applyCardDifficulty": true,
@@ -23,12 +23,26 @@
     "applyWinCondition": true,
     "itemDistribution": [
       1,
-      4,
-      3,
+      5,
+      0,
+      1,
+      1,
       2,
       15
     ],
-    "checkIntervalTicks": 100
+    "checkIntervalTicks": 100,
+    "probabilityMode": false,
+    "slotWeights": [
+      4,
+      20,
+      0,
+      4,
+      4,
+      8,
+      60
+    ],
+    "allOfMinKinds": 3,
+    "allOfMaxKinds": 5
   },
   "deathProtection": {
     "enabled": true,

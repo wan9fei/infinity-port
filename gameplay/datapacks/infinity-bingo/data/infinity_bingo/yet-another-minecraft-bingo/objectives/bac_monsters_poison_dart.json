@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/monsters/poison_dart",
+    "display": {
+        "item": "minecraft:tipped_arrow",
+        "name": {
+            "text": "用剧毒之箭射中生物"
+        },
+        "lore": [
+            {
+                "text": "普通、延长和加强的剧毒之箭均可"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

@@ -308,7 +308,7 @@ public final class ItemCountRandomizer {
             }
             CompositeGoalRandomizer.Replacement replacement = CompositeGoalRandomizer.rewrite(
                     objectiveId, objective, compositeRandom,
-                    bingo.randomGoalEscapeProbability, minKinds, maxKinds);
+                    bingo.randomGoalEscapeProbability, minKinds, maxKinds, bingo.allOfMinKinds, bingo.allOfMaxKinds);
             if (replacement != null) {
                 CompositeGoalRandomizer.installMemberObjectives(card, objectives,
                         replacement.memberItemIds());

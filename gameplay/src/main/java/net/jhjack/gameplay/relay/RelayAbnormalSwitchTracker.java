@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>{@code /relay skip}、{@code /relay back}（{@code switchToPreviousRunner}）、
  *       {@code /relay remove <当前接力者>}：这些非正常换人不应触发队伍切换随机维度；</li>
  *   <li>{@code /relay remove} 使 2 人队降为 1 人队时，保留移除前剩余回合 tick，
- *       避免 {@code resetToSoloTurn} 或 {@code soloTicksLeft} 重置为满额（如 5 分钟）。</li>
+ *       避免 {@code resetToSoloTurn} 将其重置为满额。</li>
  * </ol>
  */
 public final class RelayAbnormalSwitchTracker {

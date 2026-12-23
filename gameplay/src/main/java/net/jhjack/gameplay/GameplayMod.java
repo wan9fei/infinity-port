@@ -48,6 +48,7 @@ public final class GameplayMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        net.jhjack.gameplay.bingo.BingoSettingsNetwork.register();
         GameplayManager manager = GameplayManager.get();
 
         ServerLifecycleEvents.SERVER_STARTED.register(manager::onServerStarted);
@@ -59,6 +60,7 @@ public final class GameplayMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(afterRelay, manager::onEndServerTick);
         boolean bingoLoaded = FabricLoader.getInstance().isModLoaded(GameplayPreLaunch.BINGO_MOD_ID);
         if (bingoLoaded) {
+            net.jhjack.gameplay.bingo.TeamAdvancementSync.init();
             // Bingo 的目标判定钩子在 START_SERVER_TICK，所以计数器必须在那之前推进。
             ServerTickEvents.START_SERVER_TICK.register(
                     server -> net.jhjack.gameplay.bingo.BingoObjectiveThrottle.onServerTick());

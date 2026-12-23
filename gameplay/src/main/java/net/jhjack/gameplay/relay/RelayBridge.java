@@ -79,6 +79,12 @@ public final class RelayBridge {
         return game != null && game.isBingo();
     }
 
+    /** Only the active body may earn a criterion. A non-runner can be in survival during a handoff. */
+    public static boolean isActiveBingoRunner(net.minecraft.server.level.ServerPlayer player) {
+        RelayRuntime team = RelayGame.get().runtimeOf(player);
+        return team != null && team.phase() == RelayRuntime.Phase.RUNNING && team.isRunner(player);
+    }
+
     /** 本轮剩余秒数（relay 自己的计时）。 */
     public static int remainingSeconds() {
         RelayGame game = RelayGame.get();
@@ -130,6 +136,19 @@ public final class RelayBridge {
         }
         out.sort((a, b) -> Integer.compare(a.teamIndex, b.teamIndex));
         return out;
+    }
+
+    /** Follow RelayRuntime's per-team override (infection) and then the saved /relay settings. */
+    static int nextSoloTurnTicks(RelayTeamState team, int legacySeconds) {
+        int override = -1;
+        int base = -1;
+        try {
+            base = com.jhjack.relay.RelayConfig.get().baseTurnSeconds;
+            if (team.runtime instanceof RelayRuntime runtime) override = runtime.turnSecondsOverride;
+        } catch (LinkageError ex) {
+            LOG.debug("[gameplay] 当前 Relay 版本没有提供完整的回合设置", ex);
+        }
+        return SoloTurnClock.nextTurnTicks(override, base, team.turnTotalTicks, legacySeconds);
     }
 
     private static final class SwitchHudApi {

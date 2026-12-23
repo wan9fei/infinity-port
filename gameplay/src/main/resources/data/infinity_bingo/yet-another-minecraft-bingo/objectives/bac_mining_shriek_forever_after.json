@@ -1,0 +1,21 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/mining/shriek_forever_after",
+    "display": {
+        "item": "minecraft:sculk_shrieker",
+        "name": {
+            "text": "触发幽匿尖啸体"
+        },
+        "lore": [
+            {
+                "text": "须由你实际引发尖啸，仅获得黑暗效果不计"
+            },
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

@@ -1,0 +1,60 @@
+{
+    "replace": false,
+    "values": [],
+    "S": [
+        "infinity_bingo:copper_set_copper_block",
+        "infinity_bingo:copper_set_cut_copper",
+        "infinity_bingo:copper_set_cut_copper_stairs",
+        "infinity_bingo:copper_set_cut_copper_slab",
+        "infinity_bingo:copper_set_chiseled_copper",
+        "infinity_bingo:copper_set_copper_grate",
+        "infinity_bingo:copper_set_copper_bulb",
+        "infinity_bingo:copper_set_copper_lantern",
+        "infinity_bingo:copper_set_copper_door",
+        "infinity_bingo:copper_set_copper_trapdoor",
+        "infinity_bingo:copper_set_copper_chain",
+        "infinity_bingo:copper_set_copper_bars",
+        "infinity_bingo:copper_set_copper_chest",
+        "infinity_bingo:copper_set_copper_golem_statue",
+        "infinity_bingo:copper_set_lightning_rod"
+    ],
+    "A": [
+        "infinity_bingo:rand_some_2_4",
+        "infinity_bingo:rand_some_3_6",
+        "infinity_bingo:rand_some_4_8",
+        "infinity_bingo:rand_some_6_10",
+        "infinity_bingo:rand_some_8_16",
+        "infinity_bingo:rand_all_2_3",
+        "infinity_bingo:rand_all_3_4",
+        "infinity_bingo:rand_one_3_5",
+        "infinity_bingo:rand_one_4_6"
+    ],
+    "B": [
+        "infinity_bingo:armor_set_netherite",
+        "infinity_bingo:tools_set_netherite",
+        "infinity_bingo:netherite_set",
+        "infinity_bingo:one_of_goat_horn",
+        "infinity_bingo:one_of_banner_pattern",
+        "infinity_bingo:one_of_pottery_sherd",
+        "infinity_bingo:one_of_armor_trim",
+        "infinity_bingo:one_of_enchanted_book",
+        "infinity_bingo:one_of_explorer_map",
+        "infinity_bingo:one_of_music_disc",
+        "infinity_bingo:one_of_mob_head"
+    ],
+    "C": [
+        "minecraft:story/deflect_arrow",
+        "minecraft:story/enchant_item",
+        "minecraft:adventure/kill_a_mob",
+        "minecraft:adventure/shoot_arrow",
+        "minecraft:adventure/trade",
+        "minecraft:adventure/two_birds_one_arrow",
+        "minecraft:adventure/whos_the_pillager_now",
+        "minecraft:husbandry/breed_an_animal",
+        "minecraft:husbandry/tame_an_animal",
+        "minecraft:husbandry/fishy_business",
+        "minecraft:husbandry/silk_touch_nest",
+        "minecraft:nether/brew_potion"
+    ],
+    "D": []
+}

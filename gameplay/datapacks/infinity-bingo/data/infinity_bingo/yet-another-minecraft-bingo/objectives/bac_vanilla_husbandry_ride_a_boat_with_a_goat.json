@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/husbandry/ride_a_boat_with_a_goat",
+    "display": {
+        "item": "minecraft:oak_boat",
+        "name": {
+            "text": "登上已载有山羊的船"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

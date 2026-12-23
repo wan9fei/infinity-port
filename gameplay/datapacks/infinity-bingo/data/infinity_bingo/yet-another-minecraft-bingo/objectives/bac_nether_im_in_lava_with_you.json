@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/nether/im_in_lava_with_you",
+    "display": {
+        "item": "minecraft:lava_bucket",
+        "name": {
+            "text": "与生物同在熔岩中时击中它"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

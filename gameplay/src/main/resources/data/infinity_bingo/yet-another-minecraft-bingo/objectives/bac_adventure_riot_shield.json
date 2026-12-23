@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/adventure/riot_shield",
+    "display": {
+        "item": "minecraft:shield",
+        "name": {
+            "text": "格挡掠夺者发射的弹射物"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "BlazeandCave’s Advancements Pack"
+            }
+        ]
+    }
+}

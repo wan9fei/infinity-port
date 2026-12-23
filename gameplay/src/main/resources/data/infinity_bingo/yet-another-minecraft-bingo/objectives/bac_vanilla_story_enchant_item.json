@@ -1,0 +1,18 @@
+{
+    "type": "advancement",
+    "advancement": "infinity_bingo:bac/vanilla/story/enchant_item",
+    "display": {
+        "item": "minecraft:enchanted_book",
+        "name": {
+            "text": "用附魔台给一件物品附魔"
+        },
+        "lore": [
+            {
+                "text": "队内共享 · 本局完成"
+            },
+            {
+                "text": "原版进度"
+            }
+        ]
+    }
+}

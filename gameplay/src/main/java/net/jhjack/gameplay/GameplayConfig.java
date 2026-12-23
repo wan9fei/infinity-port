@@ -43,7 +43,7 @@ public final class GameplayConfig {
      * {@code ItemCountRandomizer} 运行期随机 1~min(64, 物品堆叠上限)。
      */
     public static final String DEFAULT_BINGO_FILTER =
-            "+infinity_all_items +infinity_extra_goals -unobtainable";
+            "+infinity_all_items +infinity_relay_goals -unobtainable";
 
     /** 0.3.x 的旧默认 filter；迁移时若检测到它会被换成 {@link #DEFAULT_BINGO_FILTER}。 */
     public static final String LEGACY_BINGO_FILTER = "+infinity_all_blocks -unobtainable";
@@ -52,20 +52,10 @@ public final class GameplayConfig {
     public static final String LEGACY_BINGO_FILTER_V2 =
             "+infinity_all_blocks +infinity_extra_goals -unobtainable";
 
-    /** 默认卡面难度分布（S/A/B/C/D 各档要抽几格；全部 25 格从 D 档抽）。 */
-    /**
-     * 默认卡面分布（S/A/B/C/D = 每档抽几格，合计 25）。
-     *
-     * <p>0.9.0 起按用户要求重新分配（复合目标拆成「铜系列」「固定」「随机池」三组）：
-     * <ul>
-     *   <li>S 档 = 15 个铜系列目标 → <b>1 格</b>（用户要求：铜每次只占 1 格）；</li>
-     *   <li>A 档 = 9 个随机池目标（rand_*，成员每卡从物品池抽）→ <b>4 格</b>；</li>
-     *   <li>B 档 = 13 个其它固定复合目标（下界合金套/随机集齐/one_of 分类）→ <b>3 格</b>；</li>
-     *   <li>C 档 = 39 个击杀目标（stats + minecraft:killed）→ <b>2 格</b>；</li>
-     *   <li>D 档 = 1340 物品 + 23 个随机数量目标 → <b>15 格</b>。</li>
-     * </ul>
-     */
-    public static final int[] DEFAULT_ITEM_DISTRIBUTION = {1, 4, 3, 2, 15};
+    /** S 铜系列、A 随机复合、B 固定复合、C1 普通击杀、C2 寻找结构、C3 其他进度、D 物品。 */
+    public static final int[] DEFAULT_ITEM_DISTRIBUTION = {1, 5, 0, 1, 1, 2, 15};
+    public static final String LEGACY_RELAY_FILTER = "+infinity_all_items +infinity_extra_goals -unobtainable";
+    public static final int[] LEGACY_ITEM_DISTRIBUTION_V4 = {1, 4, 3, 2, 15};
 
     /**
      * 默认卡面目标（怎样算完成一张卡）：{@code lines:1} = 完成 1 条连线即算赢
@@ -82,8 +72,8 @@ public final class GameplayConfig {
     /** 0.9.0 早版的默认分布（A=4 随机池 / B=4 固定复合）；铜系列独立成 S=1 后迁移为新默认。 */
     public static final int[] LEGACY_ITEM_DISTRIBUTION_V3 = {0, 4, 4, 2, 15};
 
-    /** 卡面难度分布长度固定为 5（S/A/B/C/D）。 */
-    public static final int TIER_COUNT = 5;
+    /** Gameplay 拆分 C 档，传给 YAMB 时再合并为五档。 */
+    public static final int TIER_COUNT = 7;
 
     /**
      * Bingo 目标判定（{@code ScoredItemCheck#tickCard}）的默认节流间隔（服务器 tick）。
@@ -98,10 +88,10 @@ public final class GameplayConfig {
     public static final int MAX_OBJECTIVE_TICK_INTERVAL_TICKS = 20;
 
     /**
-     * 配置结构版本：0/缺省 = 0.2.x；1 = 0.3.x；2 = 0.4.0；3 = 0.5.0；4 = 0.7.0；5 = 0.8.0；6 = 0.9.0；7 = 0.9.1；8 = 0.9.7（本版）。
+     * 配置结构版本：0/缺省 = 0.2.x；1 = 0.3.x；2 = 0.4.0；3 = 0.5.0；4 = 0.7.0；5 = 0.8.0；6 = 0.9.0；7 = 0.9.1；8 = 0.9.7，9 = 任务配置，10 = C 档拆分。
      * 用于把旧配置里的 {@code relay.enabled=false} 迁移为「默认接管」，并把旧默认 filter 换新。
      */
-    public int configVersion = 8;
+    public int configVersion = 10;
 
     /**
      * 主模组（infinity）联动配置。
@@ -298,7 +288,11 @@ public final class GameplayConfig {
     /** preLaunch / PREGAME 是否套用 {@link #winConditionCards}（关闭则不动 Bingo 的 winCondition）。 */
     public boolean applyWinCondition = true;
 
-    public int[] itemDistribution = {1, 4, 3, 2, 15};
+        public int[] itemDistribution = DEFAULT_ITEM_DISTRIBUTION.clone();
+        public boolean probabilityMode = false;
+        public int[] slotWeights = {4, 20, 0, 4, 4, 8, 60};
+        public int allOfMinKinds = 3;
+        public int allOfMaxKinds = 5;
 
         /** 检查 Bingo 状态的周期（tick，默认 100 = 5 秒）。 */
         public int checkIntervalTicks = 100;
@@ -313,6 +307,8 @@ public final class GameplayConfig {
                 + ", winConditionCards=" + winConditionCards
                 + ", applyWinCondition=" + applyWinCondition
                 + ", itemDistribution=" + formatDistribution(itemDistribution)
+                    + ", probabilityMode=" + probabilityMode + ", slotWeights=" + formatDistribution(slotWeights)
+                    + ", allOfKinds=" + allOfMinKinds + ".." + allOfMaxKinds
                     + ", randomizeItemCount=" + randomizeItemCount
                     + ", itemCount=" + itemCountMin + ".." + itemCountMax
                     + ", randomizeCompositeGoals=" + randomizeCompositeGoals
@@ -448,7 +444,7 @@ public final class GameplayConfig {
         /** 单人队（{@code order.size()<=1}）是否由本模组接管回合计时（relay 自己不计时）。 */
         public boolean soloTurnTimer = true;
 
-        /** 单人队多少秒换一次维度（relay 的多队模式由接力交接触发换维，单人队没有交接）。 */
+        /** 兼容回退秒数。单人队正常沿用 Relay 的每棒时长，只有无法读取队伍及接力配置时才使用此值。 */
         public int soloTurnSeconds = 600;
 
         /** 是否启用 {@code /relay vote} 投票跳过当前维度（默认开）。 */
@@ -538,6 +534,12 @@ public final class GameplayConfig {
                 config.bingo.itemDistribution = DEFAULT_ITEM_DISTRIBUTION.clone();
             }
         }
+        if (rawVersion < 9 && config.bingo != null) {
+            if (LEGACY_RELAY_FILTER.equals(config.bingo.filter)) config.bingo.filter = DEFAULT_BINGO_FILTER;
+            if (java.util.Arrays.equals(config.bingo.itemDistribution, LEGACY_ITEM_DISTRIBUTION_V4)) {
+                config.bingo.itemDistribution = DEFAULT_ITEM_DISTRIBUTION.clone();
+            }
+        }
         config.sanitize(log);
         // 写回：把缺失的键补进去，并把 0.2.x 的旧键自然清掉（Gson 只序列化本类字段）。
         config.save(path, log);
@@ -545,7 +547,8 @@ public final class GameplayConfig {
     }
 
     /** 读原始 JSON 里的 {@code configVersion}；缺键/非数字返回 -1（视为最旧的 0.x 配置）。 */
-    private static int readConfigVersion(String json) {
+    static int readConfigVersion(String json) {
+        if (json == null || json.isBlank()) return -1;
         try {
             JsonElement element = JsonParser.parseString(json);
             if (element != null && element.isJsonObject()) {
@@ -564,8 +567,8 @@ public final class GameplayConfig {
 
     /** 把越界值夹回合法区间。 */
     public void sanitize(Logger log) {
-        if (configVersion < 8) {
-            configVersion = 8;
+        if (configVersion < 10) {
+            configVersion = 10;
         }
         if (bingo == null) {
             log.warn("[gameplay] 配置里的 bingo 段为 null，已使用默认值");
@@ -593,6 +596,13 @@ public final class GameplayConfig {
             bingo.checkIntervalTicks = clamped;
         }
         bingo.itemDistribution = sanitizeDistribution(bingo.itemDistribution, log);
+        bingo.slotWeights = expandLegacyDistribution(bingo.slotWeights);
+        if (!net.jhjack.gameplay.bingo.BingoDistribution.valid(bingo.slotWeights, 100)) {
+            log.warn("[gameplay] Bingo 概率必须为七个非负整数并合计 100，已恢复默认值");
+            bingo.slotWeights = new Bingo().slotWeights;
+        }
+        bingo.allOfMinKinds = Math.clamp(bingo.allOfMinKinds, 1, 16);
+        bingo.allOfMaxKinds = Math.clamp(bingo.allOfMaxKinds, bingo.allOfMinKinds, 16);
         // 物品数量随机区间：下限至少 1，上限至少等于下限且不超过 64（Bingo 的判定按原始值，
         // 更大的数字没有意义；实际还会被物品堆叠上限收口）。
         if (bingo.itemCountMin < 1) {
@@ -721,12 +731,30 @@ public final class GameplayConfig {
         return new int[] {fixedMin, fixedMax};
     }
 
+    /** Pure conversion for preLaunch, before Minecraft and YAMB can be loaded. */
+    public static int[] yambDistribution(int[] values) {
+        if (values != null && values.length == 5) return values.clone();
+        int[] v = values != null && values.length == TIER_COUNT ? values : DEFAULT_ITEM_DISTRIBUTION;
+        return new int[]{v[0], v[1], v[2], v[3] + v[4] + v[5], v[6]};
+    }
+
+    // Migrate each old C total independently. Remainders go to other, kill, then structure.
+    // This preserves totals in both modes, including intentional zero-C boards.
+    static int[] expandLegacyDistribution(int[] values) {
+        if (values == null || values.length != 5) return values;
+        int c = values[3];
+        int kill = c / 4 + (c % 4 >= 2 ? 1 : 0);
+        int structure = c / 4 + (c % 4 >= 3 ? 1 : 0);
+        return new int[]{values[0], values[1], values[2], kill, structure, c - kill - structure, values[4]};
+    }
+
     /**
-     * 卡面难度分布修正：null/长度不是 5 → 回默认；每项夹到 0..25，总和超过 25 时从前往后削减。
+     * 卡面难度分布修正：旧版五档先拆分，七档每项夹到 0..25，总和超过 25 时从前往后削减。
      *
      * @return 修正后的数组（未变化时返回原数组）
      */
     static int[] sanitizeDistribution(int[] raw, Logger log) {
+        raw = expandLegacyDistribution(raw);
         if (raw == null || raw.length != TIER_COUNT) {
             log.warn("[gameplay] bingo.itemDistribution={} 不是长度 {} 的数组，已修正为默认 {}",
                     formatDistribution(raw), TIER_COUNT, formatDistribution(DEFAULT_ITEM_DISTRIBUTION));
@@ -745,6 +773,10 @@ public final class GameplayConfig {
                 changed = true;
                 fixed[i] = clamped;
             }
+        }
+        if (remaining > 0) {
+            log.warn("[gameplay] bingo.itemDistribution={} 不足 25 格，恢复默认配额", formatDistribution(raw));
+            return DEFAULT_ITEM_DISTRIBUTION.clone();
         }
         if (changed) {
             log.warn("[gameplay] bingo.itemDistribution={} 越界（每项 0..25、总和 ≤25），已修正为 {}",
@@ -813,7 +845,7 @@ public final class GameplayConfig {
     }
 
     /** 原子写：先写临时文件再替换，避免服务器被强杀时留下半个 JSON。 */
-    public void save(Path path, Logger log) {
+    public boolean save(Path path, Logger log) {
         try {
             Path parent = path.getParent();
             if (parent != null) {
@@ -822,8 +854,10 @@ public final class GameplayConfig {
             Path temp = path.resolveSibling(path.getFileName() + ".tmp");
             Files.writeString(temp, GSON.toJson(this) + System.lineSeparator(), StandardCharsets.UTF_8);
             Files.move(temp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return true;
         } catch (IOException e) {
             log.error("[gameplay] 写入配置失败: {}", e.toString());
+            return false;
         }
     }
 
