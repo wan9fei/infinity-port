@@ -1,8 +1,14 @@
 package net.jhjack.infinity.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import java.util.Optional;
+import java.util.function.Consumer;
 import net.jhjack.infinity.server.BoundsGuard;
+import net.jhjack.infinity.server.TerrainPoi;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -59,5 +65,14 @@ public abstract class ServerLevelPoiBoundsMixin {
             BoundsGuard.recordPoiSkip(level, pos);
             ci.cancel();
         }
+    }
+
+    // In 26.3 the first ifPresent queues removal and the second queues addition.
+    // Keep the latter intact even when the old block came from an unindexed palette.
+    @WrapWithCondition(method = "updatePOIOnBlockStateChange", at = @At(value = "INVOKE",
+            target = "Ljava/util/Optional;ifPresent(Ljava/util/function/Consumer;)V", ordinal = 0), require = 1)
+    private boolean infinity$removeIndexedTerrainPoi(Optional<Holder<PoiType>> previous,
+            Consumer<Holder<PoiType>> remove, BlockPos pos, BlockState oldState, BlockState newState) {
+        return !TerrainPoi.queueRemoval((ServerLevel) (Object) this, pos, oldState, previous);
     }
 }

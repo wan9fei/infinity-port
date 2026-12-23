@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * a regenerated surface: a user's existing world keeps its 3.7M flower pots and 992k panes. The
  * {@code /infinity cleanup modelheavy} command can rewrite an area, but it only sees loaded chunks and
  * has to be run by hand. This hook makes a normal play session repair the world as the player
- * explores: every random {@code infinity:dim_<id>} chunk loaded from disk is scanned, and its
+ * explores: only a saved random dimension matching the pre-M39 plan can be scanned, and its
  * model-heavy surface band is queued for repair.
  *
  * <h2>Why the repair is deferred to the end of the tick</h2>
@@ -49,9 +49,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>only chunks loaded <b>from disk</b> ({@code generated == false}); a freshly generated chunk
  *       already uses the clean M27.2 surface, so it is never touched;</li>
  *   <li>only columns whose <b>topmost solid block</b> is model-heavy - the legacy-pollution
- *       signature - and only downward while the blocks stay model-heavy. A normal grass/dirt/snow
- *       surface, a player build or a structure floor has an occluding top block, so its column is
- *       skipped and nothing below it is ever touched;</li>
+ *       signature - and only downward while the blocks stay model-heavy. This is a heuristic
+ *       even in legacy terrain, which is why the plan check precedes the scan;</li>
  *   <li>a chunk is only rewritten when its scan finds at least {@link #MIN_BLOCKS_PER_CHUNK}
  *       repairable blocks, so a player who placed a couple of flower pots on a clean surface keeps
  *       them;</li>
@@ -123,10 +122,10 @@ public final class LegacySurfaceRepair {
                 || !RandomDimensions.isRandomDimension(level)) {
             return;
         }
-        // Reopening a freshly generated relay level loads saved chunks. They cannot contain
-        // pre-M27 surfaces, and a player's new build can resemble the old material pattern.
+        // Being on disk at startup is not evidence of legacy terrain. In modern
+        // layouts the panes of a tower or a village roof can pass the density test.
         var manager = InfinityMod.manager();
-        if (manager == null || !manager.existedAtStartup(level.dimension())) return;
+        if (manager == null || !manager.mayNeedLegacySurfaceRepair(level.dimension())) return;
         int depth = InfinityConfig.repairLegacyModelSurfacesDepth();
         int candidates = countRepairable(chunk, depth);
         if (candidates < MIN_BLOCKS_PER_CHUNK) {

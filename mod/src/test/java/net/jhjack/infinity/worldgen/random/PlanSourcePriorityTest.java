@@ -1,6 +1,7 @@
 package net.jhjack.infinity.worldgen.random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +26,23 @@ class PlanSourcePriorityTest {
 
     private static ResolvedPlan persistedFor(int id) {
         return ResolvedPlanResolver.legacy(DimensionSpec.from(id)).withDropToMinY(false);
+    }
+
+    @Test
+    void surfaceRepairRecognizesMigratedPlansButLeavesModernStructuresAlone() {
+        var spec = DimensionSpec.from(858647606);
+        var old = ResolvedPlanResolver.resolve(spec, null, true, true, false).plan();
+        assertTrue(ResolvedPlanResolver.matchesHistoricalPlan(spec, old));
+        var restored = ResolvedPlanResolver.resolve(spec, old, true, false, false).plan();
+        assertTrue(ResolvedPlanResolver.matchesHistoricalPlan(spec, restored));
+        assertFalse(ResolvedPlanResolver.matchesHistoricalPlan(spec, old.withContentSwitches(true, true)));
+        assertFalse(ResolvedPlanResolver.matchesHistoricalPlan(spec, old.withDropToMinY(true)));
+        assertFalse(ResolvedPlanResolver.matchesHistoricalPlan(spec,
+                old.withTerrain(SampleDimensions.MEGASTRUCTURE, -64, 1024, true)));
+        assertFalse(ResolvedPlanResolver.matchesHistoricalPlan(spec,
+                old.withTerrain(SampleDimensions.MEGASTRUCTURE, -64, 384)));
+        assertFalse(ResolvedPlanResolver.matchesHistoricalPlan(spec,
+                old.withTerrain(SampleDimensions.INVERTED, -64, 384)));
     }
 
     @Test

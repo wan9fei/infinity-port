@@ -154,6 +154,7 @@ public final class DimensionManager {
     private final Map<Integer, ServerLevel> builtById = new LinkedHashMap<>();
     private final Set<Integer> prewarmed = new LinkedHashSet<>();
     private Set<Integer> existingAtStartup = Set.of();
+    private final Set<Integer> historicalSurfaceIds = new HashSet<>();
     private final Map<Integer, java.util.concurrent.CompletableFuture<Void>> retirementWrites = new LinkedHashMap<>();
     private int retiredCount;
     private boolean retirementBlocked;
@@ -409,6 +410,7 @@ public final class DimensionManager {
     public void restoreVisited() {
         store.load();
         existingAtStartup = Set.copyOf(store.visited());
+        historicalSurfaceIds.clear();
         if (store.isEmpty()) {
             InfinityMod.LOGGER.info("[restore] no previously visited dimensions to restore");
             return;
@@ -427,7 +429,11 @@ public final class DimensionManager {
                 // client's registry sync has already happened, and the client would then be unable to
                 // decode the level stem's _generated:<id> biome keys. Doing it here makes every biome
                 // of every visited dimension part of the login sync instead.
-                ensureVisitedBiomes(DimensionSpec.from(id));
+                DimensionSpec spec = DimensionSpec.from(id);
+                ensureVisitedBiomes(spec);
+                if (ResolvedPlanResolver.matchesHistoricalPlan(spec, plan)) {
+                    historicalSurfaceIds.add(id);
+                }
                 restored++;
             } catch (Throwable t) {
                 InfinityMod.LOGGER.error("[restore] failed to restore dimension type for id {}: {}",
@@ -1825,6 +1831,11 @@ public final class DimensionManager {
         return existingAtStartup.contains(idFromKey(key));
     }
 
+    /** Computed once when restoring the save, never in the hot chunk-load path. */
+    public boolean mayNeedLegacySurfaceRepair(ResourceKey<Level> key) {
+        return historicalSurfaceIds.contains(idFromKey(key));
+    }
+
     static boolean inactiveForRetirement(ServerLevel level) {
         if (level == null || !level.players().isEmpty() || level.noSave() || level.isHandlingTick()) return false;
         var chunks = level.getChunkSource();
@@ -1921,6 +1932,7 @@ public final class DimensionManager {
         prewarmed.clear();
         retirementWrites.clear();
         existingAtStartup = Set.of();
+        historicalSurfaceIds.clear();
         spawnById.clear();
         registeredIds.clear();
         resolvedPlans.clear();

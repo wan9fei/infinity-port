@@ -1,6 +1,6 @@
 # 样板维度与逐群系结构
 
-适用于 Minecraft 26.3、Infinity 0.1.11 和 Infinity Gameplay 0.9.48。安装 Gameplay 后，`config/infinity.properties` 中的 `plan.mode=weighted` 启用下表。下表为当前源码生成新配置时使用的权重。已发布的 0.1.5 整合包最初将普通虚空设为 2、巨构设为 0。沿用该包时，可把 `plan.weight.void` 改为 0、`plan.weight.megastructure` 改为 2，重启后用 `/infinity perf plan` 核对。管理员可以调整各项相对权重，具体概率取决于该服配置。已有维度保留已保存的地形选择。
+适用于 Minecraft 26.3、Infinity 0.1.12 和 Infinity Gameplay 0.9.48。安装 Gameplay 后，`config/infinity.properties` 中的 `plan.mode=weighted` 启用下表。下表为当前源码生成新配置时使用的权重。已发布的 0.1.5 整合包最初将普通虚空设为 2、巨构设为 0。沿用该包时，可把 `plan.weight.void` 改为 0、`plan.weight.megastructure` 改为 2，重启后用 `/infinity perf plan` 核对。管理员可以调整各项相对权重，具体概率取决于该服配置。已有维度保留已保存的地形选择。
 
 ## 样板权重
 
@@ -93,7 +93,11 @@
 
 ## 地物与字符
 
-Infinity 0.1.11 随合集 0.1.17 发布。新规则随新区块生效，已经探索的区块保持原样。跨越新旧区块边界的造型可能不完整。下列开关默认开启，可在 `config/infinity.properties` 中修改后重启。
+合集 0.1.17 加入了下列地物。0.1.18 保留相同的抽样与几何规则，修复了村庄覆盖巨构屋顶时尝试移除未登记兴趣点的问题。磁石、制图台、制箭台、织布机和锻造台仍可作为地形材料。已登记的兴趣点仍会随方块拆除或替换而正常更新。
+
+0.1.18 同时限制了 `repairLegacyModelSurfaces` 的自动处理范围。重启后，只有与旧版（M39 前）生成方案完全匹配的维度才参与旧地表扫描。巨构、倒置、密铺结构维度和新式地形不再因载入存档而被当成旧地表处理。已被旧版清理器改写的方块不会自动恢复。
+
+新规则随新区块生效，已经探索的区块保持原样。跨越新旧区块边界的造型可能不完整。下列开关默认开启，可在 `config/infinity.properties` 中修改后重启。
 
 * `feature.balanceFamilies=true` 重新分配树木与巨型菌菇的抽签机会。默认权重下，树木、巨型菌菇、几何体、字符与文字四类各约占 2.5/75。剩余机会分给小型植被、尖刺和其他地物。关闭此项会恢复旧抽签比例。地形、遮挡、区块预算和单次放置尺寸仍会影响实际覆盖率。
 * `feature.skyForms=true` 启用普通维度的 24 种大型空中地物和 8 种小型地物。

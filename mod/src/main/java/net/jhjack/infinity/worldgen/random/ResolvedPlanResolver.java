@@ -148,6 +148,17 @@ public final class ResolvedPlanResolver {
     }
 
     /**
+     * A v1/v2 dimension can still need surface cleanup after its plan was migrated
+     * into a v3 file. Compare the plan, not just the age of the file. Reject common
+     * modern switches first to avoid resolving a second plan on normal startups.
+     */
+    public static boolean matchesHistoricalPlan(DimensionSpec spec, ResolvedPlan plan) {
+        return !plan.linePlaneDecoration() && !plan.linePlaneBiomeMaterials()
+                && plan.terrainVariant().isEmpty() && !plan.packedVoid()
+                && plan.equals(legacyHistorical(spec));
+    }
+
+    /**
      * The pre-M39 defaults, used for the dimensions of a v1/v2 save that have no persisted plan.
      *
      * <p>Identical kind/height/tables to {@link #legacy} under the default config, except the two

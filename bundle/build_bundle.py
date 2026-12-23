@@ -82,9 +82,12 @@ def find_latest_jar(
         base = props.get("archives_base_name")
         ver = props.get("mod_version")
         if base and ver:
-            exact = gradle_dir / "build" / "libs" / f"{base}-{ver}.jar"
-            if exact.is_file():
-                return exact.resolve()
+            # An older build may coexist with the current runtime copy. Check
+            # every configured directory for the project's version first.
+            for directory in (gradle_dir / "build" / "libs", *dirs):
+                exact = directory / f"{base}-{ver}.jar"
+                if exact.is_file():
+                    return exact.resolve()
 
     candidates: list[pathlib.Path] = []
     for d in dirs:
@@ -121,6 +124,7 @@ def resolve_relay_dirs(repo_root: pathlib.Path) -> list[pathlib.Path]:
     for root in candidates:
         dirs.append(root / "build" / "libs")
         dirs.append(root / "release")
+    dirs.append(repo_root / "gameplay" / "run" / "mods")
     return dirs
 
 
@@ -208,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bingo", type=pathlib.Path, default=None)
     parser.add_argument("--pingwheel", type=pathlib.Path, default=None)
     parser.add_argument("--datapack", type=pathlib.Path, default=repo_root / "gameplay" / "datapacks" / "infinity-bingo.zip")
-    parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.17+mc26.3.jar")
+    parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.18+mc26.3.jar")
     parser.add_argument("--ascii-copy", type=pathlib.Path, default=None)
     parser.add_argument("--client-output", type=pathlib.Path, help="Also build a client-only jar with NoLoadingScreen")
     parser.add_argument("--write-checksums", action="store_true")
