@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -85,6 +86,12 @@ public final class WorldgenUpdateFreeze {
     public static boolean inertTrialBlock(BlockState state) {
         return (state.is(Blocks.TRIAL_SPAWNER) || state.is(Blocks.VAULT))
                 && !state.hasAnalogOutputSignal() && !state.isSignalSource();
+    }
+
+    /** The direct and through-conductor comparator reads can both cross a chunk border. */
+    public static boolean trialScanCrossesChunk(Block source, BlockPos origin, BlockPos target) {
+        return (source == Blocks.TRIAL_SPAWNER || source == Blocks.VAULT)
+                && (origin.getX() >> 4 != target.getX() >> 4 || origin.getZ() >> 4 != target.getZ() >> 4);
     }
 
     public static long copperFrozen() { return COPPER_FROZEN.get(); }

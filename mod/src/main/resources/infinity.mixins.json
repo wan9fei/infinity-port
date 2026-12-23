@@ -68,6 +68,7 @@
     "CactusBlockMixin",
     "LevelBlockEntityTickMixin",
     "TrialComparatorMixin",
+    "TrialComparatorReadMixin",
     "IdleUnloadBudgetMixin",
     "ServerLevelIdleTickMixin",
     "ServerLevelTickTimingMixin",
