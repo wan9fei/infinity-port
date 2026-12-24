@@ -20,10 +20,8 @@ import org.junit.jupiter.api.Test;
  * tests run in the ordinary JUnit JVM. The apply/remove/flight paths need a live {@code ServerPlayer}
  * and are covered by the manual checks in {@code docs/research/38-player-attributes.md}.
  *
- * <p>The statistical tests deliberately use a 20 000-id sample. The flight roll is 1/200 (expected
- * 100 hits, standard deviation ~10) and the extreme roll is 1/20 (expected 1 000 hits, standard
- * deviation ~31), so the asserted windows are more than five standard deviations wide and cannot
- * flake for a deterministic stream.
+ * <p>The 20,000-id sample should include roughly 1,000 flight worlds and 1,000 extreme axes.
+ * Pin the previous flight set too, so an increased share cannot reshuffle existing destinations.
  */
 class DimensionAttributesTest {
 
@@ -87,95 +85,77 @@ class DimensionAttributesTest {
     }
 
     @Test
-    void flightIsRareButPresent() {
-        int count = 0;
-        for (int id = 0; id < SAMPLE; id++) {
-            if (DimensionAttributes.tuningFor(id).flight()) {
-                count++;
-            }
-        }
-        // 1/200 of 20 000 = 100, standard deviation ~10; 40..200 is >5 sigma.
-        assertTrue(count >= 40 && count <= 200,
-                "expected ~100 flight dimensions in " + SAMPLE + ", got " + count);
-        // The stream is pinned by this first hit, which documents that flight is a boundary event and
-        // not an artefact of a later axis. Id 82 is the first flight dimension of the 20w14 id space.
-        assertFalse(DimensionAttributes.tuningFor(81).flight());
-        assertTrue(DimensionAttributes.tuningFor(82).flight());
+    void flightShareIsFivePercent() {
+        assertEquals(20, DimensionAttributes.FLIGHT_ONE_IN);
+        var flight = flightIdsIn(0, SAMPLE - 1);
+        assertEquals(1_026, flight.size());
+        assertEquals(53, flight.stream().filter(DimensionAttributes::hasProfile).count());
+        assertTrue(flight.stream().allMatch(DimensionAttributes::eligible));
     }
 
     @Test
     void flightIdSetIsComputableAndPinned() {
-        // The flight roll is a pure function of the id, so the set of flight dimensions can be
-        // enumerated offline (run/m42/flight/compute_flight_ids.py, an independent Java-Random
-        // reimplementation). These exact sets are the "which dimension can I fly in?" answer:
-        // dim_82 is the first flight id of the whole id space and dim_990 is the first one whose
-        // gameplay-weighted plan is an open overworld-style plan (see docs/research/118).
-        assertEquals(java.util.List.of(82, 128), flightIdsIn(0, 199),
-                "the 0..199 flight ids changed");
-        assertEquals(java.util.List.of(990, 1000), flightIdsIn(850, 1_149),
-                "the 850..1149 flight ids changed");
-        assertEquals(82, flightIdsIn(0, 1_000).getFirst(), "dim_82 must stay the first flight id");
+        assertEquals(java.util.List.of(37, 54, 82, 92, 97, 128, 180), flightIdsIn(0, 199));
+        assertEquals(java.util.List.of(876, 896, 943, 990, 1_000, 1_004, 1_026, 1_047,
+                1_062, 1_069, 1_104, 1_105, 1_110, 1_123), flightIdsIn(850, 1_149));
+        // The final roll for 92 is 9, and for 101 it is 10.
+        assertTrue(DimensionAttributes.grantsFlight(92));
+        assertFalse(DimensionAttributes.grantsFlight(101));
     }
 
     @Test
-    void flightIdsInTheFullSampleAreRareAndNeverSpecial() {
-        java.util.List<Integer> flight = flightIdsIn(0, SAMPLE - 1);
-        // 1/200 of 20 000 = 100 and the historical measured count is 104 (report 38 §3.4); this
-        // pins the exact stream, not just the window.
-        assertEquals(104, flight.size(), "the 0..19999 flight count changed");
-        for (int id : flight) {
-            assertFalse(SpecialDimensionIds.isSpecial(id),
-                    "flight id " + id + " is a hard-coded G-series id and must never be reached");
-            assertTrue(DimensionAttributes.eligible(id),
-                    "flight id " + id + " must be inside the tuned random-dimension scope");
+    void flightExpansionPreservesEveryPreviousGrantAndModifierSelection() {
+        // Exhaustive flight results for the sample in bundle 0.1.21.
+        Set<Integer> previous = Set.of(
+                82, 128, 431, 619, 833, 990, 1000, 1513, 1520, 1521, 1806, 2010, 2081, 2088,
+                2361, 2441, 2454, 2522, 2838, 2911, 3156, 3513, 3745, 4148, 4837, 5071, 5189,
+                5425, 6169, 6224, 6258, 6376, 6506, 6648, 7211, 7542, 7560, 7740, 7792, 8011,
+                8017, 8071, 8175, 8442, 8707, 8879, 9035, 9098, 9176, 9275, 9675, 9790, 9884,
+                10027, 10079, 10339, 10558, 10783, 10981, 11048, 11275, 11408, 11607, 11782,
+                12059, 12340, 12341, 12415, 13224, 13243, 13455, 13585, 13668, 13709, 14037,
+                14216, 14218, 14352, 14406, 14474, 14562, 14824, 14998, 15527, 15549, 15570,
+                16311, 16399, 16408, 16427, 16656, 17334, 17392, 17910, 18108, 18308, 18513,
+                19058, 19423, 19427, 19488, 19536, 19697, 19976);
+        assertEquals(104, previous.size());
+        for (int id = 0; id < SAMPLE; id++) {
+            var selection = DimensionAttributes.selectionFor(id);
+            if (previous.contains(id)) {
+                assertTrue(selection.tuning().flight(), "legacy flight lost at " + id);
+            }
+            assertEquals(previous.contains(id) || DimensionAttributes.hasProfile(id),
+                    selection.modifiers(), "modifier selection changed at " + id);
+            assertEquals(selection.tuning().flight(), DimensionAttributes.grantsFlight(id),
+                    "gameplay notice and server ability differ at " + id);
         }
-        assertEquals(7, (int) flight.stream().filter(id -> DimensionAttributes.hasProfile(id)).count(),
-                "the 1/20 profile coin and the 1/200 flight coin are independent: both combinations"
-                        + " must exist in 20 000 ids");
-        assertEquals(Integer.valueOf(6_169),
-                flight.stream().filter(id -> DimensionAttributes.hasProfile(id)).findFirst()
-                        .orElseThrow(),
-                "dim_6169 must stay the first flight dimension that also has an attribute profile");
     }
 
     @Test
     void flightIsSpreadAcrossTheIdSpace() {
-        // Four 5 000-id windows: 25/28/30/21 measured, 25.5 expected each. A 10..45 window is more
-        // than three standard deviations wide and the stream is deterministic, so it cannot flake.
-        int[] edges = {0, 5_000, 10_000, 15_000, 20_000};
-        for (int window = 0; window < 4; window++) {
-            int count = flightIdsIn(edges[window], edges[window + 1] - 1).size();
-            assertTrue(count >= 10 && count <= 45,
-                    "flight dimensions in ids " + edges[window] + ".." + edges[window + 1]
-                            + ": expected ~25, got " + count);
+        for (int start = 0; start < SAMPLE; start += 5_000) {
+            int count = flightIdsIn(start, start + 4_999).size();
+            assertTrue(count >= 175 && count <= 325,
+                    "expected roughly 250 flights in the 5,000 ids starting at " + start + ", got " + count);
         }
     }
 
     @Test
-    void flightIsNotGatedByTheFivePercentProfileCoin() {
-        // dim_82 is flight-only: the 1/20 profile coin missed it, so hasProfile(82) is false, but the
-        // gate reconcile/refresh use is `hasProfile(id) || tuning.flight()`, i.e. a flight dimension
-        // is exempt from the profile coin. This test pins the two concrete ids the report and the
-        // runtime runbook use.
-        assertFalse(DimensionAttributes.hasProfile(82),
-                "dim_82 is a flight-only dimension on purpose (the gate exemption case)");
-        assertTrue(DimensionAttributes.tuningFor(82).flight());
-        // dim_6169 is the first id that is both a profile and a flight dimension.
-        assertTrue(DimensionAttributes.hasProfile(6_169));
-        assertTrue(DimensionAttributes.tuningFor(6_169).flight());
-        // The runtime attribute check in docs/research/118 §6 uses dim_22: it is the first id of the
-        // 5 % profile coin (and it is not a flight dimension, so the flight tests above cannot
-        // accidentally depend on it).
-        assertTrue(DimensionAttributes.hasProfile(22), "dim_22 must stay the first profile id");
-        assertFalse(DimensionAttributes.tuningFor(22).flight(), "dim_22 must stay non-flight");
-        // dim_0 (used by the flight revoke step of the runbook) has no profile: the 5 % coin missed
-        // it, so entering it takes the clear() path rather than the apply() path. The old manual
-        // attribute example of report 38 §7.1 predates the 5 % gate.
-        assertFalse(DimensionAttributes.hasProfile(0));
-        // The gate as used by reconcile/refresh (the expression is in DimensionAttributes):
-        for (int id : new int[] {82, 6_169}) {
-            assertTrue(DimensionAttributes.hasProfile(id) || DimensionAttributes.tuningFor(id).flight(),
-                    "gate must accept flight id " + id);
+    void flightAndModifiersCanBeSelectedIndependently() {
+        var flightOnly = DimensionAttributes.selectionFor(37);
+        assertTrue(flightOnly.active());
+        assertTrue(flightOnly.tuning().flight());
+        assertFalse(flightOnly.modifiers());
+        var modifiersOnly = DimensionAttributes.selectionFor(22);
+        assertTrue(modifiersOnly.active());
+        assertFalse(modifiersOnly.tuning().flight());
+        assertTrue(modifiersOnly.modifiers());
+        assertFalse(DimensionAttributes.selectionFor(0).active());
+        // 82 was a legacy flight exemption, 266 wins both normal draws.
+        assertFalse(DimensionAttributes.hasProfile(82));
+        assertTrue(DimensionAttributes.hasProfile(266));
+        for (int id : new int[] {82, 266, 6_169}) {
+            var both = DimensionAttributes.selectionFor(id);
+            assertTrue(both.modifiers());
+            assertTrue(both.tuning().flight());
         }
     }
 
@@ -183,7 +163,7 @@ class DimensionAttributesTest {
     void goldenFlightProfileOfDim82PinsTheWholeRecordAndTheFlightField() {
         // Captured from the offline oracle and from the compiled class; the 82 profile is the
         // regression guard for the draw order *including* the flight roll (the last draw). It also
-        // proves that a profile can be flight-only: extremeAxis NONE, hasProfile false above.
+        // protects an original flight world's modifier values and extreme axis.
         Tuning tuning = DimensionAttributes.tuningFor(82);
         assertEquals(new Tuning(0.898, 0.823, 0.915, 0.876, 0.885, 0.712, 1.333, 0.856, 1.08,
                         1.176, 1.018, 0.846, 0.255, 0.0, 0.0, 0.0, 0.265, true, Axis.NONE),
@@ -213,9 +193,12 @@ class DimensionAttributesTest {
     @Test
     void hardCodedAndVanillaIdsAreNotEligible() {
         for (int id : SpecialDimensionIds.all()) {
+            assertFalse(DimensionAttributes.grantsFlight(id));
             assertFalse(DimensionAttributes.eligible(id),
                     "hard-coded dimension " + SpecialDimensionIds.name(id) + " must be untouched");
         }
+        assertFalse(DimensionAttributes.grantsFlight(SpecialDimensionIds.LAST_PAGE));
+        assertFalse(DimensionAttributes.grantsFlight(DimensionManager.NO_ID));
         assertFalse(DimensionAttributes.eligible(SpecialDimensionIds.LAST_PAGE));
         assertFalse(DimensionAttributes.eligible(DimensionManager.NO_ID));
         assertTrue(DimensionAttributes.eligible(0));
@@ -229,10 +212,15 @@ class DimensionAttributesTest {
         try {
             System.clearProperty(DimensionAttributes.ENABLED_PROPERTY);
             assertTrue(DimensionAttributes.enabled(), "default must be on");
+            assertTrue(DimensionAttributes.grantsFlight(37));
             System.setProperty(DimensionAttributes.ENABLED_PROPERTY, "false");
             assertFalse(DimensionAttributes.enabled());
+            assertFalse(DimensionAttributes.grantsFlight(37));
+            assertFalse(DimensionAttributes.grantsFlight(82));
             System.setProperty(DimensionAttributes.ENABLED_PROPERTY, " FALSE ");
             assertFalse(DimensionAttributes.enabled());
+            assertFalse(DimensionAttributes.grantsFlight(37));
+            assertFalse(DimensionAttributes.grantsFlight(82));
             System.setProperty(DimensionAttributes.ENABLED_PROPERTY, "true");
             assertTrue(DimensionAttributes.enabled());
             // A typo must not silently disable the feature: only the literal false disables it.

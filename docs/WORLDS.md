@@ -1,6 +1,12 @@
 # 样板维度与逐群系结构
 
-适用于 Minecraft 26.3、Infinity 0.1.14 和 Infinity Gameplay 0.9.48。安装 Gameplay 后，`config/infinity.properties` 中的 `plan.mode=weighted` 启用下表。下表为当前源码生成新配置时使用的权重。已发布的 0.1.5 整合包最初将普通虚空设为 2、巨构设为 0。沿用该包时，可把 `plan.weight.void` 改为 0、`plan.weight.megastructure` 改为 2，重启后用 `/infinity perf plan` 核对。管理员可以调整各项相对权重，具体概率取决于该服配置。已有维度保留已保存的地形选择。
+适用于 Minecraft 26.3、Infinity 0.1.16 和 Infinity Gameplay 0.9.49。安装 Gameplay 后，`config/infinity.properties` 中的 `plan.mode=weighted` 启用下表。下表为当前源码生成新配置时使用的权重。已发布的 0.1.5 整合包最初将普通虚空设为 2、巨构设为 0。沿用该包时，可把 `plan.weight.void` 改为 0、`plan.weight.megastructure` 改为 2，重启后用 `/infinity perf plan` 核对。管理员可以调整各项相对权重，具体概率取决于该服配置。已有维度保留已保存的地形选择。
+
+## 飞行维度
+
+整合包 0.1.22 起，普通随机维度获得飞行能力的概率为 **5%**。结果由维度编号固定，同一维度再次进入时保持一致。旧版可飞的所有维度仍可飞，原有的重力、移速等属性分布保持不变。生存和冒险玩家可以在空旷处快速连按两次跳跃键起飞或结束飞行。切换游戏模式后最多等 20 tick 同步权限。创造和旁观模式保留原版飞行。离开飞行维度后，生存或冒险玩家会失去模组授予的飞行权限。
+
+Gameplay 在队伍切维成功后给本队在线成员发送一次起飞提示，包含旁观队友。提示中的跳跃键跟随玩家自己的按键设置。关闭 `relay.announce` 只隐藏动作栏的维度编号。预热、等待、失败重试以及回到当前分配维度不会另发提示。管理员可用 `/infinity goto 37` 或 `/infinity goto 82` 测试，直接传送不会触发 Gameplay 的换维提示。服务端设置 `-Dinfinity.randomAttributes=false` 时随机属性、额外飞行和相应提示一同关闭。
 
 ## 样板权重
 

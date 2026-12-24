@@ -80,7 +80,7 @@ import net.minecraft.world.level.Level;
  *   <tr><td>oxygen bonus</td><td>0 (half) or +1..4</td><td>- (not an extreme axis)</td></tr>
  *   <tr><td>explosion knockback resistance</td><td>0 (half) or +0.05..0.35</td><td>- (not an extreme axis)</td></tr>
  *   <tr><td>knockback resistance</td><td>-0.20..+0.40</td><td>- (not an extreme axis)</td></tr>
- *   <tr><td>flight</td><td>no (199/200)</td><td>yes (1/200, independent of the extreme axis)</td></tr>
+ *   <tr><td>flight</td><td>no (19/20)</td><td>yes (1/20, independent of the extreme axis)</td></tr>
  * </table>
  *
  * <p>"Half" above means the axis is drawn with a 50 % chance; the other half of dimensions keep the
@@ -148,18 +148,14 @@ public final class DimensionAttributes {
     /** One axis in twenty is snapped to its extreme value. */
     public static final int EXTREME_ONE_IN = 20;
 
-    /** One dimension in two hundred grants flight. */
-    public static final int FLIGHT_ONE_IN = 200;
+    /** One dimension in twenty grants flight, independently of the attribute selection. */
+    public static final int FLIGHT_ONE_IN = 20;
 
-    /**
-     * One dimension in twenty (5 %) has any attribute change at all.
-     *
-     * <p>M17.9 narrowed the feature: the user asked for "only 5 % of dimensions change the player's
-     * attributes". The coin is derived from the same {@link #seedFor(int)} stream with a modular test,
-     * so it is deterministic, independent of the terrain stream and costs one modulo. A flight
-     * dimension is exempt from the coin (flight is a rarer 1/200 roll and would otherwise be almost
-     * impossible to find at 5 % × 1/200); it keeps its full profile.
-     */
+    // Keep the exact legacy bound, including Random's rejection behaviour. The original
+    // flight worlds (draw 0) retain their modifiers. Draws 1..9 add flight alone.
+    private static final int FLIGHT_DRAW_BOUND = 200;
+
+    /** The ordinary modifier roll remains independent of flight and of terrain generation. */
     public static final int PROFILE_ONE_IN = 20;
 
     /** The share of dimensions with an attribute profile (1 / {@link #PROFILE_ONE_IN}). */
@@ -223,12 +219,26 @@ public final class DimensionAttributes {
     }
 
     /**
-     * Whether this dimension has an attribute profile at all (5 %, plus any flight dimension).
-     *
-     * <p>Deterministic modular slice of {@link #seedFor(int)}; see {@link #PROFILE_ONE_IN}.
+     * Whether the ordinary attribute selection succeeded. The original flight worlds
+     * also keep their modifiers, as decided in {@link #selectionFor(int)}.
      */
     public static boolean hasProfile(int id) {
-        return Math.floorMod(seedFor(id), PROFILE_ONE_IN) == 0;
+        return profileFromSeed(seedFor(id));
+    }
+
+    private static boolean profileFromSeed(int seed) {
+        return Math.floorMod(seed, PROFILE_ONE_IN) == 0;
+    }
+
+    /** Both server-side ability grants and advance notices use this deterministic selection. */
+    public static boolean grantsFlight(int id) {
+        return enabled() && eligible(id) && tuningFor(id).flight();
+    }
+
+    record Selection(Tuning tuning, boolean modifiers) {
+        boolean active() {
+            return modifiers || tuning.flight();
+        }
     }
 
     /**
@@ -247,14 +257,19 @@ public final class DimensionAttributes {
      *  13..17  situational axes: bounciness, water movement efficiency, oxygen bonus,
      *         explosion knockback resistance, knockback resistance
      *  18      extreme roll: nextInt(20) == 0, then an axis, then a high/low direction
-     *  19      flight roll: nextInt(200) == 0
+     *  19      flight roll: nextInt(200) &lt; 10 (draw zero keeps the original modifiers)
      * </pre>
      *
      * @param id a 20w14 dimension id
      * @return the immutable profile for that id
      */
     public static Tuning tuningFor(int id) {
-        Random random = new Random(seedFor(id));
+        return selectionFor(id).tuning();
+    }
+
+    static Selection selectionFor(int id) {
+        int seed = seedFor(id);
+        Random random = new Random(seed);
 
         // 1..12: baseline axes, uniform in their normal range and quantised to 0.001.
         double gravity = rounded(random, 0.50, 1.50);
@@ -304,9 +319,10 @@ public final class DimensionAttributes {
         }
 
         // 19: flight, independent of the extreme roll.
-        boolean flight = random.nextInt(FLIGHT_ONE_IN) == 0;
+        int draw = random.nextInt(FLIGHT_DRAW_BOUND);
+        boolean flight = draw < FLIGHT_DRAW_BOUND / FLIGHT_ONE_IN;
 
-        return new Tuning(
+        Tuning tuning = new Tuning(
                 gravity,
                 movementSpeed,
                 jumpStrength,
@@ -326,6 +342,7 @@ public final class DimensionAttributes {
                 knockbackResistance,
                 flight,
                 extremeAxis);
+        return new Selection(tuning, draw == 0 || profileFromSeed(seed));
     }
 
     /** A uniform draw in {@code [min, max)}, quantised to 0.001 and never NaN. */
@@ -494,16 +511,6 @@ public final class DimensionAttributes {
             }
             return;
         }
-        Tuning tuning = tuningFor(id);
-        if (!hasProfile(id) && !tuning.flight()) {
-            // 95 % of dimensions have no attribute change; strip a profile left over from a previous
-            // dimension (clear() also revokes a recorded flight grant).
-            if (applied != null) {
-                clear(player);
-                APPLIED.remove(uuid);
-            }
-            return;
-        }
         if (applied != null && applied.dimensionId() == id) {
             // Same dimension: keep the hot path a map lookup. The one exception is a flight grant
             // that a game-mode change (creative -> survival) has just cleared; re-grant it without
@@ -514,7 +521,12 @@ public final class DimensionAttributes {
             }
             return;
         }
-        apply(player, id, tuning);
+        Selection selection = selectionFor(id);
+        if (selection.active()) {
+            apply(player, id, selection);
+        } else if (applied != null) {
+            clear(player);
+        }
     }
 
     /**
@@ -535,22 +547,27 @@ public final class DimensionAttributes {
             clear(player);
             return;
         }
-        Tuning tuning = tuningFor(id);
-        if (!hasProfile(id) && !tuning.flight()) {
+        Selection selection = selectionFor(id);
+        if (!selection.active()) {
             clear(player);
-            APPLIED.remove(player.getUUID());
             return;
         }
-        apply(player, id, tuning);
+        apply(player, id, selection);
     }
 
     /** Applies one profile and records it as the player's current state. */
-    private static void apply(ServerPlayer player, int id, Tuning tuning) {
+    private static void apply(ServerPlayer player, int id, Selection selection) {
+        Tuning tuning = selection.tuning();
         Applied previous = APPLIED.remove(player.getUUID());
         if (previous != null && previous.flight() && !tuning.flight()) {
             revokeFlight(player);
         }
-        applyModifiers(player, tuning);
+        if (selection.modifiers()) {
+            applyModifiers(player, tuning);
+        } else {
+            // A new flight-only destination must shed the previous dimension's modifiers.
+            removeModifiers(player);
+        }
         boolean flight = tuning.flight();
         if (flight) {
             grantFlight(player);
@@ -716,7 +733,7 @@ public final class DimensionAttributes {
      * @param explosionKnockbackResistance additive explosion knockback resistance
      *                                    (0 or 0.05..0.35)
      * @param knockbackResistance         additive knockback resistance (-0.20..0.40)
-     * @param flight                      {@code true} for the 1/200 flight dimensions
+     * @param flight                      {@code true} for the 1/20 flight dimensions
      * @param extremeAxis                 the axis snapped by the 1/20 extreme roll, or
      *                                    {@link Axis#NONE}
      */

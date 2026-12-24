@@ -13,6 +13,7 @@ import java.util.UUID;
 import net.jhjack.gameplay.GameplayConfig;
 import net.jhjack.gameplay.GameplaySupport;
 import net.jhjack.infinity.InfinityMod;
+import net.jhjack.infinity.server.DimensionAttributes;
 import net.jhjack.infinity.world.DimensionManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -602,6 +603,17 @@ public final class RelayDimensionManager {
                     Component line = Component.literal("已抵达 · ").withStyle(ChatFormatting.AQUA)
                             .append(Component.literal("#" + result.dimensionId()).withStyle(ChatFormatting.WHITE));
                     for (ServerPlayer member : team.members) member.sendSystemMessage(line, true);
+                }
+                // Only a committed hop gets a hint. Keep it out of the countdown action bar,
+                // even when this server hides the dimension number.
+                if (DimensionAttributes.grantsFlight(result.dimensionId())) {
+                    Component hint = Component.literal("本维度可飞行").withStyle(ChatFormatting.AQUA)
+                            .append(Component.literal("，连按两次 ").withStyle(ChatFormatting.WHITE))
+                            .append(Component.keybind("key.jump").withStyle(ChatFormatting.YELLOW))
+                            .append(Component.literal(" 起飞。").withStyle(ChatFormatting.WHITE));
+                    for (ServerPlayer member : team.members) {
+                        if (!member.isRemoved()) member.sendSystemMessage(hint);
+                    }
                 }
                 if (config.relay.soloTurnTimer && team != null && team.orderSize == 1) {
                     SoloTurnClock clock = soloClocks.get(teamIndex);

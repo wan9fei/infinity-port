@@ -2103,7 +2103,8 @@ public final class InfinityCommands {
                                     && RandomWorldPlan.amplifiedFor(spec))
                             + " singleBiome=" + RandomWorldPlan.singleBiome(spec)
                             + " attrProfile="
-                            + net.jhjack.infinity.server.DimensionAttributes.hasProfile(id),
+                            + net.jhjack.infinity.server.DimensionAttributes.hasProfile(id)
+                            + " flight=" + net.jhjack.infinity.server.DimensionAttributes.grantsFlight(id),
                     // M36/M39: the 26.3-only biomes appended to this dimension's climate table. The M39
                     // plan is authoritative (a persisted dimension keeps the suffix it was generated
                     // with), so the line lists the plan's keys instead of re-deriving from the current

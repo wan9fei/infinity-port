@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.48** · Infinity 0.1.10+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.49** · Infinity 0.1.16+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -44,6 +44,8 @@
 自然换棒会换维，手动跳过、返回上一位或移除队员不触发换维。单人队使用右上角计时面板，旧客户端回退到动作栏。单人队和多人队共用 `/relay settings` 的回合时长。设置变更在新回合生效，队伍缩编为一人时保留当前剩余时间。只有无法读取 Relay 队伍或配置时才使用 `relay.soloTurnSeconds`。仅整局一人时投票换维重置单人计时。多人局中的单人队保留剩余时间。新落点使用临时传送票，离开后不再由接力逻辑永久加载原点区块。
 
 换维完成后，队员在动作栏短暂看到本队的新维度编号。设置 `relay.announce=false` 可关闭。用 `/gameplay dims` 查看全部分配与落点。
+
+约 5% 的随机维度允许生存和冒险玩家飞行。开局或换维成功后，如果本队抵达飞行维度，每位在线队员（含旁观队友）都会在聊天栏收到一次提示，起飞按键按各自的键位设置显示。这个提示独立于维度编号公告。管理员可通过 `/infinity info 37` 查看 `flight=true`。
 
 接力 Bingo 使用默认开局公告时，鼠标移到「规则」上即可查看原来的规则、难度和筛选项。保留自定义公告。额外的积分目标只在阈值为正时显示，扩展积分在结算时只报正分最高者，允许并列。需要查看详细积分时可执行 `/function infinity_bingo:broadcast_scores`。
 
@@ -97,7 +99,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.48.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.49.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 
