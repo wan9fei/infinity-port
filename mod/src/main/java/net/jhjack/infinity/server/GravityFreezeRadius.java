@@ -59,11 +59,7 @@ import net.minecraft.world.entity.player.Player;
  * i.e. the ordinary {@code gravityFreezeRadius} rule below takes over.
  *
  * <h2>Why a radius and not "only player-placed blocks"</h2>
- * The game does not record who placed a block. A radius is the honest approximation and it is the
- * same model the existing thaw already uses ({@code gravityThawRadius} wakes frozen blocks around a
- * player's edit). The difference is the size: {@code gravityFreezeRadius} (default 64) is a
- * <b>view</b> radius, not an edit radius - far enough that an avalanche a player caused is never
- * frozen mid-fall, close enough that the unobserved bulk of a dimension never turns into entities.
+ * There is no persisted block owner. The default 64-block radius limits distant physics.
  */
 public final class GravityFreezeRadius {
 

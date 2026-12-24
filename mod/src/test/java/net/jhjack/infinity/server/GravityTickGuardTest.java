@@ -53,23 +53,6 @@ class GravityTickGuardTest {
     }
 
     @Test
-    void theThawRadiusIsBounded() {
-        assertEquals(0, GravityTickGuard.clampThawRadius(-4));
-        assertEquals(0, GravityTickGuard.clampThawRadius(0));
-        assertEquals(3, GravityTickGuard.clampThawRadius(3));
-        assertEquals(GravityTickGuard.MAX_THAW_RADIUS,
-                GravityTickGuard.clampThawRadius(GravityTickGuard.MAX_THAW_RADIUS));
-        assertEquals(GravityTickGuard.MAX_THAW_RADIUS,
-                GravityTickGuard.clampThawRadius(1_000_000),
-                "a typo must not make the player edit scan the whole level");
-
-        assertFalse(GravityTickGuard.shouldThaw(true, true, 0), "radius 0 = vanilla six neighbours only");
-        assertTrue(GravityTickGuard.shouldThaw(true, true, 1));
-        assertFalse(GravityTickGuard.shouldThaw(false, true, 3));
-        assertFalse(GravityTickGuard.shouldThaw(true, false, 3));
-    }
-
-    @Test
     void aChunkDropsItsPendingGravityTicksAndKeepsEverythingElse() {
         // The pending list of a chunk that starts ticking mixes generation ticks and saved ticks.
         // The filter must remove only the Fallable ones (the fluid tick and the ordinary block tick
@@ -125,16 +108,8 @@ class GravityTickGuardTest {
     void theDefaultConfigIsSane() {
         assertEquals("gravityBlocksFreezeOnWorldgen", InfinityConfig.GRAVITY_FREEZE_KEY);
         assertEquals("infinity.gravityBlocksFreezeOnWorldgen", InfinityConfig.GRAVITY_FREEZE_PROPERTY);
-        assertEquals("gravityThawRadius", InfinityConfig.GRAVITY_THAW_RADIUS_KEY);
-        assertEquals("infinity.gravityThawRadius", InfinityConfig.GRAVITY_THAW_RADIUS_PROPERTY);
-        assertEquals(0, InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS);
-        assertEquals(GravityTickGuard.DEFAULT_THAW_RADIUS, InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS);
-        assertEquals(GravityTickGuard.MAX_THAW_RADIUS, InfinityConfig.MAX_GRAVITY_THAW_RADIUS);
         // The unconfigured test JVM has no Fabric config dir, so the documented defaults must resolve.
         assertTrue(InfinityConfig.gravityBlocksFreezeOnWorldgen());
-        assertEquals(InfinityConfig.DEFAULT_GRAVITY_THAW_RADIUS, InfinityConfig.gravityThawRadius());
-        assertFalse(GravityTickGuard.shouldThaw(true, true, InfinityConfig.gravityThawRadius()),
-                "default thaw radius 0 must keep vanilla six-neighbour NC updates only");
         // The M36.7 budget is kept as the last-resort backstop.
         assertEquals(256, InfinityConfig.DEFAULT_FALLING_BLOCK_MAX_PER_TICK);
     }
@@ -143,13 +118,11 @@ class GravityTickGuardTest {
     void theEvidenceCountersStartAtZeroAndSummarise() {
         GravityTickGuard.clear();
         assertEquals(0L, GravityTickGuard.droppedTotal());
-        assertEquals(0L, GravityTickGuard.thawedTotal());
         assertEquals(0L, GravityTickGuard.droppedBy(GravityTickGuard.Source.GENERATION));
         String summary = GravityTickGuard.summary();
         assertTrue(summary.contains("dropped=0"), summary);
         assertTrue(summary.contains("generation=0"), summary);
         assertTrue(summary.contains("postprocess=0"), summary);
         assertTrue(summary.contains("loaded=0"), summary);
-        assertTrue(summary.contains("thawed=0"), summary);
     }
 }

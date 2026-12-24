@@ -158,6 +158,13 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
     private boolean randomizedDistricts;
     private @Nullable Megastructures monuments;
     private final WildForms wildForms = new WildForms();
+
+    // Runtime dimensions are rebuilt from the saved plan, including non-default cave ceilings.
+    private int floatingFieldTop = Integer.MAX_VALUE;
+
+    void limitFloatingFieldsBelow(int ceiling) {
+        floatingFieldTop = ceiling - 1;
+    }
     private volatile @Nullable RegionalLandmarks regionalLandmarks;
 
     public @Nullable RegionalLandmarks regionalLandmarks() { return regionalLandmarks; }
@@ -579,7 +586,10 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
             OncePerChunkFeature.decorate(() -> super.applyBiomeDecoration(level, chunk, structures));
             if (!megastructure() && !packedVoid() && (!linePlane() || linePlaneDecoration)) {
                 if (PlanTuning.skyForms()) net.jhjack.infinity.worldgen.feature.MicroLandforms.place(level, chunk, seed);
-                if (PlanTuning.wildForms()) WildForms.patch(level, chunk, seed);
+                if (PlanTuning.wildForms()) {
+                    WildForms.patch(level, chunk, seed);
+                    FloatingFields.place(level, chunk, seed, floatingFieldTop);
+                }
             }
         }
     }

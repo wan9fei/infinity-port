@@ -29,7 +29,6 @@ import net.jhjack.infinity.config.TuningSupport;
  *       {@link #fallingBurstThawRadius()} while a gravity block may still fall;</li>
  *   <li>{@code FallBurstTracker.countEntity} reads <b>nothing</b> (only the two cached booleans are
  *       read once per level tick); it is the pure counter;</li>
- *   <li>{@code GravityTickGuard.thawAround} reads the hold radius only on a player block edit.</li>
  * </ul>
  *
  * <h2>0 / negative semantics</h2>

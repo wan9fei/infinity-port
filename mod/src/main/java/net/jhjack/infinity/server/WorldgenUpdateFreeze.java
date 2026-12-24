@@ -42,11 +42,7 @@ import net.minecraft.world.level.material.FluidState;
  * </ul>
  *
  * <h2>Why a distance and not "only generation-written blocks"</h2>
- * The game does not persist "who wrote this block". A radius is the same honest approximation the
- * existing thaw already uses, and it matches the user's model: a random dimension is a static diorama
- * until somebody walks into it. The radius is a <b>view</b> radius (default 64 blocks), deliberately
- * much larger than {@code gravityThawRadius} (an edit radius) - a player who digs next to a sand wall
- * must not freeze their own avalanche mid-air.
+ * The game does not persist block ownership. A view radius limits updates to nearby blocks.
  *
  * <p>Because a cancelled tick/schedule is never replayed, approaching a frozen area does <b>not</b>
  * resurrect old work: the area simply starts behaving normally for <i>new</i> neighbour updates. That

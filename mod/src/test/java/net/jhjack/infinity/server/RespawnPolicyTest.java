@@ -14,8 +14,7 @@ import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 /**
- * The ten acceptance cases of the M30 respawn rewrite (analysis §4.6), as pure decision tests, plus
- * the arrival-portal migration cases.
+ * Pure decision tests. The managed flag represents verified provenance, not vanilla forced=true.
  *
  * <p>{@link PlayerRespawnPoints} needs a running server (events, {@code ServerPlayer}, block writes),
  * so the rules were extracted into {@link RespawnPolicy}. The central regression is case 3: a player
@@ -35,23 +34,23 @@ class RespawnPolicyTest {
     private static final BlockPos ARRIVAL = new BlockPos(0, 70, 1);
 
     private static View view(boolean enabled, Trigger trigger, int levelId, Integer pointId,
-                             boolean pointForced, boolean pointSafe, boolean savedPresent,
+                             boolean pointManaged, boolean pointSafe, boolean savedPresent,
                              boolean savedNull, boolean spawnForAvailable) {
         // The old cases assume "the point is the arrival point", i.e. no migration.
-        return view(enabled, trigger, levelId, pointId, pointForced, pointSafe, true, savedPresent,
+        return view(enabled, trigger, levelId, pointId, pointManaged, pointSafe, true, savedPresent,
                 savedNull, spawnForAvailable);
     }
 
     private static View view(boolean enabled, Trigger trigger, int levelId, Integer pointId,
-                             boolean pointForced, boolean pointSafe, boolean pointMatchesArrival,
+                             boolean pointManaged, boolean pointSafe, boolean pointMatchesArrival,
                              boolean savedPresent, boolean savedNull, boolean spawnForAvailable) {
-        return new View(enabled, trigger, levelId, pointId, pointForced, pointSafe,
+        return new View(enabled, trigger, levelId, pointId, pointManaged, pointSafe,
                 pointMatchesArrival, savedPresent, savedNull, spawnForAvailable);
     }
 
-    private static Decision decide(Trigger trigger, int levelId, Integer pointId, boolean forced,
+    private static Decision decide(Trigger trigger, int levelId, Integer pointId, boolean managed,
                                    boolean safe, boolean savedPresent, boolean savedNull) {
-        return RespawnPolicy.decide(view(true, trigger, levelId, pointId, forced, safe, savedPresent,
+        return RespawnPolicy.decide(view(true, trigger, levelId, pointId, managed, safe, savedPresent,
                 savedNull, true));
     }
 
@@ -96,13 +95,13 @@ class RespawnPolicyTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // 4. a user point (forced=false) is respected, and leaving must not overwrite it
+    // 4. an unmanaged user point is respected, and leaving must not overwrite it
     // ---------------------------------------------------------------------------------------
 
     @Test
     void aUserPointInsideTheDimensionIsNeverOverwritten() {
         Decision tick = decide(Trigger.TICK, LEVEL_ID, LEVEL_ID, false, false, false, false);
-        assertEquals(Action.KEEP, tick.action(), "forced=false points are the user's choice");
+        assertEquals(Action.KEEP, tick.action(), "unmanaged points are the user's choice");
         assertEquals(true, tick.discardSaved(),
                 "a user point inside the dimension must drop our saved pre-entry config");
         Decision join = decide(Trigger.JOIN, LEVEL_ID, LEVEL_ID, false, true, false, false);
@@ -173,9 +172,8 @@ class RespawnPolicyTest {
     }
 
     @Test
-    void leavingWithAStaleForcedPointAndNothingSavedClearsIt() {
-        // A session that logged out inside the dimension loses SAVED; a remaining forced point that
-        // points into a random dimension would otherwise send an overworld death back there.
+    void leavingWithAStaleManagedPointAndNothingSavedClearsIt() {
+        // Only verified managed points are eligible for clearing.
         View view = view(true, Trigger.LEAVE, -1, LEVEL_ID, true, false, false, false, false);
         assertEquals(Action.CLEAR, RespawnPolicy.decide(view).action());
     }
@@ -290,42 +288,46 @@ class RespawnPolicyTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // 11. arrival-portal migration: an old forced point of this dimension that is not the portal
+    // 11. arrival-portal migration: a managed point of this dimension that is not the portal
     //     arrival point is rewritten to the arrival point (see the arrival-portal change)
     // ---------------------------------------------------------------------------------------
 
     @Test
-    void aLegacyForcedPointFarFromThePortalIsMigratedOnALevelChange() {
+    void aManagedPointFarFromThePortalIsMigratedOnALevelChange() {
         View view = view(true, Trigger.LEVEL_CHANGE, LEVEL_ID, LEVEL_ID, true, true, false, false,
                 false, true);
         Decision decision = RespawnPolicy.decide(view);
         assertEquals(Action.WRITE_ENTRY, decision.action(),
-                "a point of an older build must be rewritten to the portal arrival point");
+                "an automatic point must be rewritten to the portal arrival point");
         assertEquals(EntrySource.SPAWN_FOR, decision.entrySource(),
                 "the migration target is the dimension's arrival point, never the player position");
     }
 
     @Test
-    void deepColumnRepairIsLocalToTheExactPointAndLevel() {
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(5, -35, 3);
-        var repair = new RespawnPolicy.Repair(LEVEL_ID, cursor);
-        cursor.setY(66);
-        BlockPos point = new BlockPos(5, -35, 3);
-        assertFalse(RespawnPolicy.matchesArrival(point, cursor, 16, 32));
-        assertTrue(repair.matches(LEVEL_ID, point));
-        assertFalse(repair.matches(OTHER_ID, point));
-        assertFalse(repair.matches(LEVEL_ID, point.below()));
-        for (Trigger trigger : new Trigger[]{Trigger.TICK, Trigger.RESPAWN}) {
-            for (boolean safe : new boolean[]{true, false}) {
-                var view = view(true, trigger, LEVEL_ID, LEVEL_ID, true, safe,
-                        repair.matches(LEVEL_ID, point), true, true, true);
-                assertEquals(safe ? Action.KEEP : Action.REPAIR, RespawnPolicy.decide(view).action());
+    void aCommandPointSurvivesChecksUntilTheNextRealDimensionHop() {
+        for (Trigger trigger : Trigger.values()) {
+            for (boolean enabled : new boolean[]{false, true}) {
+                var v = view(enabled, trigger, LEVEL_ID, LEVEL_ID, false, false, false, false, false, true);
+                assertEquals(Action.KEEP, RespawnPolicy.decide(v).action(), trigger.name());
+            }
+        }
+        var next = view(true, Trigger.LEVEL_CHANGE, OTHER_ID, LEVEL_ID,
+                false, true, false, false, false, true);
+        assertEquals(Decision.writeEntry(EntrySource.ARRIVAL), RespawnPolicy.decide(next));
+    }
+
+    @Test
+    void aCrossDimensionCommandDoesNotLookLikeAStaleAutomaticEntry() {
+        for (Trigger trigger : new Trigger[]{Trigger.TICK, Trigger.JOIN, Trigger.RESPAWN, Trigger.LEAVE}) {
+            for (int target : new int[]{-1, OTHER_ID}) {
+                var v = view(true, trigger, LEVEL_ID, target, false, false, false, false, false, true);
+                assertEquals(Action.KEEP, RespawnPolicy.decide(v).action(), trigger.name());
             }
         }
     }
 
     @Test
-    void aLegacyForcedPointFarFromThePortalIsMigratedByTheRepairCheck() {
+    void aManagedPointFarFromThePortalIsMigratedByTheRepairCheck() {
         View tick = view(true, Trigger.TICK, LEVEL_ID, LEVEL_ID, true, true, false, false, false,
                 true);
         Decision decision = RespawnPolicy.decide(tick);
@@ -335,7 +337,7 @@ class RespawnPolicyTest {
         View respawn = view(true, Trigger.RESPAWN, LEVEL_ID, LEVEL_ID, true, false, false, false,
                 false, true);
         assertEquals(Action.WRITE_ENTRY, RespawnPolicy.decide(respawn).action(),
-                "a damaged legacy point is migrated rather than repaired at the old column");
+                "a damaged managed point is migrated rather than repaired at the old column");
     }
 
     @Test
@@ -354,14 +356,14 @@ class RespawnPolicyTest {
         View levelChange = view(true, Trigger.LEVEL_CHANGE, LEVEL_ID, LEVEL_ID, false, true, false,
                 false, false, true);
         assertEquals(Action.KEEP, RespawnPolicy.decide(levelChange).action(),
-                "forced=false is the user's choice (bed/anchor//spawnpoint/another mod)");
+                "unmanaged points belong to the user, including /spawnpoint");
         View tick = view(true, Trigger.TICK, LEVEL_ID, LEVEL_ID, false, true, false, false, false,
                 true);
         assertEquals(Action.KEEP, RespawnPolicy.decide(tick).action());
     }
 
     @Test
-    void aLegacyPointWithoutASpawnForPointIsLeftAlone() {
+    void aManagedPointWithoutASpawnForPointIsLeftAlone() {
         View levelChange = view(true, Trigger.LEVEL_CHANGE, LEVEL_ID, LEVEL_ID, true, true, false,
                 false, false, false);
         assertEquals(Action.KEEP, RespawnPolicy.decide(levelChange).action(),

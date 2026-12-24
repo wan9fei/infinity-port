@@ -13,7 +13,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTickAccess;
 import net.minecraft.world.ticks.SavedTick;
@@ -56,11 +55,8 @@ import net.minecraft.world.ticks.ScheduledTick;
  *       (60,075 block ticks firing at once when the player arrives).</li>
  * </ol>
  *
- * <p>Nothing else is touched: a player placing/breaking a block still runs vanilla's
- * {@code Level#setBlock} shape update, which schedules a normal tick on the live level; the falling
- * block then falls and its own {@code updateShape} cascade collapses the column exactly like vanilla
- * (the "place one block and a canyon appears" behaviour). The thaw scan below adds a configurable
- * radius around the player's edit for the blocks whose one frozen tick was already consumed.
+ * <p>Player edits rely on vanilla shape updates. {@link GravityWake} limits secondary
+ * updates from falling entities, so a collapsing column does not wake other columns.
  *
  * <h2>Relationship to {@link FallingBlockGuard}</h2>
  *
@@ -73,22 +69,11 @@ import net.minecraft.world.ticks.ScheduledTick;
  *
  * <p>One {@code instanceof Fallable} test per block/fluid tick schedule (the filters run in
  * {@code LevelTicks#schedule}, so a fluid tick pays the same test and returns; no allocation, no
- * map). The thaw scan runs only on a player block interaction in a random dimension when
- * configured above {@code 0} and is bounded by {@code (2r+1)^3} block lookups; {@code 0}
- * (the default) leaves vanilla's six-neighbour wake only.
+ * map). Player interactions never scan a cube of blocks.
  */
 public final class GravityTickGuard {
 
-    /** Thaw radius used when nothing is configured ({@code 0} = vanilla six neighbours only). */
-    public static final int DEFAULT_THAW_RADIUS = 0;
-
-    /** Upper bound of the thaw radius; a typo must not scan the whole level. */
-    public static final int MAX_THAW_RADIUS = 16;
-
-    /** Tick delay used when a player edit thaws a frozen block (vanilla's {@code getDelayAfterPlace}). */
-    public static final int THAW_TICK_DELAY = 2;
-
-    /** {@code -Dinfinity.debug.gravityTicks=true} logs the first frozen/thawed events with positions. */
+    /** {@code -Dinfinity.debug.gravityTicks=true} logs the first frozen events with positions. */
     private static final boolean DEBUG = Boolean.getBoolean("infinity.debug.gravityTicks");
 
     private static final int MAX_DEBUG_LINES = 200;
@@ -116,7 +101,6 @@ public final class GravityTickGuard {
     }
 
     private static final AtomicLong DROPPED_TOTAL = new AtomicLong();
-    private static final AtomicLong THAWED_TOTAL = new AtomicLong();
     private static final Map<String, AtomicLong> DROPPED_BY_SOURCE = new ConcurrentHashMap<>();
     private static final AtomicInteger DEBUG_LOGGED = new AtomicInteger();
 
@@ -147,16 +131,6 @@ public final class GravityTickGuard {
 
     static boolean isEmptyLakeTick(boolean randomDimension, Block type) {
         return randomDimension && type == Blocks.CAVE_AIR;
-    }
-
-    /** The thaw radius, clamped to the documented range. */
-    public static int clampThawRadius(int radius) {
-        return Math.max(0, Math.min(MAX_THAW_RADIUS, radius));
-    }
-
-    /** Whether a player edit should run the thaw scan (enabled + random dimension + non-zero radius). */
-    public static boolean shouldThaw(boolean freezeEnabled, boolean randomDimension, int radius) {
-        return shouldFreeze(freezeEnabled, randomDimension) && clampThawRadius(radius) > 0;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -235,77 +209,6 @@ public final class GravityTickGuard {
         return new LevelChunkTicks<>((java.util.List<SavedTick<Block>>) (java.util.List<?>) filtered.kept());
     }
 
-    /**
-     * Re-schedules every gravity block within {@code gravityThawRadius} of a player's block edit.
-     *
-     * <p>Only called for a player-caused change (block placement, block break, item use) in a random
-     * dimension, so it cannot fire from a worldgen or repair write. The scan is bounded and skips
-     * unloaded chunks and out-of-bounds positions; a re-scheduled tick is a plain live-level tick, so
-     * the frozen state is replaced by vanilla physics exactly like the player had placed a block next
-     * to it.
-     *
-     * <h2>M39: no batch thaw during the post-burst hold</h2>
-     *
-     * <p>A cubic falling-block burst (see {@link FallBurstTracker}) is followed by a hold window during
-     * which every gravity block of the dimension is frozen. A player edit during that window must not
-     * re-schedule the whole {@code gravityThawRadius} cube: that would be exactly the avalanche the
-     * kill just stopped. The scan therefore either does nothing
-     * ({@code guard.fallingBurstThawRadius=0}, the documented default) or is clipped to the configured
-     * hole radius, so only the blocks immediately around the edit are woken. When the hold expires the
-     * ordinary {@code gravityThawRadius} behaviour returns.
-     */
-    public static void thawAround(ServerLevel level, BlockPos center) {
-        if (level == null || center == null) {
-            return;
-        }
-        int radius;
-        if (GuardTuning.fallingBurstKill() && FallBurstTracker.inHold(level)) {
-            int burstThawRadius = GuardTuning.fallingBurstThawRadius();
-            if (burstThawRadius <= 0 || !RandomDimensions.isRandomDimension(level)) {
-                // Protection window: no player-caused batch thaw at all.
-                return;
-            }
-            radius = Math.min(clampThawRadius(InfinityConfig.gravityThawRadius()),
-                    clampThawRadius(burstThawRadius));
-            if (radius <= 0) {
-                return;
-            }
-        } else {
-            int configured = InfinityConfig.gravityThawRadius();
-            if (!shouldThaw(InfinityConfig.gravityBlocksFreezeOnWorldgen(),
-                    RandomDimensions.isRandomDimension(level), configured)) {
-                return;
-            }
-            radius = clampThawRadius(configured);
-        }
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        int scheduled = 0;
-        for (int dy = -radius; dy <= radius; dy++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    cursor.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
-                    if (level.isOutsideBuildHeight(cursor) || !level.hasChunkAt(cursor)) {
-                        continue;
-                    }
-                    BlockState state = level.getBlockState(cursor);
-                    Block block = state.getBlock();
-                    if (!(block instanceof Fallable)) {
-                        continue;
-                    }
-                    level.scheduleTick(cursor.immutable(), block, THAW_TICK_DELAY);
-                    scheduled++;
-                }
-            }
-        }
-        if (scheduled > 0) {
-            THAWED_TOTAL.addAndGet(scheduled);
-            if (DEBUG && DEBUG_LOGGED.getAndIncrement() < MAX_DEBUG_LINES) {
-                InfinityMod.LOGGER.info("[gravity] thawed {} gravity block(s) around {} in {}",
-                        scheduled, center, level.dimension().identifier());
-            }
-        }
-    }
-
     // ---------------------------------------------------------------------------------------
     // Evidence / diagnostics
     // ---------------------------------------------------------------------------------------
@@ -315,18 +218,12 @@ public final class GravityTickGuard {
         return DROPPED_TOTAL.get();
     }
 
-    /** Total gravity blocks re-scheduled by the player-edit thaw scan. */
-    public static long thawedTotal() {
-        return THAWED_TOTAL.get();
-    }
-
     /** One-line source breakdown for the watchdog/evidence log. */
     public static String summary() {
         StringBuilder line = new StringBuilder("[gravity] dropped=").append(DROPPED_TOTAL.get());
         for (Source source : Source.values()) {
             line.append(' ').append(source.label()).append('=').append(droppedBy(source));
         }
-        line.append(" thawed=").append(THAWED_TOTAL.get());
         return line.toString();
     }
 
@@ -339,7 +236,6 @@ public final class GravityTickGuard {
     /** Drops the counters (server stop / unit tests). */
     public static void clear() {
         DROPPED_TOTAL.set(0L);
-        THAWED_TOTAL.set(0L);
         DROPPED_BY_SOURCE.clear();
         DEBUG_LOGGED.set(0);
     }

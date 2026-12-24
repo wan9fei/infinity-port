@@ -110,6 +110,7 @@ public final class PlanTuning {
 
     private static final String FEATURE_BALANCE = "feature.balanceFamilies";
     private static final String VARIABLE_SHAPES = "feature.variableShapes";
+    private static final String FLOATING_FIELD_PERCENT = "feature.floatingFieldPercent";
     private static final String WILD_FORMS = "feature.wildForms";
     private static final String MEGA_NATURE = "feature.megaNature";
     private static final String SKY_FORMS = "feature.skyForms";
@@ -304,6 +305,9 @@ public final class PlanTuning {
                 "Vary sizes of cubes and add rotated octahedra and ellipsoids in selected random biomes.");
         TuningSupport.define(WILD_FORMS, "true",
                 "Enable the procedural floating and local natural forms in ordinary random dimensions.");
+        TuningSupport.define(FLOATING_FIELD_PERCENT, "40",
+                "Percentage of custom biomes with dense floating miniatures (0..100). Requires wildForms."
+                        + " Set to 0 for the old large-only sky distribution.");
         TuningSupport.define(MEGA_NATURE, "true",
                 "Allow extra giant natural formations and fractured columns in megastructure worlds.");
         TuningSupport.define(SKY_FORMS, "true",
@@ -652,6 +656,9 @@ public final class PlanTuning {
 
     public static boolean variableShapes() { return TuningSupport.flag(VARIABLE_SHAPES, true); }
     public static boolean wildForms() { return TuningSupport.flag(WILD_FORMS, true); }
+    public static int floatingFieldPercent() {
+        return TuningSupport.integer(FLOATING_FIELD_PERCENT, 40, 0, 100);
+    }
     public static boolean megaNature() { return TuningSupport.flag(MEGA_NATURE, true); }
 
     public static boolean skyForms() {

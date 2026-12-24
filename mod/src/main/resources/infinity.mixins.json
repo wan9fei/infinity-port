@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "MinecraftServerMixin",
+    "ServerPlayerRespawnMixin",
     "PortalBlockMixin",
     "BaseFireBlockMixin",
     "NetherPortalBlockDestinationMixin",
@@ -64,7 +65,8 @@
     "GravityScheduleMixin",
     "LevelChunkLoadedGravityTicksMixin",
     "LevelChunkTicksPendingMixin",
-    "ServerPlayerThawMixin",
+    "FallingWriteMixin",
+    "GravityShapeMixin",
     "CactusBlockMixin",
     "LevelBlockEntityTickMixin",
     "TrialComparatorMixin",

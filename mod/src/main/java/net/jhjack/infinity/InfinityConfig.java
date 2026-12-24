@@ -302,35 +302,22 @@ public final class InfinityConfig {
      *       60,075 block ticks waiting in the chunks the player activated.</li>
      * </ul>
      *
-     * <p>The freeze never touches player physics: placing/breaking a block still runs vanilla's
-     * {@code Level#setBlock} shape update, which schedules a normal tick on the live level and the sand
-     * falls; {@code gravityThawRadius} additionally wakes the gravity blocks within a small radius of
-     * the player's edit. Fluids are not affected by this key ({@code worldgenSilentFluidTicks} owns
-     * them). {@code false} restores 26.3's raw scheduling for A/B testing.
+     * <p>Player edits still notify the six adjacent blocks. Falling entities propagate loss
+     * of support upwards, without starting lateral avalanches. The obsolete gravityThawRadius
+     * in existing files is ignored. Fluids have their own worldgenSilentFluidTicks setting.
+     * Set this switch to false for vanilla gravity scheduling.
      */
     public static final String GRAVITY_FREEZE_KEY = "gravityBlocksFreezeOnWorldgen";
 
     /** Full system property name: {@code -Dinfinity.gravityBlocksFreezeOnWorldgen=false}. */
     public static final String GRAVITY_FREEZE_PROPERTY = "infinity." + GRAVITY_FREEZE_KEY;
 
-    /**
-     * Config key of the M36.8 thaw radius (how far a player's block edit wakes frozen gravity blocks).
-     *
-     * <p><b>Default {@value #DEFAULT_GRAVITY_THAW_RADIUS}.</b> After the freeze a generated gravity
-     * block has no pending tick at all, so only a shape update that reaches it can start the fall.
-     * {@code 0} (the default) disables the extra scan and leaves exactly vanilla's six-neighbour
-     * wake; setting a positive radius extends that wake to a cube around the edited position.
-     */
+    /** @deprecated Extra player-centred wake scans no longer run, even with old configuration files. */
+    @Deprecated
     public static final String GRAVITY_THAW_RADIUS_KEY = "gravityThawRadius";
-
-    /** Full system property name: {@code -Dinfinity.gravityThawRadius=0}. */
-    public static final String GRAVITY_THAW_RADIUS_PROPERTY = "infinity." + GRAVITY_THAW_RADIUS_KEY;
-
-    /** Thaw radius when nothing is configured (in blocks per axis; {@code 0} = vanilla wake only). */
-    public static final int DEFAULT_GRAVITY_THAW_RADIUS = 0;
-
-    /** Upper bound of the thaw radius; a typo must not scan the whole level (16 = 33x33x33). */
-    public static final int MAX_GRAVITY_THAW_RADIUS = 16;
+    @Deprecated public static final String GRAVITY_THAW_RADIUS_PROPERTY = "infinity." + GRAVITY_THAW_RADIUS_KEY;
+    @Deprecated public static final int DEFAULT_GRAVITY_THAW_RADIUS = 0;
+    @Deprecated public static final int MAX_GRAVITY_THAW_RADIUS = 16;
 
     /**
      * Config key of the M36.10 cactus support-check bypass (default {@code true}).
@@ -479,10 +466,7 @@ public final class InfinityConfig {
      *
      * <p>This switch adds a <b>positional</b> backstop at the single funnel every path must go
      * through, {@code FallingBlock#tick}: a falling block in a random dimension stays frozen unless a
-     * player is within this many blocks. It is the same model the existing thaw uses
-     * ({@link #GRAVITY_THAW_RADIUS_KEY} wakes frozen blocks around a player's edit) but with a
-     * <b>view</b>-sized radius, so an avalanche a player caused is never frozen mid-fall while the
-     * unobserved bulk of a dimension never becomes entities.
+     * player is within this many blocks. This limits unobserved entity creation.
      */
     public static final String GRAVITY_FREEZE_RADIUS_KEY = "gravityFreezeRadius";
 
@@ -530,8 +514,7 @@ public final class InfinityConfig {
      * Config key of the radius inside which generated blocks and fluids behave normally (default
      * {@value #DEFAULT_WORLDGEN_FREEZE_RADIUS} blocks, {@code 0} disables the freeze).
      *
-     * <p>Deliberately a <b>view</b> radius, much larger than {@code gravityThawRadius} (an edit
-     * radius): a player who digs next to a sand wall must not freeze their own avalanche mid-air.
+     * <p>Applies to scheduled work near a player. It never schedules additional ticks.
      */
     public static final String WORLDGEN_FREEZE_RADIUS_KEY = "worldgenFreezeRadius";
 
@@ -1128,8 +1111,8 @@ public final class InfinityConfig {
             #   save scheduled to fall stays frozen, exactly like vanilla's generated floating sand;
             #   the first player/entity block edit next to it schedules a normal tick and it falls.
             #   This is the M36.8 root fix for the M36.7 28,559-entity avalanche.
-            # gravityThawRadius: how far (blocks per axis) a player's block edit wakes frozen gravity
-            #   blocks (default 3 = a 7x7x7 cube; 0 = only vanilla's six direct neighbours).
+            #   Falling sand wakes the column losing support, without spreading sideways.
+            #   Old gravityThawRadius values are ignored. No area scan is performed on item use.
             # cactusIgnoresSupportChecks: true (default) = a generated cactus in a random dimension
             #   never checks its floor or its horizontal neighbours, so a dense cactus shape stays
             #   in place instead of popping into thousands of item entities.
@@ -1296,9 +1279,6 @@ public final class InfinityConfig {
     private static final IntSwitch FALLING_BUDGET = new IntSwitch(
             FALLING_BLOCK_MAX_PER_TICK_KEY, FALLING_BLOCK_MAX_PER_TICK_PROPERTY,
             DEFAULT_FALLING_BLOCK_MAX_PER_TICK, 0, MAX_FALLING_BLOCK_MAX_PER_TICK);
-    private static final IntSwitch THAW_RADIUS = new IntSwitch(
-            GRAVITY_THAW_RADIUS_KEY, GRAVITY_THAW_RADIUS_PROPERTY,
-            DEFAULT_GRAVITY_THAW_RADIUS, 0, MAX_GRAVITY_THAW_RADIUS);
 
     /** M38: generated blocks/fluids of a random dimension stay static until observed. */
     private static final BooleanSwitch WORLDGEN_UPDATE_FREEZE =
@@ -1513,13 +1493,10 @@ public final class InfinityConfig {
         return GRAVITY_FREEZE.get();
     }
 
-    /**
-     * How far (in blocks per axis) a player's block edit wakes frozen gravity blocks, clipped to
-     * 0..{@value #MAX_GRAVITY_THAW_RADIUS}; {@code 0} leaves vanilla's six-neighbour wake only.
-     * See {@link #GRAVITY_THAW_RADIUS_KEY}.
-     */
+    /** @deprecated Kept for callers of the former setting. Player edits use normal neighbour updates. */
+    @Deprecated
     public static int gravityThawRadius() {
-        return THAW_RADIUS.get();
+        return 0;
     }
 
     /**
@@ -2352,15 +2329,6 @@ public final class InfinityConfig {
                     .append(GRAVITY_FREEZE_KEY).append("=true").append(System.lineSeparator());
             added.append(GRAVITY_FREEZE_KEY).append(' ');
         }
-        if (!properties.containsKey(GRAVITY_THAW_RADIUS_KEY)) {
-            block.append("# gravityThawRadius: how far (blocks per axis) a player's block edit wakes "
-                            + "frozen gravity blocks (default ").append(DEFAULT_GRAVITY_THAW_RADIUS)
-                    .append("; 0 = vanilla six neighbours only).")
-                    .append(System.lineSeparator())
-                    .append(GRAVITY_THAW_RADIUS_KEY).append('=')
-                    .append(DEFAULT_GRAVITY_THAW_RADIUS).append(System.lineSeparator());
-            added.append(GRAVITY_THAW_RADIUS_KEY).append(' ');
-        }
         if (!properties.containsKey(FEATURE_POOL_KEY)) {
             block.append("# featurePool: all (default) = the 32 random 20w14 features plus 2-4 26.3 "
                             + "modern features per biome; legacy = only the 20w14/1.16 features.")
@@ -2516,8 +2484,6 @@ public final class InfinityConfig {
                             + NOODLE_DIMENSIONS_KEY + "=true" + System.lineSeparator()
                             + LINE_PLANE_DIMENSIONS_KEY + "=true" + System.lineSeparator()
                             + GRAVITY_FREEZE_KEY + "=true" + System.lineSeparator()
-                            + GRAVITY_THAW_RADIUS_KEY + "=" + DEFAULT_GRAVITY_THAW_RADIUS
-                            + System.lineSeparator()
                             + GRAVITY_FREEZE_RADIUS_KEY + "=" + DEFAULT_GRAVITY_FREEZE_RADIUS
                             + System.lineSeparator()
                             + WORLDGEN_UPDATE_FREEZE_KEY + "=true" + System.lineSeparator()
