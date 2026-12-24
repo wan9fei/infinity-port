@@ -1,6 +1,6 @@
 # Bingo 任务与队内进度
 
-Minecraft Java 26.3 Fabric · 整合包 0.1.22 · Gameplay 0.9.49 · Relay 1.52.0 · YAMB 2.15.1
+Minecraft Java 26.3 Fabric · 整合包 0.1.23 · Gameplay 0.9.50 · Relay 1.52.0 · YAMB 2.15.1
 
 ## 调整任务
 

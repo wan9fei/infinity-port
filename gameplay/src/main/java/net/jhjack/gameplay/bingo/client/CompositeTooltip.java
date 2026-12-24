@@ -13,21 +13,31 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Vector2i;
+import org.joml.Vector2ic;
 
 /** Vanilla tooltip placement and item models, with one aligned progress indicator per child. */
-public record CompositeTooltip(List<ClientTooltipComponent> components) {
+public record CompositeTooltip(List<ClientTooltipComponent> components, Vector2ic position) {
+    @FunctionalInterface
+    public interface Placement {
+        Vector2ic place(int panelWidth, int panelHeight);
+    }
+
+    // YAMB aligns the image panel at (textX - 4, textY - panelHeight - 6).
+    private static final int BORDER = 4;
+    private static final int PANEL_GAP = 6;
     private static final int ROW_HEIGHT = 18;
     private static final int TEXT_LEFT = 29;
 
     public static CompositeTooltip layout(String key, GuiGraphicsExtractor gui, Font font, List<Component> title,
-            List<SubItem> rows, List<ItemStack> icons) {
+            List<SubItem> rows, List<ItemStack> icons, int x, int y, int panelWidth, int panelHeight) {
         int width = Math.clamp(gui.guiWidth() - 32, 80, 246);
         var parts = new ArrayList<ClientTooltipComponent>();
         for (Component line : title) {
             if (font.width(line) <= width) parts.add(ClientTooltipComponent.create(line.getVisualOrderText()));
             else for (var part : font.split(line, width)) parts.add(ClientTooltipComponent.create(part));
         }
-        int available = gui.guiHeight() - 34 - (font.lineHeight + 1) * parts.size();
+        int available = gui.guiHeight() - panelSpace(panelHeight) - 34 - (font.lineHeight + 1) * parts.size();
         int rowHeight = ROW_HEIGHT;
         for (var row : rows) {
             if (font.width(row.name()) > width - TEXT_LEFT) {
@@ -47,7 +57,29 @@ public record CompositeTooltip(List<ClientTooltipComponent> components) {
             var row = rows.get(i);
             parts.add(new Row(icon(row, icons), font.split(row.name(), width - TEXT_LEFT), row.achieved()));
         }
-        return new CompositeTooltip(parts);
+        int textWidth = 0;
+        int textHeight = parts.size() == 1 ? -2 : 0;
+        for (var part : parts) {
+            textWidth = Math.max(textWidth, part.getWidth(font));
+            textHeight += part.getHeight(font);
+        }
+        return new CompositeTooltip(parts, anchor(gui.guiWidth(), gui.guiHeight(), x, y,
+                textWidth, textHeight, panelWidth, panelHeight));
+    }
+
+    private static int panelSpace(int height) {
+        return height > 0 ? height + PANEL_GAP : 0;
+    }
+
+    static Vector2ic anchor(int screenWidth, int screenHeight, int x, int y,
+            int textWidth, int textHeight, int panelWidth, int panelHeight) {
+        int width = Math.max(textWidth + BORDER, panelWidth - BORDER);
+        var preferred = DefaultTooltipPositioner.INSTANCE.positionTooltip(
+                screenWidth, screenHeight, x, y, width, textHeight);
+        int minY = panelSpace(panelHeight) + BORDER;
+        return new Vector2i(
+                Math.clamp(preferred.x(), BORDER, Math.max(BORDER, screenWidth - width)),
+                Math.clamp(preferred.y(), minY, Math.max(minY, screenHeight - textHeight - PANEL_GAP)));
     }
 
     private static ItemStack icon(SubItem row, List<ItemStack> originals) {
@@ -60,8 +92,8 @@ public record CompositeTooltip(List<ClientTooltipComponent> components) {
         return BuiltInRegistries.ITEM.getOptional(row.icon()).map(i -> i.getDefaultInstance()).orElse(ItemStack.EMPTY);
     }
 
-    public void draw(GuiGraphicsExtractor gui, Font font, int x, int y) {
-        gui.tooltip(font, components, x, y, DefaultTooltipPositioner.INSTANCE, null, true);
+    public void draw(GuiGraphicsExtractor gui, Font font) {
+        gui.tooltip(font, components, position.x(), position.y(), (sw, sh, x, y, w, h) -> position, null, true);
     }
 
     private record Row(ItemStack stack, List<FormattedCharSequence> lines, boolean done)

@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.49** · Infinity 0.1.16+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.50** · Infinity 0.1.16+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -27,7 +27,7 @@
 
 ### 复合目标和夜视
 
-安装配套客户端后，把光标放在复合目标上可以查看每项物品图标、当前客户端语言的名称和完成标记。每页最多显示 8 项，保持悬停并滚动鼠标滚轮即可翻页。音乐唱片按曲名区分。服务器继续用原卡片条件判分。
+安装配套客户端后，悬停复合目标时，顶部保留 Bingo 原版的纯图标总览，下方显示每项物品图标、本地化名称和完成标记。详情根据剩余高度每页显示最多 8 项，滚动鼠标滚轮可查看其余项目，顶部总览保持不变。音乐唱片按曲名区分。服务器继续用原卡片条件判分。
 
 兼容 Bingo 2.15.1 时，旁观夜视清理只撤销 Bingo 自己发放的效果。配合 Relay 1.52.0 可在 `/relay settings` 的 **基础规则** 中启用 **玩家永久夜视**，默认关闭。
 
@@ -99,7 +99,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.49.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.50.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 
