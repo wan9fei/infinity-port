@@ -13,7 +13,10 @@
     "preLaunch": [
       "net.jhjack.gameplay.GameplayPreLaunch"
     ],
-    "client": ["net.jhjack.gameplay.bingo.client.BingoSettingsClient"],
+    "client": [
+      "net.jhjack.gameplay.bingo.client.BingoSettingsClient",
+      "net.jhjack.gameplay.speedrun.client.SpeedClient"
+    ],
     "main": [
       "net.jhjack.gameplay.GameplayMod"
     ]
@@ -37,7 +40,7 @@
     }
   ],
   "depends": {
-    "infinity": ">=0.1.16",
+    "infinity": ">=0.1.17",
     "fabricloader": ">=0.20.1",
     "fabric-api": "*",
     "minecraft": "~26.3"

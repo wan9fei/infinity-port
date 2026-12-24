@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.50** · Infinity 0.1.16+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.51** · Infinity 0.1.17+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -13,7 +13,11 @@
 
 [任务设置、队内进度和 BlazeandCave 条件包](BINGO.md)
 
+[速通模式的指令、任务界面、搜索范围与限制](../docs/SPEEDRUN.md)
+
 ## 功能
+
+- **速通模式**根据本局配方、队伍卡片、接力者背包和附近裸露方块安排下一步。管理员用 `/gameplay speedrun on` 开启。玩家用 `/speedrun` 打开面板，`/speedrun select 13` 锁定中心，`/speedrun auto` 恢复自动推荐。默认关闭。
 
 - **随机维度 Bingo**：把 Bingo 卡池限制在生存可获得物品池（`infinity_all_items` + 自定义目标
   `infinity_relay_goals`），按难度分档随机化单格数量、复合目标（`all_of` / `one_of` / `some_of`）的候选与要求数量，
@@ -99,7 +103,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.50.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.51.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

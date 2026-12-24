@@ -33,6 +33,7 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
@@ -161,6 +162,21 @@ public final class RandomNoiseChunkGenerator extends ChunkGenerator {
 
     // Runtime dimensions are rebuilt from the saved plan, including non-default cave ceilings.
     private int floatingFieldTop = Integer.MAX_VALUE;
+
+    /** Exclusive upper limit for animals in caves, independent of the decorative sky flags. */
+    public int herdCeiling() {
+        return floatingFieldTop;
+    }
+
+    // Derived from the already-resolved generator. These are possible materials, never
+    // evidence of a particular block, biome location or drop.
+    private List<BlockState> terrainMaterials = List.of();
+
+    void terrainMaterials(List<BlockState> states) {
+        terrainMaterials = List.copyOf(states);
+    }
+
+    public List<BlockState> terrainMaterials() { return terrainMaterials; }
 
     void limitFloatingFieldsBelow(int ceiling) {
         floatingFieldTop = ceiling - 1;

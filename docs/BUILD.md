@@ -31,12 +31,12 @@ cd mod
 `gameplay` 在编译期需要三个 jar（均可选部分只影响对应功能）：
 
 1. **主模组**：先构建 `mod`，确保 `mod/build/libs/infinity-0.1.5+mc26.3.jar` 存在（`compileOnly files("../mod/build/libs/...")`）。
-2. **relay-survival**：默认路径 `../../relay-survival/build/libs/relay-survival-1.52.0.jar`
+2. **relay-survival**：默认路径 `../../relay-survival/build/libs/relay-survival-1.52.1.jar`
    （即把 [relay-survival](https://github.com/wan9fei/relay-survival) 仓库克隆到本仓库的**同级目录**并构建/release），也可用
    `-Prelay_jar_path=<路径>` 覆盖：
    ```bash
    cd gameplay
-   ./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.52.0.jar
+   ./gradlew build -Prelay_jar_path=../../relay-survival/build/libs/relay-survival-1.52.1.jar
    ```
 3. **Yet Another Minecraft Bingo 2.15.1+mc26.3**：放到
    `gameplay/run/mods/bingo-2.15.1+mc26.3.jar`。缺失时构建仍可通过，但会跳过 Bingo 相关 mixin 源码

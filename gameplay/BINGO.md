@@ -1,6 +1,8 @@
 # Bingo 任务与队内进度
 
-Minecraft Java 26.3 Fabric · 整合包 0.1.23 · Gameplay 0.9.50 · Relay 1.52.0 · YAMB 2.15.1
+Minecraft Java 26.3 Fabric · 整合包 0.1.24 · Gameplay 0.9.51 · Relay 1.52.1 · YAMB 2.15.1
+
+想查看最近可采材料和下一步合成，请看[速通模式](../docs/SPEEDRUN.md)。锁定目标只改变本队的提示，不会改动卡面或判分。
 
 ## 调整任务
 

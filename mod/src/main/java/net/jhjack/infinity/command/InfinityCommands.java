@@ -2056,6 +2056,11 @@ public final class InfinityCommands {
                             + " fogB=" + java.util.Arrays.toString(spec.fogB())
                             + " foggy=" + spec.foggy()
                             + " ultraWarm=" + spec.ultraWarm()
+                            + " waterEvaporates=" + (live == null
+                                    ? net.jhjack.infinity.worldgen.WaterPolicy.evaporates(spec, plan)
+                                    : live.environmentAttributes().getDimensionValue(
+                                            net.minecraft.world.attribute.EnvironmentAttributes.WATER_EVAPORATES)
+                                            && !net.jhjack.infinity.server.WaterDiscovery.wet(live))
                             + " endSky=" + spec.endSky()
                             + " hasCeiling=" + spec.hasCeiling(),
                     "infinity info | respawnRules=" + DimensionTypeFactory.respawnRules(id)

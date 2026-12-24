@@ -206,7 +206,7 @@ public final class BingoDistribution {
         return Identifier.fromNamespaceAndPath("infinity_bingo", "bac/" + prefix + key[1]);
     }
 
-    static Identifier structureGoal(String vanillaName) {
+    public static Identifier structureGoal(String vanillaName) {
         return Bac.STRUCTURES.get(vanillaName);
     }
 

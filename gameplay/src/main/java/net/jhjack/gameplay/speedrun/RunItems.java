@@ -1,0 +1,100 @@
+package net.jhjack.gameplay.speedrun;
+
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.block.Block;
+
+/** Use registry ids, not translated text. Potions and Silk Touch must retain their components. */
+public final class RunItems {
+    private RunItems() {}
+    public static String key(Identifier id) {
+        return id.getNamespace().equals("minecraft") ? id.getPath() : id.toString();
+    }
+    public static String id(Item item) { return key(BuiltInRegistries.ITEM.getKey(item)); }
+    public static String block(Block block) { return key(BuiltInRegistries.BLOCK.getKey(block)); }
+
+    public static String key(ItemStack stack) {
+        if (stack.isEmpty()) return "";
+        String item = id(stack.getItem());
+        var potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null && potion.potion().isPresent()) {
+            return item + "#" + potion.potion().get().unwrapKey().map(k -> key(k.identifier())).orElse("");
+        }
+        if (stack.is(Items.ENCHANTED_BOOK)
+                && silk(stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY))) {
+            return Routes.SILK_BOOK;
+        }
+        return item;
+    }
+
+    private static boolean silk(ItemEnchantments enchants) {
+        return enchants.keySet().stream().anyMatch(holder -> holder.is(Enchantments.SILK_TOUCH));
+    }
+
+    public static Map<String, Integer> inventory(ServerPlayer player) {
+        var items = new HashMap<String, Integer>();
+        var inventory = player.getInventory();
+        var silkEntry = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.SILK_TOUCH);
+        int bookCost = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            var stack = inventory.getItem(slot);
+            if (stack.isEmpty()) continue;
+            String id = id(stack.getItem());
+            String specific = key(stack);
+            int n = stack.getCount();
+            items.merge(id, n, Integer::sum);
+            if (!specific.equals(id)) items.merge(specific, n, Integer::sum);
+            if (stack.is(ItemTags.LOGS)) items.merge("$log", n, Integer::sum);
+            if (stack.is(ItemTags.PLANKS)) items.merge("$planks", n, Integer::sum);
+            if (specific.equals(Routes.SILK_BOOK)) {
+                int cost = stack.getOrDefault(DataComponents.REPAIR_COST, 0);
+                bookCost = items.containsKey("$bookSeen") ? Math.min(bookCost, cost) : cost;
+                items.put("$bookSeen", 1);
+            }
+            // Do not ask the runner to burn a tool, workbench or the input itself.
+            if (stack.has(DataComponents.COOKING_FUEL) && !stack.isDamageableItem()
+                    && !Routes.STATIONS.contains(id)) {
+                items.merge("$fuel", n, Integer::sum);
+                items.merge("$fuel/" + id, n, Integer::sum);
+            }
+            if (stack.isDamageableItem()) items.put("$damageable", 1);
+            if (stack.isEnchantable() && !stack.isEnchanted()) items.put("$enchantable", 1);
+            if (stack.is(ItemTags.AXES)) items.put("$axe", 1);
+            if (stack.is(ItemTags.SHOVELS)) items.put("$shovel", 1);
+            if (stack.is(ItemTags.HOES)) items.put("$hoe", 1);
+            if (stack.is(ItemTags.PICKAXES)) {
+                int tier = stack.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.ANCIENT_DEBRIS.defaultBlockState()) ? 3
+                        : stack.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.DIAMOND_ORE.defaultBlockState()) ? 2
+                        : stack.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.IRON_ORE.defaultBlockState()) ? 1 : 0;
+                boolean silk = silk(stack.getEnchantments());
+                boolean compatible = !silk && silkEntry.isPresent() && silkEntry.get().value().isSupportedItem(stack)
+                        && stack.getEnchantments().keySet().stream().allMatch(e -> Enchantment.areCompatible(silkEntry.get(), e));
+                int fee = compatible ? Math.max(1, silkEntry.get().value().getAnvilCost() / 2)
+                        + stack.getOrDefault(DataComponents.REPAIR_COST, 0) : 0;
+                for (int t = 0; t <= tier; t++) {
+                    items.put("$pick" + t, 1);
+                    items.put((silk ? "$silk" : "$plain") + t, 1);
+                    if (compatible) items.merge("$silkFee" + t, fee, Integer::min);
+                    if (!stack.isEnchanted() && stack.isEnchantable()) items.put("$newPick" + t, 1);
+                }
+            }
+            if (stack.isEnchanted() && silk(stack.getEnchantments())) items.put(Routes.SILK, 1);
+        }
+        if (bookCost > 0) items.put("$bookTax", bookCost);
+        if (items.containsKey("shears") || items.containsKey(Routes.SILK)) items.put("$shear_or_silk", 1);
+        if (player.experienceLevel > 0) items.put("$xp", player.experienceLevel);
+        return Map.copyOf(items);
+    }
+}

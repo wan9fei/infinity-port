@@ -1155,7 +1155,8 @@ public final class InfinityConfig {
             # randomMobs.animalsAnyGround: true (default) = in a random infinity dimension any full
             #   solid block counts as #minecraft:animals_spawnable_on, so pigs/cows/sheep/chickens
             #   can spawn on the random ground (stone/planks/terracotta/...) instead of only on
-            #   grass. The vanilla brightness check still applies. false = vanilla rule.
+            #   grass. Cows/pigs/sheep/chickens/wolves also use dark cave floors and local
+            #   bounded groups. false = vanilla rules and no additional groups.
             # arrivalPortalSearch: true (default) = 20w14's arrival position: the place the nether
             #   portal of the corresponding position would stand (existing portals are reused, the
             #   4x5 frame spot is searched, then a relaxed "can stand here" spot). Read-only: a
@@ -2340,7 +2341,7 @@ public final class InfinityConfig {
         if (!properties.containsKey(ANIMALS_ANY_GROUND_KEY)) {
             block.append("# randomMobs.animalsAnyGround: true (default) = in a random dimension any "
                             + "full solid block counts as animals_spawnable_on (pigs/cows/sheep/"
-                            + "chickens can spawn on the random ground); false = vanilla rule.")
+                            + "chickens/wolves also get small local herds in caves); false = vanilla rule.")
                     .append(System.lineSeparator())
                     .append(ANIMALS_ANY_GROUND_KEY).append("=true").append(System.lineSeparator());
             added.append(ANIMALS_ANY_GROUND_KEY).append(' ');

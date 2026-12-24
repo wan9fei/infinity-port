@@ -95,6 +95,9 @@ public final class DynamicRecipes {
     private static Holder<Enchantment> silkTouch;
     private static volatile DynamicRecipeSet current;
 
+    /** Read-only snapshot used by the speedrun planner, including the in-memory fallback. */
+    public static DynamicRecipeSet activeSet() { return current; }
+
     private static long worldSeed;
     private static String lastCardId;
     private static Long lastCardSeed;

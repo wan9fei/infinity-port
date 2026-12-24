@@ -243,6 +243,20 @@ public final class RandomWorldPlan {
         this.noodle = noodle;
         this.linePlane = linePlane;
         this.plan = plan;
+        if (!linePlane && !plan.voidPreset() && !plan.packedVoid()) {
+            var materials = new LinkedHashSet<BlockState>();
+            materials.add(settings.defaultBlock());
+            materials.add(settings.defaultFluid());
+            for (var surface : surfaces) {
+                materials.add(surface.top());
+                materials.add(surface.underwater());
+                materials.add(surface.filler());
+            }
+            if (substrate.stoneBand()) materials.add(Blocks.STONE.defaultBlockState());
+            if (substrate.sulfurBand()) materials.add(Blocks.SULFUR.defaultBlockState());
+            materials.removeIf(BlockState::isAir);
+            generator.terrainMaterials(List.copyOf(materials));
+        }
     }
 
     /** True when the legacy {@code InfinityChunkGenerator} path is requested. */
@@ -1009,6 +1023,8 @@ public final class RandomWorldPlan {
                 source, settingsHolder, spec.generatorSeed(), plan.generatorType(),
                 null, modern.stream().map(ModernFeatures.Pick::feature).toList(), false, placed,
                 decoration);
+        generator.terrainMaterials(feature.materialMode() == LinePlaneMaterials.Mode.SINGLE
+                ? List.of(feature.fallbackMaterial()) : feature.paletteStates());
         installDimensionContext(generator, spec.id(), plan.generatorType(), settings);
         InfinityMod.LOGGER.info("[worldplan] linePlane=true id={} seed={} type={} preset={} "
                         + "box=({},{}) maxY={} material={} families={} budget={}/chunk biomes={} "

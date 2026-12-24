@@ -4,6 +4,7 @@ import java.util.List;
 import net.jhjack.infinity.worldgen.RandomBiomeFactory;
 import net.jhjack.infinity.InfinityConfig;
 import net.jhjack.infinity.core.DimensionSpec;
+import net.jhjack.infinity.worldgen.WaterPolicy;
 import net.jhjack.infinity.core.SkyColor;
 import net.jhjack.infinity.world.special.SpecialDimension;
 import net.jhjack.infinity.world.special.SpecialDimensions;
@@ -217,7 +218,7 @@ public final class DimensionTypeFactory {
                 .set(EnvironmentAttributes.FOG_START_DISTANCE, fogStart)
                 .set(EnvironmentAttributes.FOG_END_DISTANCE, fogEnd)
                 .set(EnvironmentAttributes.CLOUD_HEIGHT, (float) spec.cloudHeight())
-                .set(EnvironmentAttributes.WATER_EVAPORATES, spec.ultraWarm())
+                .set(EnvironmentAttributes.WATER_EVAPORATES, faithfulRespawn ? WaterPolicy.evaporates(spec, plan) : spec.ultraWarm())
                 .set(EnvironmentAttributes.FAST_LAVA, spec.ultraWarm())
                 // 20w14inf is a 1.16.1 snapshot: 1.16.2 added piglin zombification, so the original
                 // has no such rule at all and a piglin (or hoglin) in any infinity dimension must stay

@@ -9,7 +9,9 @@
     "RelayTeamAdvancementsMixin"
   ],
   "client": [
-    "RelaySetupScreenMixin"
+    "RelaySetupScreenMixin",
+    "GuidePanelMixin",
+    "GuideHudMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -63,6 +63,7 @@ public final class GameplayManager {
     public void onServerStopping() {
         BingoObjectiveThrottle.reset();
         RelayDimensionManager.get().onServerStopping();
+        if (server != null) net.jhjack.gameplay.speedrun.Speedrun.stop(server);
         DynamicRecipes.onServerStopping();
         GameStartRecipeUnlock.onServerStopping();
         VoidRescue.reset();
@@ -81,11 +82,20 @@ public final class GameplayManager {
         // 0.9.30：每 2s 轮询 Bingo 卡种子（换卡就重算并写数据包热重载），
         // 同时对在线玩家幂等补发原版配方书解锁（覆盖迟到玩家/漏发；不再聊天栏广播）。
         DynamicRecipes.tick(currentServer);
+        net.jhjack.gameplay.speedrun.Speedrun.tick(currentServer, config.speedrun);
         // 0.9.33：每 20 tick 检测「进入游戏」→ 开局对在线玩家解锁全部可学习配方（同一局只发一次）。
         GameStartRecipeUnlock.onEndServerTick(currentServer, config);
     }
 
     /** 重新读配置（{@code /gameplay reload}）。 */
+    public boolean setSpeedrun(boolean enabled) {
+        boolean before = config.speedrun;
+        config.speedrun = enabled;
+        if (configPath != null && config.save(configPath, LOG)) return true;
+        config.speedrun = before;
+        return false;
+    }
+
     public boolean saveBingo(GameplayConfig.Bingo next) {
         GameplayConfig.Bingo previous = config.bingo;
         config.bingo = next;

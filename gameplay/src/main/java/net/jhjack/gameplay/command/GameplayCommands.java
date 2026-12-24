@@ -60,6 +60,7 @@ public final class GameplayCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
             CommandBuildContext buildContext,
             Commands.CommandSelection selection) {
+        net.jhjack.gameplay.speedrun.Speedrun.registerTasks(dispatcher);
         dispatcher.register(
                 Commands.literal("gameplay")
                         .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -79,6 +80,7 @@ public final class GameplayCommands {
                                 .then(Commands.literal("dry-run")
                                         .executes(ctx -> reply(ctx, GameplayDefaultsService.apply(
                                                 ctx.getSource().getServer(), true)))))
+                        .then(net.jhjack.gameplay.speedrun.Speedrun.admin())
                         .then(Commands.literal("bingo")
                                 .then(Commands.literal("settings").executes(ctx -> {
                                     net.jhjack.gameplay.bingo.BingoSettingsNetwork.open(

@@ -1,0 +1,100 @@
+package net.jhjack.gameplay.speedrun;
+
+import static net.jhjack.gameplay.speedrun.Routes.*;
+import static net.jhjack.gameplay.speedrun.Routes.Input.*;
+
+import java.util.List;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+
+/** Prerequisites only. Vanilla and the Bingo data pack remain the sole judges of completion. */
+final class ProgressRoutes {
+    private ProgressRoutes() {}
+
+    static void install(Routes r) {
+        breed(r, "feeding_the_chickens", "chicken", food(ItemTags.CHICKEN_FOOD));
+        breed(r, "mary_had_a_little_lamb", "sheep", food(ItemTags.SHEEP_FOOD));
+        breed(r, "billy_the_kid", "goat", food(ItemTags.GOAT_FOOD));
+        breed(r, "hey_look_mom", "turtle", food(ItemTags.TURTLE_FOOD));
+        breed(r, "hump_day", "camel", food(ItemTags.CAMEL_FOOD));
+        breed(r, "theyre_breeding_like_rabbits", "rabbit", food(ItemTags.RABBIT_FOOD));
+        breed(r, "ya_like_jazz", "bee", food(ItemTags.BEE_FOOD));
+        breed(r, "farmadillo", "armadillo", food(ItemTags.ARMADILLO_FOOD));
+        breed(r, "frog_family", "frog", food(ItemTags.FROG_FOOD));
+        breed(r, "foal_play", "horse", new Input(List.of("golden_carrot", "golden_apple", "enchanted_golden_apple"), 2, false));
+        guide(r, "animal/what_a_piece_of_junk", "water", tool("fishing_rod"));
+        guide(r, "animal/cowboy", "!horse");
+        guide(r, "animal/are_we_there_yet", "!donkey");
+
+        guide(r, "monsters/blast_shield", "!creeper", tool("shield"));
+        guide(r, "monsters/controlled_detonation", "!creeper", tool("flint_and_steel"));
+        guide(r, "monsters/ooh_baby", "$baby_zombie");
+        guide(r, "monsters/ricochet_swoop", "!phantom", tool("shield"));
+        guide(r, "monsters/tele_morph", "", one("ender_pearl"));
+        guide(r, "monsters/trampoline", "slime_block");
+        guide(r, "monsters/poison_dart", "", one("tipped_arrow#poison"), tool("bow"));
+        guide(r, "monsters/spider_skeleton", "$jockey");
+        // The specific head must match the victim. Do not recommend killing an arbitrary mob.
+        guide(r, "monsters/camouflage", "$disguise");
+        guide(r, "adventure/i_am_ravager_hear_me_roar", "!ravager", tool("shield"));
+        guide(r, "adventure/riot_shield", "!pillager", tool("shield"));
+        guide(r, "adventure/the_shielding", "!vindicator", tool("shield"));
+        guide(r, "adventure/from_under_your_feet", "", one("wind_charge"), tag(ItemTags.WOODEN_TRAPDOORS, 1));
+        guide(r, "adventure/slenderman", "!enderman", one("name_tag"));
+        guide(r, "adventure/allayance", "!allay");
+        guide(r, "adventure/rekt", "!iron_golem");
+        guide(r, "weaponry/a_snowballs_chance_in_hell", "!blaze", one("snowball"));
+        guide(r, "weaponry/pig_fishing_tournament", "!pig", tool("fishing_rod"));
+        guide(r, "weaponry/revenge", "!creeper", one("tnt"));
+        guide(r, "weaponry/shield_luck", "", tool("shield"));
+        guide(r, "mining/aww_it_broke", "", tool("$damageable"));
+        guide(r, "mining/dripstone_drop", "pointed_dripstone");
+        guide(r, "mining/punching_bag", "!sulfur_cube");
+        guide(r, "mining/shriek_forever_after", "sculk_shrieker");
+        guide(r, "biomes/moskstraumen", "water", one("conduit"));
+        guide(r, "biomes/welcome_to_neverland", "$baby_animal", one("golden_dandelion"));
+        guide(r, "nether/fire_blast_shield", "!ghast", tool("shield"));
+        guide(r, "nether/hot_reels", "!strider", tool("fishing_rod"));
+        guide(r, "nether/im_in_lava_with_you", "lava");
+        guide(r, "nether/the_nethers_shield", "!blaze", tool("shield"));
+
+        brew(r, "a_weak_brew", "weakness");
+        brew(r, "medic", "healing");
+        brew(r, "performance_enhancing_drugs", "swiftness");
+        brew(r, "secret_of_the_ooze", "oozing");
+        brew(r, "super_strength", "strength");
+
+        guide(r, "vanilla/adventure/avoid_vibration", "sculk_sensor|calibrated_sculk_sensor");
+        guide(r, "vanilla/adventure/shoot_arrow", "", new Input(List.of("bow","crossbow"), 1, true),
+                new Input(List.of("arrow","spectral_arrow","tipped_arrow"), 1, false));
+        guide(r, "vanilla/adventure/trade", "!villager|!wandering_trader");
+        guide(r, "vanilla/adventure/who_needs_rockets", "", one("wind_charge"));
+        guide(r, "vanilla/husbandry/allay_deliver_item_to_player", "!allay");
+        guide(r, "vanilla/husbandry/fishy_business", "water", tool("fishing_rod"));
+        guide(r, "vanilla/husbandry/ride_a_boat_with_a_goat", "!goat", tag(ItemTags.BOATS, 1));
+        guide(r, "vanilla/nether/distract_piglin", "!piglin", one("gold_ingot"));
+        guide(r, "vanilla/nether/ride_strider", "!strider", tool("warped_fungus_on_a_stick"), one("saddle"));
+        guide(r, "vanilla/story/enchant_item", "enchanting_table", tool("$enchantable"), one("lapis_lazuli"), tool("$xp"));
+    }
+
+    private static void guide(Routes r, String id, String encounters, Input... items) {
+        r.activity(id, new Activity(encounters.isEmpty() ? List.of() : List.of(encounters.split("[|]")), List.of(items), ""));
+    }
+
+    private static void breed(Routes r, String id, String mob, Input food) {
+        guide(r, "animal/" + id, "$pair_" + mob, food);
+    }
+
+    private static Input food(TagKey<Item> tag) { return tag(tag, 2); }
+    private static Input tag(TagKey<Item> tag, int count) {
+        var values = BuiltInRegistries.ITEM.get(tag)
+                .map(list -> list.stream().map(entry -> RunItems.id(entry.value())).toList()).orElse(List.of());
+        return new Input(values.isEmpty() ? List.of("$unavailable") : values, count, false);
+    }
+
+    private static void brew(Routes r, String id, String potion) {
+        r.activity("potion/" + id, new Activity(List.of(), List.of(), "potion#" + potion));
+    }
+}

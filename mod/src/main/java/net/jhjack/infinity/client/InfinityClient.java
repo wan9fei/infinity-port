@@ -6,6 +6,8 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.jhjack.infinity.server.WaterDiscovery;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
 import net.jhjack.infinity.InfinityMod;
 import net.jhjack.infinity.content.InfinityPortalEntity;
@@ -57,6 +59,8 @@ public final class InfinityClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(WaterDiscovery.Notice.TYPE, (notice, ctx) -> WaterDiscovery.accept(notice));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> WaterDiscovery.disconnect());
         ClientPlayNetworking.registerGlobalReceiver(DimensionTypeAddPayload.TYPE, (payload, context) -> {
             Minecraft client = context.client();
             try {

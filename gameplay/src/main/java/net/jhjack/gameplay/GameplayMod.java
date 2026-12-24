@@ -49,6 +49,7 @@ public final class GameplayMod implements ModInitializer {
     @Override
     public void onInitialize() {
         net.jhjack.gameplay.bingo.BingoSettingsNetwork.register();
+        net.jhjack.gameplay.speedrun.Speedrun.register();
         GameplayManager manager = GameplayManager.get();
 
         ServerLifecycleEvents.SERVER_STARTED.register(manager::onServerStarted);

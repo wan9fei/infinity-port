@@ -135,6 +135,9 @@ public final class GameplayConfig {
      */
     public RecipeBook recipeBook = new RecipeBook();
 
+    /** Global opt-in. Only the current Bingo runner receives local information. */
+    public boolean speedrun = false;
+
     /** 原版配方书（全配方解锁）配置。 */
     public static final class RecipeBook {
 
@@ -868,6 +871,7 @@ public final class GameplayConfig {
                 + "\n  voidRescue=" + (voidRescue == null ? "<null>" : voidRescue.describe())
                 + "\n  deathProtection="
                 + (deathProtection == null ? "<null>" : deathProtection.describe())
+                + "\n  speedrun=" + speedrun
                 + "\n  recipeBook=" + (recipeBook == null ? "<null>" : recipeBook.describe())
                 + "\n  mainmod=" + (mainmod == null ? "<null>" : mainmod.describe());
     }

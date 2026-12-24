@@ -1,0 +1,282 @@
+package net.jhjack.gameplay.speedrun;
+
+import static net.jhjack.gameplay.speedrun.Routes.Action;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.jhjack.gameplay.bingo.BingoDistribution;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import org.jspecify.annotations.Nullable;
+
+/** Main-thread, nearest-first scan of already loaded chunks. Never ask the generator for data. */
+final class SceneScan {
+    static final int RANGE = 14;
+    private static final Direction[] SIDES = Direction.values();
+    private static final List<BlockPos> OFFSETS = offsets(RANGE, 9);
+    private final Map<String, List<RunPlanner.Point>> points = new HashMap<>();
+    private final Map<String, BlockPos> blocks = new HashMap<>();
+    private final Map<BlockState, BlockPos> closest = new IdentityHashMap<>();
+    private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+    private final BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
+    private final Map<BlockState, BlockPos> placed = new IdentityHashMap<>();
+    private final PlacedBlocks builds;
+    private final ServerLevel level;
+    private final BlockPos origin;
+    private BlockPos now;
+    private final HarvestIndex loot;
+    private int index;
+
+    SceneScan(ServerPlayer player, HarvestIndex loot) {
+        this.level = player.level();
+        this.builds = PlacedBlocks.in(level);
+        this.origin = player.blockPosition();
+        this.now = origin;
+        this.loot = loot;
+    }
+
+    private static List<BlockPos> offsets(int radius, int height) {
+        var out = new ArrayList<BlockPos>();
+        for (int y = -height; y <= height; y++)
+            for (int z = -radius; z <= radius; z++)
+                for (int x = -radius; x <= radius; x++)
+                    if (x*x + y*y + z*z <= radius*radius) out.add(new BlockPos(x, y, z));
+        out.sort(Comparator.comparingDouble(p -> p.distSqr(BlockPos.ZERO)));
+        return List.copyOf(out);
+    }
+
+    boolean stale(ServerPlayer player) {
+        return player.level() != level || origin.distSqr(player.blockPosition()) > 16 * 16;
+    }
+
+    private static @Nullable LevelChunk loaded(ServerLevel level, BlockPos pos) {
+        return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    static boolean exposed(ServerLevel level, BlockPos pos, BlockPos.MutableBlockPos other) {
+        for (Direction side : SIDES) {
+            other.setWithOffset(pos, side);
+            var chunk = loaded(level, other);
+            if (chunk == null) continue; // unknown is not evidence of exposure
+            var s = chunk.getBlockState(other);
+            if (s.isAir() || !s.isCollisionShapeFullBlock(level, other)) return true;
+        }
+        return false;
+    }
+
+    /** Bound CPU time as well as volume, especially on a server with several teams. */
+    boolean step(long deadline) {
+        int end = Math.min(index + 2600, OFFSETS.size());
+        for (; index < end; index++) {
+            if ((index & 127) == 0 && System.nanoTime() >= deadline) return false;
+            cursor.setWithOffset(origin, OFFSETS.get(index));
+            if (level.isOutsideBuildHeight(cursor)) continue;
+            var chunk = loaded(level, cursor);
+            if (chunk == null) continue;
+            var state = chunk.getBlockState(cursor);
+            if (state.isAir() || closest.containsKey(state) || state.getDestroySpeed(level, cursor) < 0
+                    || !level.getWorldBorder().isWithinBounds(cursor)) continue;
+            if (!exposed(level, cursor, neighbour)) continue;
+            // Keep looking past a nearer placed copy for a genuine source of the same block.
+            if (builds.contains(cursor, state.getBlock())) {
+                if (!placed.containsKey(state)) placed.put(state, cursor.immutable());
+            } else closest.put(state, cursor.immutable());
+        }
+        return index >= OFFSETS.size();
+    }
+
+    void point(String key, BlockPos pos, String subject, Action action, String tool, int yield) {
+        var list = points.computeIfAbsent(key, ignored -> new ArrayList<>());
+        for (int i = 0; i < list.size(); i++) {
+            var old = list.get(i);
+            if (!old.tool().equals(tool) || old.action() != action) continue;
+            if (now.distSqr(pos) < now.distSqr(old.pos()))
+                list.set(i, new RunPlanner.Point(pos, subject, action, tool, yield));
+            return;
+        }
+        list.add(new RunPlanner.Point(pos, subject, action, tool, yield));
+    }
+
+    private void remember(String key, BlockPos pos) {
+        blocks.merge(key, pos, (a, b) -> now.distSqr(a) <= now.distSqr(b) ? a : b);
+    }
+
+    RunPlanner.View finish(ServerPlayer player, Map<String, Integer> bag, boolean needsStructures) {
+        return finish(player, bag, needsStructures, null);
+    }
+
+    RunPlanner.View finish(ServerPlayer player, Map<String, Integer> bag, boolean needsStructures,
+                           @Nullable DimensionSurvey survey) {
+        now = player.blockPosition();
+        closest.entrySet().removeIf(entry -> {
+            var pos = entry.getValue();
+            var chunk = loaded(level, pos);
+            return chunk == null || chunk.getBlockState(pos) != entry.getKey() || !exposed(level, pos, neighbour);
+        });
+        if (survey != null) survey.merge(now, closest);
+        indexBlocks(placed, true);
+        indexBlocks(closest, false);
+        return finishEntities(player, bag, needsStructures, survey);
+    }
+
+    private void indexBlocks(Map<BlockState, BlockPos> states, boolean built) {
+        for (var entry : states.entrySet()) {
+            var state = entry.getKey();
+            var pos = entry.getValue();
+            if (built) {
+                var chunk = loaded(level, pos);
+                if (chunk == null || chunk.getBlockState(pos) != state || !exposed(level, pos, neighbour)) continue;
+            }
+            String block = RunItems.block(state.getBlock());
+            if (state.is(Blocks.WATER) || state.is(Blocks.LAVA)) {
+                if (state.getFluidState().isSource()) remember(block, pos);
+                continue;
+            }
+            remember(block, pos);
+            if (state.is(BlockTags.ANVIL)) remember("anvil", pos);
+            if (state.hasProperty(BlockStateProperties.LEVEL_HONEY)
+                    && state.getValue(BlockStateProperties.LEVEL_HONEY) == 5) remember("bee_nest#full", pos);
+            // Placed substrates may still be stripped, waxed, grown or used as stations.
+            if (built || builds.contains(pos, state.getBlock())) continue;
+            if (state.is(BlockTags.PLANKS)) point("$planks", pos, block, Action.COLLECT, "", 1);
+            if (state.is(BlockTags.LOGS)) point("$log", pos, block, Action.COLLECT, "", 1);
+            for (var drop : loot.drops(state.getBlock())) {
+                if (!drop.applies(state)) continue;
+                point(drop.item(), pos, block, state.requiresCorrectToolForDrops() ? Action.MINE : Action.COLLECT,
+                        drop.tool(), drop.minimum(state));
+            }
+        }
+    }
+
+    private RunPlanner.View finishEntities(ServerPlayer player, Map<String, Integer> bag, boolean needsStructures,
+                                          @Nullable DimensionSurvey survey) {
+        for (var item : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(RANGE))) {
+            // /give spawns an unpickable one-tick visual clone. Regular drops can also
+            // be locked briefly. Only point at items a runner can actually pick up now.
+            if (item.isRemoved() || item.hasPickUpDelay() || item.getItem().isEmpty()) continue;
+            var id = RunItems.key(item.getItem());
+            point(id, item.blockPosition(), id, Action.PICK_UP, "", item.getItem().getCount());
+            if (item.getItem().is(net.minecraft.tags.ItemTags.LOGS))
+                point("$log", item.blockPosition(), id, Action.PICK_UP, "", item.getItem().getCount());
+            if (item.getItem().is(net.minecraft.tags.ItemTags.PLANKS))
+                point("$planks", item.blockPosition(), id, Action.PICK_UP, "", item.getItem().getCount());
+        }
+        Set<String> adults = new java.util.HashSet<>();
+        boolean mobDrops = level.getGameRules().get(GameRules.MOB_DROPS);
+        for (var entity : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(32))) {
+            if (!entity.isAlive() || entity instanceof ServerPlayer) continue;
+            String mob = "!" + RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+            var pos = entity.blockPosition();
+            point(mob, pos, mob, Action.KILL, "", 1);
+            remember(mob, pos);
+            if (entity instanceof Zombie zombie && zombie.isBaby()) remember("$baby_zombie", pos);
+            if (entity instanceof Animal animal) {
+                if (animal.isBaby()) remember("$baby_animal", pos);
+                if (animal.getAge() == 0 && animal.canFallInLove()
+                        && (!(animal instanceof AbstractHorse horse) || horse.isTamed())) {
+                    String pair = "$pair_" + mob.substring(1);
+                    if (adults.add(mob)) remember("$adult_" + mob.substring(1), pos);
+                    else {
+                        remember(pair, blocks.get("$adult_" + mob.substring(1)));
+                        remember(pair, pos);
+                    }
+                }
+            }
+            if ((mob.equals("!spider") || mob.equals("!cave_spider"))
+                    && entity.getPassengers().stream().anyMatch(e -> e instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton))
+                remember("$jockey", pos);
+            String head = switch (mob) {
+                case "!zombie", "!creeper", "!piglin" -> mob.substring(1) + "_head";
+                case "!skeleton", "!wither_skeleton" -> mob.substring(1) + "_skull";
+                default -> "";
+            };
+            if (!head.isEmpty() && bag.containsKey(head)) remember("$disguise", pos);
+            if (mobDrops && !entity.isBaby() && !entity.hasCustomName() && !entity.isInvulnerable())
+                potentialDrops(mob, pos);
+            if (entity instanceof Sheep sheep && sheep.readyForShearing()) {
+                String wool = sheep.getColor().getName() + "_wool";
+                point(wool, pos, mob, Action.SHEAR, "shears", 1);
+            }
+        }
+        if (needsStructures) structures();
+        return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot));
+    }
+
+    // Common vanilla loot is a chance, never an inventory credit. Avoid exotic rare drops,
+    // named mobs and breeding targets. Special kills still come from the actual Bingo card.
+    private void potentialDrops(String mob, BlockPos pos) {
+        List<String> products = switch (mob) {
+            case "!skeleton", "!stray", "!bogged" -> List.of("bone", "arrow");
+            case "!wither_skeleton" -> List.of("bone", "coal");
+            case "!zombie", "!husk", "!drowned" -> List.of("rotten_flesh");
+            case "!spider", "!cave_spider" -> List.of("string", "spider_eye");
+            case "!creeper" -> List.of("gunpowder");
+            case "!enderman" -> List.of("ender_pearl");
+            case "!blaze" -> List.of("blaze_rod");
+            case "!slime" -> List.of("slime_ball");
+            case "!magma_cube" -> List.of("magma_cream");
+            case "!breeze" -> List.of("breeze_rod");
+            case "!phantom" -> List.of("phantom_membrane");
+            case "!squid" -> List.of("ink_sac");
+            case "!glow_squid" -> List.of("glow_ink_sac");
+            case "!cow", "!mooshroom" -> List.of("leather", "beef");
+            case "!chicken" -> List.of("feather", "chicken");
+            case "!pig" -> List.of("porkchop");
+            case "!sheep" -> List.of("mutton");
+            default -> List.of();
+        };
+        for (var product : products) point(product, pos, mob, Action.HUNT, "", 1);
+    }
+
+    private void structures() {
+        var registry = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+        Set<StructureStart> seen = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            var chunk = level.getChunkSource().getChunkNow((origin.getX() >> 4) + dx, (origin.getZ() >> 4) + dz);
+            if (chunk == null) continue;
+            for (var entry : chunk.getAllReferences().entrySet()) {
+                var key = registry.getKey(entry.getKey());
+                if (key == null || !key.getNamespace().equals("minecraft")) continue;
+                var goal = BingoDistribution.structureGoal(key.getPath());
+                if (goal == null) continue;
+                var refs = entry.getValue().iterator();
+                while (refs.hasNext()) {
+                    long id = refs.nextLong();
+                    var startChunk = level.getChunkSource().getChunkNow(ChunkPos.getX(id), ChunkPos.getZ(id));
+                    if (startChunk == null) continue;
+                    var start = startChunk.getStartForStructure(entry.getKey());
+                    if (start == null || !start.isValid() || !seen.add(start)) continue;
+                    for (var piece : start.getPieces()) {
+                        var center = piece.getBoundingBox().getCenter();
+                        if (origin.distSqr(center) < 64 * 64 && loaded(level, center) != null)
+                            point("^" + goal, center, "^" + goal, Action.VISIT, "", 1);
+                    }
+                }
+            }
+        }
+    }
+}

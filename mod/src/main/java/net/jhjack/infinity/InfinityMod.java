@@ -17,6 +17,8 @@ import net.jhjack.infinity.server.DimensionTime;
 import net.jhjack.infinity.server.IdleTicketReleaser;
 import net.jhjack.infinity.server.PerformanceGuard;
 import net.jhjack.infinity.server.RandomDimensions;
+import net.jhjack.infinity.server.WaterDiscovery;
+import net.jhjack.infinity.worldgen.spawn.Herds;
 import net.jhjack.infinity.server.SpawnCensus;
 import net.jhjack.infinity.server.LegacySurfaceRepair;
 import net.jhjack.infinity.server.PlayerRespawnPoints;
@@ -188,7 +190,10 @@ public final class InfinityMod implements ModInitializer {
         CommandRegistrationCallback.EVENT.register(InfinityCommands::register);
         // Entity.getOnPos otherwise reads the previous world's supporting block in the new
         // level on the first movement tick, forcing a FULL chunk far outside the arrival pad.
+        WaterDiscovery.register();
+        ServerTickEvents.END_LEVEL_TICK.register(Herds::tick);
         ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> {
+            WaterDiscovery.sync(player);
             if (from != to && (RandomDimensions.isRandomDimension(from) || RandomDimensions.isRandomDimension(to))) {
                 player.mainSupportingBlockPos = java.util.Optional.empty();
             }
