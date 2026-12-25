@@ -156,6 +156,5 @@ public final class RecipeRoutes {
         for (String mob : List.of("!cow", "!mooshroom", "!goat"))
             b.add("milk_bucket", 1, Action.FILL, "", 1, tool(mob), one("bucket"));
         b.add("mushroom_stew", 1, Action.FILL, "", 1, tool("!mooshroom"), one("bowl"));
-        b.add("tipped_arrow#poison", 8, Action.CRAFT, "crafting_table", 0, one("lingering_potion#poison"), of("arrow", 8));
     }
 }

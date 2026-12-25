@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 /** Project the target with the active camera, including third person and zoom. */
 final class GuideArrow {
     private static final int INSET = 5;
+    static final float SCALE = 0.5f;
     private static final int SHADOW = 0xED181D27;
 
     private GuideArrow() {}
@@ -41,12 +42,11 @@ final class GuideArrow {
         if (edge == null) return;
 
         g.nextStratum();
-        // Match Ping Wheel's default 10 × 10 arrow at quarter scale. Anchor the tip
-        // at the safe edge and keep a thin rim for contrast against bright skies.
+        // Keep the tip on the same border as the arrow grows inward.
         var pose = g.pose();
         pose.pushMatrix();
         try {
-            pose.translate(edge.x(), edge.y()).rotate(edge.angle()).scale(0.25f);
+            pose.translate(edge.x(), edge.y()).rotate(edge.angle()).scale(SCALE);
             arrow(g, 1, SHADOW);
             arrow(g, 0, CollectionHighlight.GOLD);
         } finally {

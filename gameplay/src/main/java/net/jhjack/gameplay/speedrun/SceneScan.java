@@ -229,14 +229,20 @@ final class SceneScan {
             }
         }
         if (needsStructures) structures();
-        return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot));
+        return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot), mobDrops);
     }
 
     // Common vanilla loot is a chance, never an inventory credit. Avoid exotic rare drops,
     // named mobs and breeding targets. Special kills still come from the actual Bingo card.
     private void potentialDrops(String mob, BlockPos pos) {
-        List<String> products = switch (mob) {
-            case "!skeleton", "!stray", "!bogged" -> List.of("bone", "arrow");
+        for (var product : possibleLoot(mob)) point(product, pos, mob, Action.HUNT, "", 1);
+    }
+
+    static List<String> possibleLoot(String mob) {
+        return switch (mob) {
+            case "!skeleton", "!stray" -> List.of("bone", "arrow");
+            // Vanilla 26.3 rolls 0–1 poison arrows for a player kill. The other arrows are ordinary.
+            case ProgressRoutes.BOGGED -> List.of("bone", "arrow", ProgressRoutes.POISON_ARROW);
             case "!wither_skeleton" -> List.of("bone", "coal");
             case "!zombie", "!husk", "!drowned" -> List.of("rotten_flesh");
             case "!spider", "!cave_spider" -> List.of("string", "spider_eye");
@@ -255,7 +261,6 @@ final class SceneScan {
             case "!sheep" -> List.of("mutton");
             default -> List.of();
         };
-        for (var product : products) point(product, pos, mob, Action.HUNT, "", 1);
     }
 
     private void structures() {

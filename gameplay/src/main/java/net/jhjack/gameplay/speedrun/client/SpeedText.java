@@ -27,7 +27,7 @@ public final class SpeedText {
         var item = BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
         if (item == Items.AIR) return ItemStack.EMPTY;
         var level = Minecraft.getInstance().level;
-        if (split >= 0 && base.endsWith("potion") && level != null) {
+        if (split >= 0 && (base.endsWith("potion") || base.equals("tipped_arrow")) && level != null) {
             var potionId = Identifier.tryParse(key.substring(split + 1));
             if (potionId != null) {
                 var potion = level.registryAccess().lookupOrThrow(Registries.POTION).get(potionId);
@@ -104,7 +104,8 @@ public final class SpeedText {
         String n = s.count() > 1 ? " ×" + s.count() : "";
         return switch (s.action()) {
             case COLLECT -> "收集" + source + n;
-            case PICK_UP -> "拾取" + source + n;
+            case PICK_UP -> "拾取" + source + n + (s.target().equals(s.product()) || s.target().isEmpty()
+                    || s.target().startsWith("^") || s.target().startsWith("!") ? "" : " → " + name(s.target()));
             case MINE -> "挖掘" + source + n;
             case CRAFT -> "合成" + product + n;
             case TAKE -> "从" + source + "取出" + product + n;
@@ -133,7 +134,9 @@ public final class SpeedText {
                     : s.station().equals("$plain") ? "准备不带精准采集的镐"
                     : s.station().equals("furnace") || s.station().equals("blast_furnace") || s.station().equals("smoker")
                     ? "准备烧炼" + source + " → " + product : "备好" + source + " → " + product;
-            case FIND -> s.subject().startsWith("^") ? source : "寻找" + source + n;
+            case FIND -> s.subject().equals("!bogged") && s.product().equals("tipped_arrow#poison")
+                    ? "寻找" + source + "，击杀可能掉落" + product
+                    : s.subject().startsWith("^") ? source : "寻找" + source + n;
             case EXPLORE -> "留意" + source + n;
         };
     }

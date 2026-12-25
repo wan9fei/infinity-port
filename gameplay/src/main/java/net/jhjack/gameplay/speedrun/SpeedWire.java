@@ -101,7 +101,7 @@ public final class SpeedWire {
         @Override public Type<Pick> type() { return TYPE; }
     }
 
-    /** The only client preference needed for route planning. Sound settings never leave the client. */
+    /** Client controls for route planning. Sound settings never leave the client. */
     public record UpgradePreference(boolean enabled) implements CustomPacketPayload {
         public static final Type<UpgradePreference> TYPE = new Type<>(id("guide_upgrades_v1"));
         static final StreamCodec<ByteBuf, UpgradePreference> CODEC =
@@ -109,11 +109,21 @@ public final class SpeedWire {
         @Override public Type<UpgradePreference> type() { return TYPE; }
     }
 
+    public record CollectPreference(boolean collectFirst) implements CustomPacketPayload {
+        public static final Type<CollectPreference> TYPE = new Type<>(id("guide_collect_v1"));
+        static final StreamCodec<ByteBuf, CollectPreference> CODEC =
+                ByteBufCodecs.BOOL.map(CollectPreference::new, CollectPreference::collectFirst);
+        @Override public Type<CollectPreference> type() { return TYPE; }
+    }
+
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE, State.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Enhanced.TYPE, Enhanced.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Pick.TYPE, Pick.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(UpgradePreference.TYPE, UpgradePreference.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CollectPreference.TYPE, CollectPreference.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(CollectPreference.TYPE,
+                (packet, ctx) -> Speedrun.setCollectFirst(ctx.player(), packet.collectFirst()));
         ServerPlayNetworking.registerGlobalReceiver(UpgradePreference.TYPE,
                 (packet, ctx) -> Speedrun.setUpgradePreference(ctx.player(), packet.enabled()));
         ServerPlayNetworking.registerGlobalReceiver(Pick.TYPE,

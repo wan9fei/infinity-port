@@ -55,6 +55,20 @@ class GuideArrowTest {
         }
     }
 
+    @Test void enlargedArrowAndRimFitAtEveryCorner() {
+        for (int degree = 0; degree < 360; degree++) {
+            double angle = Math.toRadians(degree);
+            var edge = GuideArrow.edge(320, 180, (float) Math.cos(angle), (float) Math.sin(angle), -1);
+            double cos = Math.cos(edge.angle()), sin = Math.sin(edge.angle());
+            // Corners of the 10 × 10 shape, including its one-unit dark rim.
+            for (int x : new int[]{-11, 1}) for (int y : new int[]{-6, 6}) {
+                double px = edge.x() + GuideArrow.SCALE * (x * cos - y * sin);
+                double py = edge.y() + GuideArrow.SCALE * (x * sin + y * cos);
+                assertTrue(px >= 0 && px <= 320 && py >= 0 && py <= 180);
+            }
+        }
+    }
+
     @Test void realBlockInteractionsAndMobInteractionsAreDistinct() {
         for (Action a : new Action[]{Action.STRIP, Action.SCRAPE, Action.WAX, Action.GROW, Action.USE, Action.SHEAR, Action.FILL}) {
             assertTrue(CollectionHighlight.isBlock(step(a, "oak_log", true)));

@@ -26,7 +26,7 @@ public final class SpeedScreen extends Screen {
     private final Map<String, ItemStack> icons = new HashMap<>();
     private int selected, scroll, needScroll;
     private int columns, needRows;
-    private static final int ICON_CELL = 20;
+    private static final int ICON_CELL = 20, SETTINGS_WIDTH = 48;
     private int left, top, span, body, cell, gridY, listX, listW, listY, rowHeight, rows;
 
     public SpeedScreen(Frame frame) {
@@ -66,18 +66,18 @@ public final class SpeedScreen extends Screen {
         listW = left + span - listX;
         layoutRows();
         int y = top + body - 22;
-        int gap = 5, buttonWidth = (span - gap * 3) / 4;
+        int gap = 5, buttonWidth = (span - gap * 2) / 3;
         int stride = buttonWidth + gap;
         addRenderableWidget(Button.builder(Component.literal("自动推荐"), b -> pick(0, -1))
                 .bounds(left, y, buttonWidth, 20).build());
         lock = addRenderableWidget(Button.builder(Component.literal("锁定此格"), b -> pick(selected, -1))
                 .bounds(left + stride, y, buttonWidth, 20).build());
         lock.active = !frame.disabled(selected);
-        addRenderableWidget(Button.builder(Component.literal("偏好设置"),
+        addRenderableWidget(Button.builder(Component.literal("设置"),
                 b -> minecraft.gui.setScreen(new SpeedSettingsScreen(this)))
-                .bounds(left + stride * 2, y, buttonWidth, 20).build());
+                .bounds(left + span - SETTINGS_WIDTH, top, SETTINGS_WIDTH, 18).build());
         addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
-                .bounds(left + stride * 3, y, span - stride * 3, 20).build());
+                .bounds(left + stride * 2, y, span - stride * 2, 20).build());
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -192,7 +192,8 @@ public final class SpeedScreen extends Screen {
         g.fill(left - 8, top - 5, right + 8, top - 3, AQUA);
         g.text(font, title, left, top + 5, TEXT, true);
         String status = frame.focus() == 0 ? "自动推荐" : "已锁定 #" + frame.focus();
-        g.text(font, status, right - font.width(status), top + 5, frame.focus() == 0 ? AQUA : GOLD, false);
+        g.text(font, status, right - SETTINGS_WIDTH - 8 - font.width(status), top + 5,
+                frame.focus() == 0 ? AQUA : GOLD, false);
         g.fill(left, top + 20, right, top + 21, 0xFF33445A);
         g.text(font, "未完成  " + frame.tiles().size() + " / 25", left, top + 28, MUTED, false);
         int hovered = cellAt(mouseX, mouseY);

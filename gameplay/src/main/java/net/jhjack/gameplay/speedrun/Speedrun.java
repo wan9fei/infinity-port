@@ -49,6 +49,8 @@ public final class Speedrun {
     // Follows the connection across respawns and team changes. No player preferences on disk here.
     private static final Set<ServerGamePacketListenerImpl> UPGRADE_CONNECTIONS =
             Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<ServerGamePacketListenerImpl> CRAFT_FIRST =
+            Collections.newSetFromMap(new WeakHashMap<>());
     private static RecipeRoutes recipes;
     private static HarvestIndex drops;
     private static CompletableFuture<Map<String, List<HarvestIndex.Drop>>> loading;
@@ -69,8 +71,10 @@ public final class Speedrun {
     public static void register() {
         hasBingo = FabricLoader.getInstance().isModLoaded(GameplayPreLaunch.BINGO_MOD_ID);
         SpeedWire.register();
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                UPGRADE_CONNECTIONS.remove(handler));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UPGRADE_CONNECTIONS.remove(handler);
+            CRAFT_FIRST.remove(handler);
+        });
         PlacedBlocks.register();
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
             if (success) reset(server, false);
@@ -94,8 +98,22 @@ public final class Speedrun {
         }
     }
 
+    static boolean collectFirst(ServerPlayer player) {
+        return !CRAFT_FIRST.contains(player.connection);
+    }
+
+    static void setCollectFirst(ServerPlayer player, boolean collectFirst) {
+        var connection = player.connection;
+        if (connection == null) return;
+        boolean changed = collectFirst ? CRAFT_FIRST.remove(connection) : CRAFT_FIRST.add(connection);
+        if (!changed) return;
+        var session = ACTIVE.get(player.getUUID());
+        if (session != null && session.runner.connection == connection) session.forget();
+    }
+
     public static void stop(MinecraftServer server) {
         UPGRADE_CONNECTIONS.clear();
+        CRAFT_FIRST.clear();
         reset(server, true);
         elapsed = processed = maxCost = completed = visited = 0;
         nextTry = cursor = 0;
@@ -260,7 +278,7 @@ public final class Speedrun {
                         board.goals().stream().anyMatch(g -> g.targets().stream().anyMatch(t -> t.item().contains("/structure/"))), survey);
                 entityIds = scan.entityIds;
                 scan = null;
-                planner = new RunPlanner(recipes.book(), scene);
+                planner = new RunPlanner(recipes.book(), scene, collectFirst(player));
                 remaining = board.goals().iterator();
                 actions.clear();
             }
@@ -570,7 +588,8 @@ public final class Speedrun {
             if (step != null) msg.append(" | ").append(s.board.team()).append(" #").append(step.slot())
                     .append(" ").append(step.action()).append(" ").append(step.subject()).append(" -> ")
                     .append(step.product()).append(" x").append(step.count()).append(" pinned=").append(s.display.focus())
-                    .append(" upgrades=").append(prefersUpgrades(s.runner));
+                    .append(" upgrades=").append(prefersUpgrades(s.runner))
+                    .append(" collectFirst=").append(collectFirst(s.runner));
         }
         return msg.toString();
     }

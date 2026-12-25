@@ -37,13 +37,16 @@ public final class SpeedClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         ClientPreferences.load();
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) ->
-                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("speedrunconfig")
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> {
+            for (String command : new String[]{"speedconfig", "speedrunconfig"}) {
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(command)
                         .executes(ctx -> {
                             // Wait until the chat screen has closed.
                             openSettings = true;
                             return 1;
-                        })));
+                        }));
+            }
+        });
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("infinity_gameplay", "speedrun"));
         var key = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.infinity_gameplay.speedrun",
                 InputConstants.UNKNOWN.getValue(), category));

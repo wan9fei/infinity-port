@@ -22,7 +22,15 @@ class ClientPreferencesTest {
         assertEquals(new Values(false, true), ClientPreferences.read(b));
     }
 
-    @Test void missingSettingsDefaultToOff(@TempDir Path dir) throws Exception {
+    @Test void oldClientsCollectFirstAndCanOptOut(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("client.json");
+        Files.writeString(file, "{\"sounds\":true,\"upgrades\":false}");
+        assertEquals(new Values(true, false, true), ClientPreferences.read(file));
+        ClientPreferences.write(file, new Values(true, false, false));
+        assertEquals(new Values(true, false, false), ClientPreferences.read(file));
+    }
+
+    @Test void missingAudioAndUpgradeSettingsDefaultToOff(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("client.json");
         Files.writeString(file, "{\"sounds\":true}");
         assertEquals(new Values(true, false), ClientPreferences.read(file));

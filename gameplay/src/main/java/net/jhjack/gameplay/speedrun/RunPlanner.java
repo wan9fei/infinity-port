@@ -35,7 +35,12 @@ public final class RunPlanner {
     public record Point(BlockPos pos, String source, Action action, String tool, int yield) {}
     public record Material(String source, String tool) {}
     public record View(Map<String, Integer> bag, Map<String, List<Point>> nearby,
-                       Map<String, BlockPos> blocks, BlockPos origin, Map<String, List<Material>> terrain) {
+                       Map<String, BlockPos> blocks, BlockPos origin, Map<String, List<Material>> terrain,
+                       boolean mobDrops) {
+        public View(Map<String, Integer> bag, Map<String, List<Point>> nearby, Map<String, BlockPos> blocks,
+                    BlockPos origin, Map<String, List<Material>> terrain) {
+            this(bag, nearby, blocks, origin, terrain, true);
+        }
         public View(Map<String, Integer> bag, Map<String, List<Point>> nearby, Map<String, BlockPos> blocks, BlockPos origin) {
             this(bag, nearby, blocks, origin, Map.of());
         }
@@ -65,9 +70,16 @@ public final class RunPlanner {
     private final PriorityQueue<Demand> queue = new PriorityQueue<>(Comparator.comparingInt(Demand::cost)
             .thenComparingInt(Demand::depth).thenComparing(Demand::key));
     private final Map<String, Demand> costs = new HashMap<>();
+    private final boolean collectFirst;
+    private boolean lastTarget;
     private int slot, visits;
 
     public RunPlanner(Routes routes, View view) {
+        this(routes, view, true);
+    }
+
+    public RunPlanner(Routes routes, View view, boolean collectFirst) {
+        this.collectFirst = collectFirst;
         this.routes = routes;
         this.view = view;
         this.materials = new UsefulMaterials(routes, view);
@@ -101,6 +113,7 @@ public final class RunPlanner {
         queue.clear();
         visits = 0;
         slot = goal.slot();
+        lastTarget = slot > 0 && goal.remaining() == 1;
         for (Target target : goal.targets()) {
             enqueue(target.item(), Math.clamp(target.count(), 1, 65536), target.item(), 0, 0);
         }
@@ -156,6 +169,9 @@ public final class RunPlanner {
     private void visit(Demand d) {
         int missing = d.required - view.count(d.key);
         if (missing <= 0) return;
+        // Try the final recipe before a nearby source short-circuits the search.
+        // Never promote a partial batch, prerequisite, starter or unfinished group.
+        if (!collectFirst && lastTarget && d.depth == 0 && finishCraft(d, missing)) return;
         boolean direct = false;
         int pending = 0;
         for (Point point : view.sources(d.key)) {
@@ -247,6 +263,58 @@ public final class RunPlanner {
         }
     }
 
+    private boolean finishCraft(Demand d, int missing) {
+        for (Rule rule : routes.forItem(d.key)) {
+            if (rule.action() != Action.CRAFT || !canFinish(d, rule, missing)) continue;
+            int batches = Math.ceilDiv(missing, rule.yield());
+            if (!distinctStock(rule, batches)) continue;
+            String subject = rule.inputs().getFirst().options().stream()
+                    .filter(key -> !key.equals(d.key) && view.has(key)).findFirst().orElseThrow();
+            materials.recipe(rule, missing, true, true, false, 0);
+            suggest(d, Action.CRAFT, subject, d.key, batches * rule.yield(), rule.station(),
+                    view.blocks.get(rule.station()), -100 + rule.penalty());
+            return true;
+        }
+        return false;
+    }
+
+    // An item may satisfy more than one ingredient tag, but each unit can only
+    // occupy one slot. Check the capacity of overlapping groups (at most 3x3),
+    // excluding finished items already credited towards this objective.
+    private boolean distinctStock(Rule rule, int batches) {
+        var inputs = rule.inputs();
+        if (inputs.size() > 9) return false;
+        var masks = new HashMap<String, Integer>();
+        boolean overlap = false;
+        for (int i = 0; i < inputs.size(); i++) {
+            int bit = 1 << i;
+            Input input = inputs.get(i);
+            int need = input.count() * (input.reusable() ? 1 : batches);
+            for (String key : input.options()) {
+                if (key.equals(rule.result()) || !view.has(key)) continue;
+                int mask = masks.getOrDefault(key, 0);
+                if ((mask & bit) != 0) continue;
+                overlap |= mask != 0;
+                masks.put(key, mask | bit);
+                need -= view.count(key);
+            }
+            if (need > 0) return false;
+        }
+        if (!overlap) return true;
+        for (int subset = 3; subset < (1 << inputs.size()); subset++) {
+            if (Integer.bitCount(subset) < 2) continue;
+            int need = 0;
+            for (int i = 0; i < inputs.size(); i++) if ((subset & (1 << i)) != 0) {
+                Input input = inputs.get(i);
+                need += input.count() * (input.reusable() ? 1 : batches);
+            }
+            for (var entry : masks.entrySet())
+                if ((entry.getValue() & subset) != 0) need -= view.count(entry.getKey());
+            if (need > 0) return false;
+        }
+        return true;
+    }
+
     private boolean canFinish(Demand d, Rule rule, int missing) {
         if (rule.action() != Action.CRAFT && rule.action() != Action.CUT && rule.action() != Action.COOK
                 || !view.station(rule.station()) || d.dyed && recolour(rule)) return false;
@@ -267,6 +335,7 @@ public final class RunPlanner {
     }
 
     private void silkTouch(Demand d, int tier) {
+        materials.requireSilk();
         if (!view.has(SILK_BOOK)) {
             enqueue(SILK_BOOK, 1, d.target, d.cost + 4, d.depth + 1);
             if (view.station("enchanting_table") && view.has("lapis_lazuli")
@@ -336,6 +405,13 @@ public final class RunPlanner {
 
     private void prepare(Demand d, String key, int cost) {
         if (view.has(key)) return;
+        // Silk is optional for products such as glass panes. Do not chase a
+        // dynamic book's components solely to avoid crafting or smelting them.
+        if (key.startsWith(SILK) && !view.has(SILK_BOOK)) {
+            for (Rule rule : routes.forItem(d.key))
+                if (rule.action() == Action.CRAFT || rule.action() == Action.COOK || rule.action() == Action.CUT)
+                    return;
+        }
         if (key.startsWith("$silk") && !key.equals(SILK)) {
             char tier = key.charAt(key.length() - 1);
             enqueue("$applySilk" + tier, 1, d.target, d.cost + cost, d.depth + 1);
@@ -492,6 +568,32 @@ public final class RunPlanner {
 
     private void expandInput(Demand d, Input input, int missing, int edge) {
         List<String> options = input.options();
+        if (input.equals(ProgressRoutes.POISON_ARROWS)) {
+            // A real drop is always preferable. Don't expand a multi-step potion chain
+            // when a nearby player kill can already supply the exact projectile.
+            Point pickup = null;
+            for (String arrow : options) for (Point point : view.sources(arrow)) {
+                if (point.action == Action.PICK_UP && (pickup == null || view.distance(point.pos) < view.distance(pickup.pos)))
+                    pickup = point;
+            }
+            if (pickup != null) {
+                suggest(d, Action.PICK_UP, pickup.source, pickup.source, 1, "", pickup.pos, 0);
+                return;
+            }
+            String variant = ProgressRoutes.craftVariant(view);
+            if (view.mobDrops && !ProgressRoutes.readyToCraft(view, variant)) {
+                for (Point point : view.sources(ProgressRoutes.POISON_ARROW)) {
+                    if (point.action != Action.HUNT || !point.source.equals(ProgressRoutes.BOGGED)) continue;
+                    suggest(d, Action.HUNT, point.source, ProgressRoutes.POISON_ARROW, 1, "", point.pos, 42);
+                    return;
+                }
+                suggest(d, Action.FIND, ProgressRoutes.BOGGED, ProgressRoutes.POISON_ARROW, 1, "", null, 360);
+            }
+            enqueue(variant, 1, d.target, d.cost + edge, d.depth + 1);
+            return;
+        }
+        if (input.equals(ProgressRoutes.LAUNCHER))
+            suggest(d, Action.FIND, "bow", d.key, 1, "", null, 380);
         if (options.size() == 1) {
             String key = options.getFirst();
             if (key.startsWith("$")) prepare(d, key, edge);

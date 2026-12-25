@@ -28,6 +28,7 @@ final class UsefulMaterials {
     private final Map<String, Integer> supplies = new LinkedHashMap<>();
     private final Map<Rule, Integer> demand = new IdentityHashMap<>();
     private final Map<List<String>, Integer> alternatives = new LinkedHashMap<>();
+    private boolean silkRequired;
     private final Set<String> reusable = new HashSet<>();
 
     UsefulMaterials(Routes routes, View view) {
@@ -36,10 +37,13 @@ final class UsefulMaterials {
     }
 
     void begin() {
+        silkRequired = false;
         choices.clear();
         traced.clear();
         tile.clear();
     }
+
+    void requireSilk() { silkRequired = true; }
 
     void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local, int depth) {
         if (depth >= MAX_DEPTH) return;
@@ -63,6 +67,10 @@ final class UsefulMaterials {
                 add(direct, key, target.count(), false);
                 trace(key, target.count(), 0);
             }
+        }
+        if (silkRequired) {
+            tool(SILK_BOOK);
+            if (!view.has(SILK_BOOK)) trace(SILK_BOOK, 1, 0);
         }
         // A deep route can still identify a currently actionable tool or ingredient.
         for (Hint hint : hints) {

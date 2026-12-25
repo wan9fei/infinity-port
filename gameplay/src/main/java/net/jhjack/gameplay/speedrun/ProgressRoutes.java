@@ -13,6 +13,12 @@ import net.minecraft.world.item.Item;
 final class ProgressRoutes {
     private ProgressRoutes() {}
 
+    static final String BOGGED = "!bogged";
+    static final String POISON_ARROW = "tipped_arrow#poison";
+    static final Input POISON_ARROWS = new Input(List.of(POISON_ARROW,
+            "tipped_arrow#long_poison", "tipped_arrow#strong_poison"), 1, false);
+    static final Input LAUNCHER = new Input(List.of("bow", "crossbow"), 1, true);
+
     static void install(Routes r) {
         breed(r, "feeding_the_chickens", "chicken", food(ItemTags.CHICKEN_FOOD));
         breed(r, "mary_had_a_little_lamb", "sheep", food(ItemTags.SHEEP_FOOD));
@@ -34,7 +40,7 @@ final class ProgressRoutes {
         guide(r, "monsters/ricochet_swoop", "!phantom", tool("shield"));
         guide(r, "monsters/tele_morph", "", one("ender_pearl"));
         guide(r, "monsters/trampoline", "slime_block");
-        guide(r, "monsters/poison_dart", "", one("tipped_arrow#poison"), tool("bow"));
+        poisonDart(r);
         guide(r, "monsters/spider_skeleton", "$jockey");
         // The specific head must match the victim. Do not recommend killing an arbitrary mob.
         guide(r, "monsters/camouflage", "$disguise");
@@ -67,7 +73,7 @@ final class ProgressRoutes {
         brew(r, "super_strength", "strength");
 
         guide(r, "vanilla/adventure/avoid_vibration", "sculk_sensor|calibrated_sculk_sensor");
-        guide(r, "vanilla/adventure/shoot_arrow", "", new Input(List.of("bow","crossbow"), 1, true),
+        guide(r, "vanilla/adventure/shoot_arrow", "", LAUNCHER,
                 new Input(List.of("arrow","spectral_arrow","tipped_arrow"), 1, false));
         guide(r, "vanilla/adventure/trade", "!villager|!wandering_trader");
         guide(r, "vanilla/adventure/who_needs_rockets", "", one("wind_charge"));
@@ -77,6 +83,28 @@ final class ProgressRoutes {
         guide(r, "vanilla/nether/distract_piglin", "!piglin", one("gold_ingot"));
         guide(r, "vanilla/nether/ride_strider", "!strider", tool("warped_fungus_on_a_stick"), one("saddle"));
         guide(r, "vanilla/story/enchant_item", "enchanting_table", tool("$enchantable"), one("lapis_lazuli"), tool("$xp"));
+    }
+
+    static void poisonDart(Routes r) {
+        // The advancement checks the potion on the projectile, not the firing weapon.
+        guide(r, "monsters/poison_dart", "", POISON_ARROWS, LAUNCHER);
+        for (String arrow : POISON_ARROWS.options())
+            r.add(arrow, 8, Action.CRAFT, "crafting_table", 0, one(lingering(arrow)), of("arrow", 8));
+    }
+
+    private static String lingering(String arrow) {
+        return arrow.replace("tipped_arrow#", "lingering_potion#");
+    }
+
+    /** Only pursue one fallback potion chain. A ready batch beats an uncertain mob drop. */
+    static String craftVariant(RunPlanner.View view) {
+        for (String arrow : POISON_ARROWS.options()) if (view.has(lingering(arrow))) return arrow;
+        for (String arrow : POISON_ARROWS.options()) if (!view.sources(lingering(arrow)).isEmpty()) return arrow;
+        return POISON_ARROW;
+    }
+
+    static boolean readyToCraft(RunPlanner.View view, String arrow) {
+        return view.station("crafting_table") && view.count("arrow") >= 8 && view.has(lingering(arrow));
     }
 
     private static void guide(Routes r, String id, String encounters, Input... items) {

@@ -25,8 +25,8 @@ public final class SpeedSettingsScreen extends Screen {
     @Override protected void init() {
         span = Math.min(332, width - 28);
         left = (width - span) / 2;
-        rowHeight = Math.clamp((height - 100) / 2, 34, 48);
-        int body = rowHeight * 2 + 80;
+        rowHeight = Math.clamp((height - 100) / 3, 26, 48);
+        int body = rowHeight * 3 + 84;
         top = (height - body) / 2;
         bottom = top + body;
         int switchX = left + span - SWITCH_WIDTH - 8;
@@ -39,6 +39,10 @@ public final class SpeedSettingsScreen extends Screen {
             saveFailed = !ClientPreferences.setUpgrades(!ClientPreferences.upgrades());
             b.setMessage(state(ClientPreferences.upgrades()));
         }).bounds(switchX, switchY + rowHeight + 4, SWITCH_WIDTH, 20).build());
+        addRenderableWidget(Button.builder(state(ClientPreferences.collectFirst()), b -> {
+            saveFailed = !ClientPreferences.setCollectFirst(!ClientPreferences.collectFirst());
+            b.setMessage(state(ClientPreferences.collectFirst()));
+        }).bounds(switchX, switchY + 2 * (rowHeight + 4), SWITCH_WIDTH, 20).build());
         addRenderableWidget(Button.builder(Component.literal(parent instanceof SpeedScreen ? "返回任务" : "完成"),
                 b -> onClose()).bounds(left, bottom - 22, span, 20).build());
     }
@@ -71,14 +75,17 @@ public final class SpeedSettingsScreen extends Screen {
         g.text(font, hint, right - font.width(hint), top + 5, saveFailed ? WARNING : AQUA, false);
         row(g, top + 24, "声音提示", "按声音寻找目标，切换或完成任务时提醒", ClientPreferences.sounds());
         row(g, top + 28 + rowHeight, "优先升级装备", "优先升级采集工具，空闲时补齐装备", ClientPreferences.upgrades());
+        row(g, top + 32 + 2 * rowHeight, "优先收集新物品", "关闭后，背包材料足够完成目标才优先合成", ClientPreferences.collectFirst());
 
         String note = "锁定任务后，优先跟踪所选目标";
         int color = MUTED;
         if (saveFailed) {
             note = "请检查客户端配置目录是否可写";
             color = WARNING;
-        } else if (ClientPreferences.connected() && !ClientPreferences.serverSupportsUpgrades()) {
-            note = "当前服务器不支持装备偏好，仍可保存设置";
+        } else if (ClientPreferences.connected() && !ClientPreferences.serverSupportsCollectFirst()) {
+            note = ClientPreferences.serverSupportsUpgrades()
+                    ? "当前服务器不支持收集偏好，仍可保存设置"
+                    : "当前服务器不支持装备和收集偏好，仍可保存设置";
             color = WARNING;
         } else if (SpeedClient.frame().restricted()) {
             note = "受限模式下声音提示暂停，仍可保存设置";
