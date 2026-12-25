@@ -3,6 +3,7 @@ package net.jhjack.gameplay.speedrun;
 import com.google.gson.Gson;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.jhjack.gameplay.GameplayMod;
@@ -19,7 +20,18 @@ public final class SpeedWire {
     private SpeedWire() {}
 
     public record Step(int slot, String target, Routes.Action action, String subject, String product, int count,
-                       String station, boolean located, int x, int y, int z) {
+                       String station, boolean located, int x, int y, int z, int entityId) {
+        public Step(int slot, String target, Routes.Action action, String subject, String product, int count,
+                    String station, boolean located, int x, int y, int z) {
+            this(slot, target, action, subject, product, count, station, located, x, y, z, 0);
+        }
+
+        Step unlocated() { return new Step(slot, target, action, subject, product, count, station, false, 0, 0, 0); }
+
+        Step withEntity(int id) {
+            return id == 0 ? this : new Step(slot, target, action, subject, product, count, station, located, x, y, z, id);
+        }
+
         static Step of(RunPlanner.Hint hint) {
             var pos = hint.pos();
             return new Step(hint.slot(), hint.target(), hint.action(), hint.subject(), hint.product(),
@@ -29,9 +41,40 @@ public final class SpeedWire {
     }
     public record Need(String key, int wanted, int held) {}
     public record Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs) {}
-    public record Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles) {
+    public record Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
+                        Map<String, Integer> useful, int disabled, boolean restricted, boolean sounds, int completed,
+                        boolean reuseUseful, int version) {
+        public Frame {
+            useful = useful == null || restricted ? Map.of() : Map.copyOf(useful);
+            if (restricted) { tiles = List.of(); disabled = 0; sounds = false; }
+        }
+        public Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles) {
+            this(revision, focus, current, title, tiles, Map.of(), 0, false, false, 0, false, 1);
+        }
         public static final Frame EMPTY = new Frame(0, 0, null, "", List.of());
-        Frame summary() { return new Frame(revision, focus, current, title, List.of()); }
+        public boolean enhanced() { return version >= 2 && !restricted; }
+        public boolean disabled(int slot) { return slot > 0 && slot <= 25 && (disabled & (1 << (slot - 1))) != 0; }
+
+        Frame summary(boolean reuse) {
+            return new Frame(revision, focus, current, title, List.of(), reuse ? Map.of() : useful, disabled,
+                    restricted, sounds, completed, reuse, version);
+        }
+        public Frame restored(Frame previous) {
+            return !reuseUseful ? this : new Frame(revision, focus, current, title, tiles, previous.useful,
+                    disabled, restricted, sounds, completed, false, version);
+        }
+        Frame legacy() {
+            // The 0.1.25 client highlights any located block and has no restricted-mode switch.
+            var step = restricted && current != null ? current.unlocated() : current;
+            return new Frame(revision, focus, step, title, tiles);
+        }
+    }
+
+    public record Enhanced(boolean open, String content) implements CustomPacketPayload {
+        public static final Type<Enhanced> TYPE = new Type<>(id("guide_v2"));
+        static final StreamCodec<ByteBuf, Enhanced> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, Enhanced::open, ByteBufCodecs.stringUtf8(120000), Enhanced::content, Enhanced::new);
+        @Override public Type<Enhanced> type() { return TYPE; }
     }
 
     public record State(boolean open, String content) implements CustomPacketPayload {
@@ -45,6 +88,7 @@ public final class SpeedWire {
     public record Pick(int revision, int slot, int option) implements CustomPacketPayload {
         // -1 selects the whole tile, nonnegative numbers select an action. All other
         // values index the needs in the same server-issued snapshot, never an item ID.
+        public static final int TOGGLE = -100;
         public static int need(int index) { return -2 - index; }
         static boolean valid(Tile tile, int option) {
             return option >= -1 - tile.needs().size() && option < tile.steps().size();
@@ -59,6 +103,7 @@ public final class SpeedWire {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE, State.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Enhanced.TYPE, Enhanced.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Pick.TYPE, Pick.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Pick.TYPE,
                 (request, ctx) -> Speedrun.choose(ctx.player(), request));
@@ -67,10 +112,11 @@ public final class SpeedWire {
     private static Identifier id(String name) { return Identifier.fromNamespaceAndPath(GameplayMod.MOD_ID, name); }
 
     static boolean send(ServerPlayer player, Frame frame, boolean open) {
-        if (!ServerPlayNetworking.canSend(player, State.TYPE)) return false;
-        String json = GSON.toJson(frame);
+        boolean enhanced = ServerPlayNetworking.canSend(player, Enhanced.TYPE);
+        if (!enhanced && !ServerPlayNetworking.canSend(player, State.TYPE)) return false;
+        String json = GSON.toJson(enhanced ? frame : frame.legacy());
         if (json.length() > 119000) return false;
-        ServerPlayNetworking.send(player, new State(open, json));
+        ServerPlayNetworking.send(player, enhanced ? new Enhanced(open, json) : new State(open, json));
         return true;
     }
 }

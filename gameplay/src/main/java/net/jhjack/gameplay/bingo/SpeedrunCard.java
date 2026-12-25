@@ -30,6 +30,8 @@ public final class SpeedrunCard {
             return null;
         var membership = TeamAdvancementSync.teamOf(api, runner.getUUID());
         if (membership == null) return null;
+        if (net.jhjack.gameplay.GameplayManager.get().config().speedrunOptions.soloOnly()
+                && membership.getPlayers().size() != 1) return null;
         String team = membership.getId();
         List<Goal> goals = new ArrayList<>();
         for (int y = 0; y < BingoCardProbe.SIZE; y++) for (int x = 0; x < BingoCardProbe.SIZE; x++) {

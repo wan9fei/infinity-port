@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.jhjack.gameplay.GameplayMod;
 import net.jhjack.gameplay.speedrun.SpeedWire;
@@ -27,43 +26,58 @@ public final class SpeedClient implements ClientModInitializer {
     public static Frame frame() { return state; }
     public static int revision() { return revision; }
     static void accept(Frame frame) {
+        GuideSounds.changed(state, frame);
         state = frame;
         revision++;
     }
 
     @Override public void onInitializeClient() {
+        var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("infinity_gameplay", "speedrun"));
         var key = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.infinity_gameplay.speedrun",
-                InputConstants.UNKNOWN.getValue(), KeyMapping.Category.GAMEPLAY));
-        ClientPlayNetworking.registerGlobalReceiver(SpeedWire.State.TYPE, (packet, ctx) -> {
-            var mc = ctx.client();
-            try {
-                var frame = packet.frame();
-                if (frame == null || frame.tiles() == null || frame.tiles().size() > 25) return;
-                accept(frame);
-                if (packet.open() && !frame.tiles().isEmpty()) mc.gui.setScreen(new SpeedScreen(frame));
-                else if (mc.gui.screen() instanceof SpeedScreen screen) {
-                    if (frame.current() == null) mc.gui.setScreen(null);
-                    else if (!frame.tiles().isEmpty()) screen.refresh(frame);
-                }
-            } catch (RuntimeException malformed) {
-                GameplayMod.LOGGER.warn("[speedrun] 接收速通任务失败", malformed);
-                accept(Frame.EMPTY);
-            }
-        });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> accept(Frame.EMPTY));
-        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> accept(Frame.EMPTY));
-        LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((ctx, hit) ->
-                CollectionHighlight.draw(ctx.level(), state.current()));
+                InputConstants.UNKNOWN.getValue(), category));
+        ClientPlayNetworking.registerGlobalReceiver(SpeedWire.State.TYPE,
+                (packet, ctx) -> receive(ctx.client(), packet));
+        ClientPlayNetworking.registerGlobalReceiver(SpeedWire.Enhanced.TYPE,
+                (packet, ctx) -> receive(ctx.client(), new SpeedWire.State(packet.open(), packet.content())));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> clear());
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> clear());
+        CollectionHighlight.register();
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            StorageHighlight.tick(mc);
+            GuideSounds.tick(mc, state);
             if (state.current() != null && state.current().located() && mc.player != null
                     && mc.player.tickCount % 5 == 0) revision++;
             while (key.consumeClick()) {
-                if (mc.gui.screen() == null && mc.getConnection() != null && mc.player != null)
+                if (!state.restricted() && mc.gui.screen() == null && mc.getConnection() != null && mc.player != null)
                     mc.getConnection().sendCommand("speedrun");
             }
         });
         if (!FabricLoader.getInstance().isModLoaded("relay_survival"))
             HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Identifier.fromNamespaceAndPath(GameplayMod.MOD_ID, "guide"), SpeedClient::standalone);
+    }
+
+    private static void clear() {
+        accept(Frame.EMPTY);
+        StorageHighlight.clear();
+    }
+
+    private static void receive(Minecraft mc, SpeedWire.State packet) {
+        try {
+            var frame = packet.frame().restored(state);
+            if (frame.tiles() == null || frame.tiles().size() > 25 || frame.useful().size() > 512) {
+                clear();
+                return;
+            }
+            accept(frame);
+            if (mc.gui.screen() instanceof SpeedScreen screen) {
+                if (frame.restricted() || frame.current() == null && frame.tiles().isEmpty() && frame.disabled() == 0)
+                    mc.gui.setScreen(null);
+                else if (!frame.tiles().isEmpty()) screen.refresh(frame);
+            } else if (packet.open() && !frame.tiles().isEmpty()) mc.gui.setScreen(new SpeedScreen(frame));
+        } catch (RuntimeException malformed) {
+            GameplayMod.LOGGER.warn("[speedrun] 接收速通任务失败", malformed);
+            clear();
+        }
     }
 
     /** Without Relay, the same server hints work on their own. */

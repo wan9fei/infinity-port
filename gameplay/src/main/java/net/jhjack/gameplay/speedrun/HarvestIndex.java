@@ -79,6 +79,7 @@ public final class HarvestIndex {
     }
     private final Map<Block, List<Drop>> byBlock = new IdentityHashMap<>();
     private final Map<String, String> prepare = new HashMap<>();
+    private final Map<String, String> oreTools = new HashMap<>();
 
     public static CompletableFuture<Map<String, List<Drop>>> read(ResourceManager resources) {
         return CompletableFuture.supplyAsync(() -> {
@@ -181,6 +182,10 @@ public final class HarvestIndex {
                 // this dimension. A free alternative cancels that recommendation.
                 if (RunItems.block(block).equals(drop.item)) {
                     if (!need.isEmpty()) prepare.put(drop.item, need);
+                } else if (need.startsWith("$plain") && RunItems.block(block).endsWith("_ore")) {
+                    // E.g. diamond_ore is mined with Silk Touch, diamond needs a plain
+                    // iron pick. Highlight that pick even while the ore is out of view.
+                    oreTools.put(drop.item, need);
                 }
             }
             byBlock.put(block, List.copyOf(entries));
@@ -188,6 +193,9 @@ public final class HarvestIndex {
         GameplayMod.LOGGER.info("[speedrun] 已索引 {} 种方块的掉落条件", byBlock.size());
     }
 
-    public void install(Routes routes) { prepare.forEach(routes::requires); }
+    public void install(Routes routes) {
+        prepare.forEach(routes::requires);
+        oreTools.forEach(routes::harvestedWith);
+    }
     public List<Drop> drops(Block block) { return byBlock.getOrDefault(block, List.of()); }
 }

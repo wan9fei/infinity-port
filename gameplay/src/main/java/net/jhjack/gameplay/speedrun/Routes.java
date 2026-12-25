@@ -46,14 +46,53 @@ public final class Routes {
 
     private final Map<String, List<Rule>> byProduct = new HashMap<>();
     private final Map<String, String> preparation = new HashMap<>();
+    private final Map<String, String> harvestTools = new HashMap<>();
     private int size;
 
     public void add(Rule rule) {
         var bucket = byProduct.computeIfAbsent(rule.result, ignored -> new ArrayList<>());
+        // Equal-yield cuts are interchangeable. A cutter can turn raw, polished OR
+        // brick blocks into the same stairs. Credit all three before requesting more.
+        if (simpleCut(rule)) {
+            for (int i = 0; i < bucket.size(); i++) {
+                Rule old = bucket.get(i);
+                if (!simpleCut(old) || old.yield != rule.yield || !old.station.equals(rule.station)
+                        || old.penalty != rule.penalty) continue;
+                var stock = new ArrayList<>(old.inputs.getFirst().options);
+                for (String option : rule.inputs.getFirst().options)
+                    if (!stock.contains(option)) stock.add(option);
+                if (stock.size() > old.inputs.getFirst().options.size()) {
+                    bucket.set(i, new Rule(old.result, old.yield, Action.CUT,
+                            List.of(new Input(stock, 1, false)), old.station, old.penalty));
+                    size++;
+                }
+                return;
+            }
+        }
         if (!bucket.contains(rule)) {
             bucket.add(rule);
             size++;
         }
+    }
+
+    private static boolean simpleCut(Rule rule) {
+        return rule.action == Action.CUT && rule.inputs.size() == 1 &&
+                rule.inputs.getFirst().count == 1 && !rule.inputs.getFirst().reusable;
+    }
+
+    /** A cheaper cut must not replace an available workbench route when there is no cutter. */
+    boolean alternativeToCut(Rule rule) {
+        if (rule.inputs.size() != 1 || rule.action != Action.CUT && rule.action != Action.CRAFT) return false;
+        for (Rule other : forItem(rule.result)) {
+            if (rule.action == other.action) continue;
+            Rule cut = rule.action == Action.CUT ? rule : other;
+            Rule craft = rule.action == Action.CRAFT ? rule : other;
+            if (!simpleCut(cut) || craft.action != Action.CRAFT || craft.inputs.size() != 1) continue;
+            Input stock = craft.inputs.getFirst();
+            if (!stock.reusable && stock.count * cut.yield >= craft.yield
+                    && cut.inputs.getFirst().options.containsAll(stock.options)) return true;
+        }
+        return false;
     }
 
     public void add(String product, int yield, Action action, String station, int penalty, Input... items) {
@@ -105,6 +144,8 @@ public final class Routes {
 
     public void requires(String product, String tool) { preparation.put(product, tool); }
     public String toolFor(String product) { return preparation.getOrDefault(product, ""); }
+    void harvestedWith(String product, String tool) { harvestTools.put(product, tool); }
+    String harvestTool(String product) { return harvestTools.getOrDefault(product, toolFor(product)); }
     public List<Rule> forItem(String product) { return byProduct.getOrDefault(product, List.of()); }
     public int size() { return size; }
 

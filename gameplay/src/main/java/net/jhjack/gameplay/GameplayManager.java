@@ -96,6 +96,14 @@ public final class GameplayManager {
         return false;
     }
 
+    public boolean setSpeedrunOptions(GameplayConfig.SpeedrunOptions next) {
+        var previous = config.speedrunOptions;
+        config.speedrunOptions = next;
+        if (configPath != null && config.save(configPath, LOG)) return true;
+        config.speedrunOptions = previous;
+        return false;
+    }
+
     public boolean saveBingo(GameplayConfig.Bingo next) {
         GameplayConfig.Bingo previous = config.bingo;
         config.bingo = next;

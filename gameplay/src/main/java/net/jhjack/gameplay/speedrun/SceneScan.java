@@ -39,6 +39,9 @@ final class SceneScan {
     private static final Direction[] SIDES = Direction.values();
     private static final List<BlockPos> OFFSETS = offsets(RANGE, 9);
     private final Map<String, List<RunPlanner.Point>> points = new HashMap<>();
+    // A point keeps the same immutable BlockPos instance through planning. Identity
+    // distinguishes two entities even when they stand in the same block.
+    final Map<BlockPos, Integer> entityIds = new IdentityHashMap<>();
     private final Map<String, BlockPos> blocks = new HashMap<>();
     private final Map<BlockState, BlockPos> closest = new IdentityHashMap<>();
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -179,11 +182,13 @@ final class SceneScan {
             // be locked briefly. Only point at items a runner can actually pick up now.
             if (item.isRemoved() || item.hasPickUpDelay() || item.getItem().isEmpty()) continue;
             var id = RunItems.key(item.getItem());
-            point(id, item.blockPosition(), id, Action.PICK_UP, "", item.getItem().getCount());
+            var pos = item.blockPosition();
+            entityIds.put(pos, item.getId());
+            point(id, pos, id, Action.PICK_UP, "", item.getItem().getCount());
             if (item.getItem().is(net.minecraft.tags.ItemTags.LOGS))
-                point("$log", item.blockPosition(), id, Action.PICK_UP, "", item.getItem().getCount());
+                point("$log", pos, id, Action.PICK_UP, "", item.getItem().getCount());
             if (item.getItem().is(net.minecraft.tags.ItemTags.PLANKS))
-                point("$planks", item.blockPosition(), id, Action.PICK_UP, "", item.getItem().getCount());
+                point("$planks", pos, id, Action.PICK_UP, "", item.getItem().getCount());
         }
         Set<String> adults = new java.util.HashSet<>();
         boolean mobDrops = level.getGameRules().get(GameRules.MOB_DROPS);
@@ -191,6 +196,7 @@ final class SceneScan {
             if (!entity.isAlive() || entity instanceof ServerPlayer) continue;
             String mob = "!" + RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
             var pos = entity.blockPosition();
+            entityIds.put(pos, entity.getId());
             point(mob, pos, mob, Action.KILL, "", 1);
             remember(mob, pos);
             if (entity instanceof Zombie zombie && zombie.isBaby()) remember("$baby_zombie", pos);

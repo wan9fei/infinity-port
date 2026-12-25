@@ -27,6 +27,9 @@ final class RunPlannerTest {
     private Plan route(String target) {
         return planner().plan(new Goal(4, "", target, List.of(new Target(target, 1)), 1));
     }
+    private Goal goal(int slot, String item, int count) {
+        return new Goal(slot, "", item, List.of(new Target(item, count)), 1);
+    }
     private Hint first(String target, Action action, String item) {
         var plan = route(target);
         Hint best = plan.best();
@@ -400,5 +403,167 @@ final class RunPlannerTest {
         for (int i = 0; i < 100; i++) book.add("level" + i, 1, CRAFT, "", 0, one("level" + (i+1)));
         near("level25", 1);
         assertNull(route("level0").best());
+    }
+
+    // Actual 26.3 recipes. A stonecutter accepts any of the three source blocks.
+    private Goal blackstoneStairs() {
+        String stairs = "polished_blackstone_brick_stairs", bricks = "polished_blackstone_bricks";
+        book.add(stairs, 4, CRAFT, "crafting_table", 0, of(bricks, 6));
+        book.add(bricks, 4, CRAFT, "", 0, of("polished_blackstone", 4));
+        book.add("polished_blackstone", 4, CRAFT, "", 0, of("blackstone", 4));
+        for (String source : List.of("blackstone", "polished_blackstone", bricks))
+            book.add(stairs, 1, CUT, "stonecutter", 0, one(source));
+        for (String source : List.of("blackstone", "polished_blackstone"))
+            book.add(bricks, 1, CUT, "stonecutter", 0, one(source));
+        book.add("polished_blackstone", 1, CUT, "stonecutter", 0, one("blackstone"));
+        bag.put("$pick0", 1);
+        bag.put("crafting_table", 1);
+        points.put("blackstone", List.of(new Point(pos(1), "blackstone", MINE, "$pick0", 1)));
+        return goal(3, stairs, 62);
+    }
+
+    @Test void workbenchCreditsAllIntermediateBlackstoneAndRoundsAtEachStep() {
+        var goal = blackstoneStairs();
+        bag.put("polished_blackstone", 64);
+        var planner = planner();
+        var result = planner.plan(goal);
+        assertEquals(MINE, result.best().action(), result::toString);
+        assertEquals(32, result.best().count(), result::toString);
+        assertEquals(32, planner.useful().get("blackstone"));
+        assertEquals(96, planner.useful().get("polished_blackstone"));
+        bag.put("polished_blackstone_bricks", 8);
+        bag.put("blackstone", 5);
+        assertEquals(19, planner().plan(goal).best().count());
+        bag.put(goal.icon(), 2);
+        // 60 stairs take 90 bricks. 8 bricks + 64 polished leaves 18 more,
+        // rounded up to 5 batches, minus 5 raw blocks.
+        assertEquals(15, planner().plan(goal).best().count());
+        bag.put("blackstone", 20);
+        assertTrue(planner().plan(goal).choices().stream().noneMatch(h -> h.action() == MINE));
+    }
+
+    @Test void cutterUsesExistingPolishedAndMixedStockWithoutDuplicatingInputs() {
+        var goal = blackstoneStairs();
+        blocks.put("stonecutter", pos(2));
+        bag.put("polished_blackstone", 64);
+        var all = planner().plan(goal);
+        assertEquals(CUT, all.best().action());
+        assertEquals("polished_blackstone", all.best().subject());
+        assertEquals(62, all.best().count());
+        bag.put("polished_blackstone", 32);
+        bag.put("polished_blackstone_bricks", 16);
+        assertEquals(14, planner().plan(goal).best().count());
+        bag.put("blackstone", 14);
+        var split = planner();
+        var plan = split.plan(goal);
+        assertEquals(CUT, plan.best().action());
+        assertEquals(32, plan.best().count());
+        assertTrue(plan.choices().stream().noneMatch(h -> h.action() == MINE));
+        assertEquals(14, split.useful().get("blackstone"));
+        assertEquals(16, split.useful().get("polished_blackstone_bricks"));
+    }
+
+    @Test void craftCutterWhenItAvoidsExtraMiningAndCanBeMadeNow() {
+        var goal = blackstoneStairs();
+        book.add("stonecutter", 1, CRAFT, "crafting_table", 0, one("iron_ingot"), of("stone", 3));
+        bag.putAll(Map.of("polished_blackstone", 64, "iron_ingot", 1, "stone", 3));
+        var planner = planner();
+        var plan = planner.plan(goal);
+        assertEquals(CRAFT, plan.best().action());
+        assertEquals("stonecutter", plan.best().product());
+        assertTrue(plan.choices().stream().noneMatch(h -> h.action() == MINE));
+        assertEquals(62, planner.useful().get("polished_blackstone"));
+        assertEquals(3, planner.useful().get("stone"));
+        bag.remove("iron_ingot");
+        assertEquals(32, planner().plan(goal).best().count());
+    }
+
+    @Test void findMissingCopperBeforeSmeltingBeaconGlass() {
+        book.add("beacon", 1, CRAFT, "crafting_table", 0, of("glass",5), of("obsidian",3), one("nether_star"));
+        book.add("glass", 1, COOK, "furnace", 0, one("sand"));
+        book.add("copper_pickaxe", 1, CRAFT, "crafting_table", 0, of("copper_ingot",3), of("stick",2));
+        book.add("copper_hoe", 1, CRAFT, "crafting_table", 0, of("copper_ingot",2), of("stick",2));
+        book.add("copper_ingot", 9, CRAFT, "", 0, one("copper_block"));
+        book.add("copper_block", 1, CRAFT, "crafting_table", 0, of("copper_ingot",9));
+        points.put("copper_block", List.of(new Point(pos(9), "copper_block", MINE, "$pick1", 1)));
+        bag.putAll(Map.of("furnace",1,"crafting_table",1,"$fuel",1,"sand",5,"stick",4,"$pick1",1));
+        var planner = planner();
+        var glass = planner.plan(goal(2, "beacon", 1)).best();
+        assertEquals(COOK, glass.action());
+        for (String tool : List.of("copper_pickaxe", "copper_hoe")) {
+            var next = planner.plan(goal(tool.endsWith("hoe") ? 4 : 3, tool, 1)).best();
+            assertEquals(MINE, next.action());
+            assertEquals("copper_block", next.product());
+            assertEquals(1, next.count());
+            assertTrue(planner.order().compare(next, glass) < 0);
+        }
+        assertEquals(5, planner.useful().get("copper_ingot"));
+        assertEquals(1, planner.useful().get("copper_block"));
+        assertEquals(4, planner.useful().get("stick"));
+        bag.put("copper_block", 1);
+        var later = planner();
+        var unpack = later.plan(goal(3, "copper_pickaxe", 1)).best();
+        assertEquals(CRAFT, unpack.action());
+        assertEquals("copper_ingot", unpack.product());
+        assertTrue(later.order().compare(unpack, glass) < 0);
+    }
+
+    @Test void compactSourceBeatsCookingEvenForSameIngot() {
+        book.add("copper_ingot", 1, COOK, "furnace", 0, one("raw_copper"));
+        book.add("copper_ingot", 9, CRAFT, "", 0, one("copper_block"));
+        bag.putAll(Map.of("raw_copper",3,"furnace",1,"$fuel",1,"$pick1",1));
+        points.put("copper_block", List.of(new Point(pos(4), "copper_block", MINE, "$pick1", 1)));
+        var goal = goal(8, "copper_ingot", 3);
+        assertEquals("copper_block", planner().plan(goal).best().subject());
+        points.clear();
+        assertEquals(COOK, planner().plan(goal).best().action());
+    }
+
+    @Test void freshIngredientsBeatToppingUpAndReadyCookStillBeatsSpeculation() {
+        bag.put("blue_wool", 2);
+        near("blue_wool", 1);
+        near("moss_block", 6);
+        book.add("glass", 1, COOK, "furnace", 0, one("sand"));
+        bag.putAll(Map.of("sand",1, "furnace",1, "$fuel",1));
+        var plan = planner().plan(new Goal(8, "", "", List.of(new Target("blue_wool", 3),
+                new Target("moss_block", 1), new Target("glass", 1)), 1));
+        assertEquals(List.of("moss_block","blue_wool","glass"), plan.choices().stream().map(Hint::product).toList());
+        assertTrue(planner().order().compare(plan.choices().getLast(),
+                new Hint(3,"ore",FIND,"ore","ore",1,"",null,300,1)) < 0);
+    }
+
+    @Test void usefulMaterialsIncludePickAndDyeableWoolButRespectColourTotals() {
+        book.add("magenta_wool_stairs", 4, CRAFT,"crafting_table",0,of("magenta_wool",6));
+        book.add("magenta_wool",1,CRAFT,"",0,one("magenta_dye"),
+                new Input(List.of("blue_wool","white_wool","pink_wool"),1,false));
+        book.harvestedWith("diamond", "$plain2");
+        bag.putAll(Map.of("white_wool",1,"blue_wool",4,"iron_pickaxe",1,"$plain2",1,"$pick2",1));
+        var p = planner();
+        p.plan(goal(1,"diamond",2));
+        p.plan(goal(2,"magenta_wool_stairs",1));
+        var needs = p.useful();
+        assertEquals(1, needs.get("$plain2"));
+        assertEquals(2, needs.get("diamond"));
+        assertEquals(2, needs.get("white_wool"));
+        assertEquals(5, needs.get("blue_wool"));
+        assertEquals(1, needs.get("pink_wool"));
+        assertEquals(6, needs.get("magenta_dye"));
+        p.plan(goal(4,"magenta_wool_stairs",4));
+        var combined = p.useful();
+        assertEquals(8, combined.get("white_wool"));
+        assertEquals(11, combined.get("blue_wool"));
+        assertEquals(7, combined.get("pink_wool"));
+        bag.put("blue_wool",5);
+        var complete = planner();
+        complete.plan(goal(2,"magenta_wool_stairs",1));
+        assertEquals(1, complete.useful().get("white_wool"));
+        assertEquals(5, complete.useful().get("blue_wool"));
+        assertFalse(complete.useful().containsKey("pink_wool"));
+        assertFalse(complete.useful().containsKey("$plain2"));
+        bag.put("magenta_wool",6);
+        var supplied = planner();
+        supplied.plan(goal(2,"magenta_wool_stairs",1));
+        assertFalse(supplied.useful().containsKey("white_wool"));
+        assertFalse(supplied.useful().containsKey("magenta_dye"));
     }
 }

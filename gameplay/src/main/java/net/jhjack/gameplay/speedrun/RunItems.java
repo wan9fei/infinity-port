@@ -2,6 +2,8 @@ package net.jhjack.gameplay.speedrun;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -39,18 +41,42 @@ public final class RunItems {
         return item;
     }
 
-    private static boolean silk(ItemEnchantments enchants) {
+    static boolean silk(ItemEnchantments enchants) {
         return enchants.keySet().stream().anyMatch(holder -> holder.is(Enchantments.SILK_TOUCH));
     }
 
     public static Map<String, Integer> inventory(ServerPlayer player) {
-        var items = new HashMap<String, Integer>();
+        return inspect(player).all();
+    }
+
+    record Packed(String container, ItemStack stack) {}
+    record Bag(Map<String, Integer> all, Map<String, Integer> loose, List<Packed> packed) {}
+
+    static Bag inspect(ServerPlayer player) {
+        List<ItemStack> loose = new ArrayList<>();
+        List<Packed> inside = new ArrayList<>();
         var inventory = player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); ++i) {
+            var outer = inventory.getItem(i);
+            if (outer.isEmpty()) continue;
+            loose.add(outer);
+            if (outer.has(DataComponents.BUNDLE_CONTENTS) || outer.has(DataComponents.CONTAINER)) {
+                StoredItems.each(outer, stack -> {
+                    if (stack != outer) inside.add(new Packed(id(outer.getItem()), stack));
+                });
+            }
+        }
+        var direct = count(player, loose);
+        if (inside.isEmpty()) return new Bag(direct, direct, List.of());
+        for (var entry : inside) loose.add(entry.stack());
+        return new Bag(count(player, loose), direct, List.copyOf(inside));
+    }
+
+    private static Map<String, Integer> count(ServerPlayer player, List<ItemStack> stacks) {
+        var items = new HashMap<String, Integer>();
         var silkEntry = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.SILK_TOUCH);
         int bookCost = 0;
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            var stack = inventory.getItem(slot);
-            if (stack.isEmpty()) continue;
+        for (var stack : stacks) {
             String id = id(stack.getItem());
             String specific = key(stack);
             int n = stack.getCount();
@@ -75,9 +101,7 @@ public final class RunItems {
             if (stack.is(ItemTags.SHOVELS)) items.put("$shovel", 1);
             if (stack.is(ItemTags.HOES)) items.put("$hoe", 1);
             if (stack.is(ItemTags.PICKAXES)) {
-                int tier = stack.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.ANCIENT_DEBRIS.defaultBlockState()) ? 3
-                        : stack.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.DIAMOND_ORE.defaultBlockState()) ? 2
-                        : stack.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.IRON_ORE.defaultBlockState()) ? 1 : 0;
+                int tier = StoredItems.tier(stack);
                 boolean silk = silk(stack.getEnchantments());
                 boolean compatible = !silk && silkEntry.isPresent() && silkEntry.get().value().isSupportedItem(stack)
                         && stack.getEnchantments().keySet().stream().allMatch(e -> Enchantment.areCompatible(silkEntry.get(), e));

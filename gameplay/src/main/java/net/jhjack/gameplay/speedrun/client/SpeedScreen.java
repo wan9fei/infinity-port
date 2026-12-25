@@ -21,6 +21,7 @@ public final class SpeedScreen extends Screen {
             GREEN = 0xFF84E7AD, GOLD = 0xFFFFD46B;
     private Frame frame;
     private boolean sent;
+    private Button lock;
     private final Tile[] tiles = new Tile[26];
     private final Map<String, ItemStack> icons = new HashMap<>();
     private int selected, scroll, needScroll;
@@ -45,6 +46,7 @@ public final class SpeedScreen extends Screen {
             scroll = needScroll = 0;
         }
         if (cell > 0) layoutRows();
+        if (lock != null) lock.active = !frame.disabled(selected);
     }
 
     @Override public void removed() {
@@ -67,8 +69,9 @@ public final class SpeedScreen extends Screen {
         int gap = 5, third = (span - gap * 2) / 3;
         addRenderableWidget(Button.builder(Component.literal("自动推荐"), b -> pick(0, -1))
                 .bounds(left, y, third, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("锁定此格"), b -> pick(selected, -1))
+        lock = addRenderableWidget(Button.builder(Component.literal("锁定此格"), b -> pick(selected, -1))
                 .bounds(left + third + gap, y, third, 20).build());
+        lock.active = !frame.disabled(selected);
         addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
                 .bounds(left + (third + gap) * 2, y, span - (third + gap) * 2, 20).build());
     }
@@ -76,6 +79,7 @@ public final class SpeedScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     private void pick(int slot, int index) {
+        if (frame.disabled(slot)) return;
         sent = true;
         if (minecraft.getConnection() != null && ClientPlayNetworking.canSend(SpeedWire.Pick.TYPE))
             ClientPlayNetworking.send(new SpeedWire.Pick(frame.revision(), slot, index));
@@ -83,7 +87,7 @@ public final class SpeedScreen extends Screen {
     }
 
     private void layoutRows() {
-        int choices = tiles[selected].needs().size();
+        int choices = frame.disabled(selected) ? 0 : tiles[selected].needs().size();
         columns = Math.max(1, listW / ICON_CELL);
         needRows = choices <= 1 ? 0 : Math.min(2, Math.ceilDiv(choices, columns));
         needScroll = Math.min(needScroll, maxNeedScroll());
@@ -120,12 +124,24 @@ public final class SpeedScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+            int slot = cellAt(event.x(), event.y());
+            if (tiles[slot] != null && !frame.restricted() && frame.enhanced()) {
+                selected = slot;
+                scroll = needScroll = 0;
+                layoutRows();
+                lock.active = !frame.disabled(slot);
+                ClientPlayNetworking.send(new SpeedWire.Pick(frame.revision(), slot, SpeedWire.Pick.TOGGLE));
+                return true;
+            }
+        }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             int slot = cellAt(event.x(), event.y());
             if (tiles[slot] != null) {
                 selected = slot;
                 scroll = needScroll = 0;
                 layoutRows();
+                lock.active = !frame.disabled(selected);
                 if (doubled) pick(slot, -1);
                 return true;
             }
@@ -181,14 +197,20 @@ public final class SpeedScreen extends Screen {
             int y = gridY + (slot - 1) / 5 * cell;
             Tile tile = tiles[slot];
             boolean active = selected == slot;
+            boolean muted = frame.disabled(slot);
             g.fill(x, y, x + cell - 2, y + cell - 2,
-                    active ? 0xFF205057 : hovered == slot ? 0xFF354D68 : tile == null ? 0xFF172F32 : 0xFF223247);
+                    muted ? 0xFF382B34 : active ? 0xFF205057 : hovered == slot ? 0xFF354D68 : tile == null ? 0xFF172F32 : 0xFF223247);
             if (tile == null) {
                 g.text(font, "✔", x + (cell - font.width("✔")) / 2 - 1, y + (cell - 9) / 2, GREEN, false);
                 continue;
             }
             if (active || frame.focus() == slot) g.outline(x, y, cell - 2, cell - 2, active ? AQUA : GOLD);
             icon(g, tile.icon(), x + (cell - 18) / 2, y + (cell - 18) / 2);
+            if (muted) {
+                g.fill(x + 1, y + 1, x + cell - 3, y + cell - 3, 0xA31A1422);
+                g.fill(x + cell - 14, y + 4, x + cell - 5, y + 6, 0xFFFF9292);
+                continue;
+            }
             if (tile.steps().stream().anyMatch(Step::located))
                 g.fill(x + cell - 6, y + 2, x + cell - 3, y + 5, GREEN);
             if (tile.needs().size() == 1 && tile.needs().getFirst().wanted() > 1) {
@@ -224,8 +246,8 @@ public final class SpeedScreen extends Screen {
         }
         int hoverAction = actionAt(mouseX, mouseY);
         if (tile.steps().isEmpty()) {
-            g.text(font, fit("暂未发现可执行步骤", listW), listX, listY + 7, TEXT, false);
-            g.text(font, fit("锁定后，移动或拾取时自动重查", listW), listX, listY + 21, MUTED, false);
+            g.text(font, fit(frame.disabled(selected) ? "已停用此格的推荐" : "暂未发现可执行步骤", listW), listX, listY + 7, TEXT, false);
+            g.text(font, fit(frame.disabled(selected) ? "右键此格恢复，Bingo 仍正常计分" : "锁定后，移动或拾取时自动重查", listW), listX, listY + 21, MUTED, false);
         }
         for (int i = scroll; i < Math.min(tile.steps().size(), scroll + rows); i++) {
             int y = listY + (i - scroll) * rowHeight;
@@ -245,6 +267,7 @@ public final class SpeedScreen extends Screen {
         String guide = needRows > 0 ? (maxNeedScroll() > 0
                 ? "滚动候选物品查看更多 · 点击图标锁定单项" : "点击物品锁定单项 · 双击左侧格子跟踪整格")
                 : maxScroll() > 0 ? "绿点表示附近有来源 · 滚轮查看更多步骤" : "绿点表示附近有来源 · 双击格子可锁定目标";
+        if (frame.enhanced()) guide = "右键停用或恢复此格 · " + guide;
         g.text(font, fit(guide, span), left, top + body - 35, MUTED, false);
         super.extractRenderState(g, mouseX, mouseY, partialTick);
         if (hovered > 0) {
@@ -255,6 +278,7 @@ public final class SpeedScreen extends Screen {
                 if (!n.key().startsWith("^") && !n.key().startsWith("!"))
                     text += "   " + n.held() + " / " + n.wanted();
             }
+            if (hoveredTile != null && frame.enhanced()) text += frame.disabled(hovered) ? " · 右键恢复推荐" : " · 右键停用推荐";
             g.setTooltipForNextFrame(Component.literal("#" + hovered + "  " + text), mouseX, mouseY);
         } else if (hoverNeed >= 0) {
             var need = tile.needs().get(hoverNeed);

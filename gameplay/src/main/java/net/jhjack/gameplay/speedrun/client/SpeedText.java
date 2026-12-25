@@ -89,7 +89,7 @@ public final class SpeedText {
 
     public static String label(Frame frame) {
         if (frame.current() == null) return "";
-        if (frame.current().slot() == 0) return "开局工具";
+        if (frame.current().slot() == 0) return frame.title().isBlank() ? "开局工具" : frame.title();
         return frame.title().isBlank() ? name(frame.current().target()) : frame.title();
     }
 
@@ -157,6 +157,7 @@ public final class SpeedText {
             case CRAFT -> tool.isBlank() ? "背包合成" : "先放置" + tool;
             case COOK, CUT, SMITH, ENCHANT, BREW -> "先放置" + tool;
             case STRIP, WAX, SCRAPE -> "先放置" + name(s.subject());
+            case TAKE -> s.subject().endsWith("shulker_box") ? "放置潜影盒并取出材料" : "从收纳袋取出材料";
             case EXPLORE -> "本维度地形候选 · 未定位";
             case FIND -> "附近尚未发现可直接获取的来源";
             case PREPARE -> tool.isBlank() ? "还缺少材料" : "需要" + tool + (tool.endsWith("炉") ? "和燃料" : "");

@@ -1,0 +1,87 @@
+package net.jhjack.gameplay.speedrun;
+
+import java.util.List;
+import net.jhjack.gameplay.speedrun.Routes.Action;
+import net.jhjack.gameplay.speedrun.RunItems.Bag;
+import net.jhjack.gameplay.speedrun.RunPlanner.Goal;
+import net.jhjack.gameplay.speedrun.RunPlanner.Hint;
+import org.jspecify.annotations.Nullable;
+
+/** Packed supplies suppress duplicate gathering, but cannot be used directly in a recipe. */
+final class PackedSteps {
+    private PackedSteps() {}
+
+    static @Nullable Hint objective(Goal goal, Bag bag) {
+        if (!bag.packed().isEmpty()) for (var target : goal.targets()) {
+            String key = target.item();
+            if (bag.all().getOrDefault(key, 0) < target.count()) continue;
+            var take = unpack(bag, goal.slot(), key, List.of(key), target.count());
+            if (take != null) return take;
+        }
+        return null;
+    }
+
+    static int starterCount(Hint step) {
+        return switch (step.product()) {
+            case "crafting_table" -> 4;
+            case "wooden_pickaxe" -> 3;
+            case "stick" -> 2;
+            default -> 1;
+        };
+    }
+
+    static Hint before(Hint step, Bag bag, Routes routes) {
+        if (bag.packed().isEmpty() || step.action() == Action.TAKE) return step;
+        if (!step.station().isEmpty() && (step.pos() == null || step.station().startsWith("$")
+                || step.station().equals("shears"))) {
+            var tool = unpack(bag, step.slot(), step.target(), List.of(step.station()), 1);
+            if (tool != null) return tool;
+        }
+        if (step.action() == Action.COLLECT || step.action() == Action.MINE || step.action() == Action.PICK_UP)
+            return step;
+        if (step.action() == Action.CRAFT && step.subject().equals("$planks")) {
+            // The starter groups plank types, whereas real crafting rules list each wood species.
+            var planks = unpack(bag, step.slot(), step.target(), List.of("$planks"), starterCount(step));
+            if (planks != null) return planks;
+            if (step.product().equals("wooden_pickaxe")) {
+                var sticks = unpack(bag, step.slot(), step.target(), List.of("stick"), 2);
+                if (sticks != null) return sticks;
+            }
+            return step;
+        }
+        if (step.action() == Action.REFUEL || step.action() == Action.COOK && !step.station().equals("campfire")) {
+            var fuel = unpack(bag, step.slot(), step.target(), List.of("$fuel"), 1);
+            if (fuel != null) return fuel;
+        }
+        for (var rule : routes.forItem(step.product())) {
+            if (rule.action() != step.action() || !rule.station().equals(step.station())
+                    || !rule.inputs().getFirst().options().contains(step.subject())) continue;
+            for (var input : rule.inputs()) {
+                if (step.pos() != null && rule.station().isEmpty() && input == rule.inputs().getFirst()
+                        && step.action() != Action.CRAFT) continue;
+                int count = input.count() * (input.reusable() ? 1 : Math.ceilDiv(step.count(), rule.yield()));
+                var take = unpack(bag, step.slot(), step.target(), step.action() == Action.CUT
+                        ? List.of(step.subject()) : input.options(), count);
+                if (take != null) return take;
+            }
+            break;
+        }
+        return step;
+    }
+
+    private static @Nullable Hint unpack(Bag bag, int slot, String target, List<String> options, int count) {
+        for (var key : options) {
+            count -= bag.loose().getOrDefault(key, 0);
+            if (count <= 0) return null;
+        }
+        for (var entry : bag.packed()) {
+            for (var key : options) {
+                if (StoredItems.matches(entry.stack(), key)) {
+                    return new Hint(slot, target, Action.TAKE, entry.container(), RunItems.key(entry.stack()),
+                            Math.min(count, entry.stack().getCount()), "", null, -5, 0);
+                }
+            }
+        }
+        return null;
+    }
+}

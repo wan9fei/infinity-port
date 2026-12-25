@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 public final class RunPlanner {
     public static final int MAX_DEPTH = 10, MAX_VISITS = 160, MAX_QUEUE = 360;
     public static final int MAX_PER_TILE = 6;
+    private static final int FURNACE_PRIORITY = 700, SEARCH_PRIORITY = 1300;
     public record Target(String item, int count) {}
     public record Goal(int slot, String title, String icon, List<Target> targets, int remaining) {
         public Goal { targets = List.copyOf(targets); }
@@ -58,6 +59,7 @@ public final class RunPlanner {
 
     private final Routes routes;
     private final View view;
+    private final UsefulMaterials materials;
     private final Comparator<Hint> order;
     private final Map<Move, Hint> hints = new LinkedHashMap<>();
     private final PriorityQueue<Demand> queue = new PriorityQueue<>(Comparator.comparingInt(Demand::cost)
@@ -68,14 +70,32 @@ public final class RunPlanner {
     public RunPlanner(Routes routes, View view) {
         this.routes = routes;
         this.view = view;
-        this.order = Comparator.comparingInt(Hint::cost)
+        this.materials = new UsefulMaterials(routes, view);
+        this.order = Comparator.comparingInt(this::priority)
                 .thenComparingDouble(h -> view.distance(h.pos())).thenComparingInt(Hint::slot)
                 .thenComparing(Hint::subject);
     }
 
+    // Preserve unmodified path costs for pruning and group only the next actions.
+    // A useful move beats lighting or waiting on a furnace. Prefer a new local
+    // ingredient over topping up a stack, but not a speculative ten-step detour.
+    private int priority(Hint hint) {
+        int cost = hint.cost();
+        return switch (hint.action()) {
+            case COLLECT, MINE, PICK_UP, TAKE -> hint.depth() <= 3 && !view.has(hint.product()) ? cost - 18 : cost;
+            case REFUEL, COOK, SMELTING -> FURNACE_PRIORITY + cost;
+            case FIND, EXPLORE, PREPARE -> SEARCH_PRIORITY + cost;
+            case PROGRESS -> hint.pos() == null || cost >= 300 ? SEARCH_PRIORITY + cost : cost;
+            default -> cost;
+        };
+    }
+
     public Comparator<Hint> order() { return order; }
+    /** Total useful counts for this snapshot, accumulated across the goals passed to plan. */
+    public Map<String, Integer> useful() { return materials.totals(); }
 
     public Plan plan(Goal goal) {
+        materials.begin();
         hints.clear();
         costs.clear();
         queue.clear();
@@ -104,6 +124,7 @@ public final class RunPlanner {
             }
             sorted = List.copyOf(keep);
         }
+        materials.finish(goal, sorted);
         return new Plan(sorted, visits);
     }
 
@@ -179,7 +200,70 @@ public final class RunPlanner {
             silkTouch(d, d.key.equals(SILK) ? 0 : d.key.charAt(d.key.length() - 1) - '0');
             return;
         }
-        for (var rule : routes.forItem(d.key)) expand(d, rule, missing);
+        var options = routes.forItem(d.key);
+        // Once a whole batch is feasible, don't ask for inputs for a second,
+        // unrelated way of making the same product. Especially important for
+        // smelting: a ready furnace must not trigger re-gathering the same dye.
+        boolean supplied = false, immediate = false;
+        if (options.size() > 1) {
+            for (var rule : options) {
+                if (canFinish(d, rule, missing)) {
+                    expand(d, rule, missing);
+                    supplied = true;
+                    if (rule.action() != Action.COOK) immediate = true;
+                }
+            }
+            if (immediate) return;
+            if (supplied) {
+                // One nearby storage block can replace a whole furnace batch. Keep
+                // that direct shortcut without exploring unrelated crafting trees.
+                for (Rule rule : options) {
+                    if (rule.action() != Action.CRAFT || rule.inputs().size() != 1 || rule.yield() <= 1) continue;
+                    Input input = rule.inputs().getFirst();
+                    if (input.count() == 1 && input.options().stream().anyMatch(key -> !view.sources(key).isEmpty()))
+                        expand(d, rule, missing);
+                }
+                return;
+            }
+            if (!view.station("stonecutter")) {
+                for (Rule cut : options) {
+                    if (cut.action() != Action.CUT || !routes.alternativeToCut(cut) || !stocked(cut, missing)) continue;
+                    for (Rule make : routes.forItem(cut.station())) {
+                        if (make.action() == Action.CRAFT && canFinish(d, make, 1)) {
+                            // The cutter can be made now and uses only existing stock.
+                            // No reason to quarry the workbench's extra materials.
+                            expand(d, cut, missing);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        for (var rule : options) {
+            // An unavailable 1:1 shortcut must not erase the real workbench
+            // deficit (6 blocks per 4 stairs) in the shortest path table.
+            if (rule.action() == Action.CUT && !view.station(rule.station()) && routes.alternativeToCut(rule)) continue;
+            expand(d, rule, missing);
+        }
+    }
+
+    private boolean canFinish(Demand d, Rule rule, int missing) {
+        if (rule.action() != Action.CRAFT && rule.action() != Action.CUT && rule.action() != Action.COOK
+                || !view.station(rule.station()) || d.dyed && recolour(rule)) return false;
+        if (!stocked(rule, missing)) return false;
+        if (rule.action() != Action.COOK || rule.station().equals("campfire")) return true;
+        String fuel = rule.inputs().getFirst().options().getFirst();
+        return view.count("$fuel") > Math.min(Math.ceilDiv(missing, rule.yield()), view.count("$fuel/" + fuel));
+    }
+
+    private boolean stocked(Rule rule, int missing) {
+        int batches = Math.ceilDiv(missing, rule.yield());
+        for (Input input : rule.inputs()) {
+            int needed = input.count() * (input.reusable() ? 1 : batches);
+            for (String key : input.options()) needed -= view.count(key);
+            if (needed > 0) return false;
+        }
+        return true;
     }
 
     private void silkTouch(Demand d, int tier) {
@@ -280,6 +364,7 @@ public final class RunPlanner {
     private void expand(Demand d, Rule rule, int missing) {
         Input base = rule.inputs().getFirst();
         String sourceKey = base.options().getFirst();
+        if (rule.action() == Action.CRAFT && view.station("stonecutter") && routes.alternativeToCut(rule)) return;
         // Multiplying a tall flower still requires a first flower.
         if (rule.action() == Action.GROW && sourceKey.equals(d.key)
                 && !view.has(sourceKey) && !view.blocks.containsKey(sourceKey)) return;
@@ -307,7 +392,9 @@ public final class RunPlanner {
             d = new Demand(d.key, d.required, d.target, d.cost, d.depth, true);
         }
         int canMake = batches;
+        int largestCut = 0;
         boolean anyMaterial = false;
+        boolean local = false;
         boolean grow = rule.action() == Action.GROW;
         boolean process = switch (rule.action()) {
             case STRIP, WAX, SCRAPE, GROW, SHEAR, FILL, USE -> true;
@@ -322,7 +409,11 @@ public final class RunPlanner {
             int owned = 0;
             for (String option : input.options()) {
                 int have = view.count(option);
-                if (have > 0 && i == 0) subject = option;
+                if (have > 0 && i == 0 && (rule.action() != Action.CUT || have > largestCut)) {
+                    subject = option;
+                    if (rule.action() == Action.CUT) largestCut = have;
+                }
+                if (!local && !input.reusable() && !view.sources(option).isEmpty()) local = true;
                 owned += have;
             }
             // A placed substrate can be operated on without harvesting it first.
@@ -343,6 +434,9 @@ public final class RunPlanner {
                 }
             } else expandInput(d, input, quantity, edge);
         }
+        // Mixing compatible cuts saves stock, but a single action can only
+        // process the selected source. The next refresh will use the next stack.
+        if (rule.action() == Action.CUT) canMake = Math.min(canMake, largestCut / base.count());
         String station = rule.station();
         boolean ready = canMake > 0;
         if (rule.action() == Action.BREW && rule.inputs().size() >= 2
@@ -367,12 +461,24 @@ public final class RunPlanner {
             if (firstShort.isEmpty()) firstShort = station;
             ready = false;
         }
+        materials.recipe(rule, missing, ready, anyMaterial, local, d.depth);
         if (ready) {
             BlockPos poi = source != null ? source : view.blocks.get(station);
             int output = canMake * rule.yield();
             // Keep a small batch selectable, but prefer gathering the missing inputs
             // when that would let us finish the entire conversion at once.
-            int partial = canMake < batches && rule.action() == Action.CRAFT ? 27 : 0;
+            int partial = 0;
+            if (canMake < batches && (rule.action() == Action.CRAFT || rule.action() == Action.CUT)) {
+                partial = 64;
+                // If the very next batch is waiting on a ready furnace input,
+                // do not repeatedly split it into tiny dye/crafting operations.
+                for (Rule supply : routes.forItem(firstShort)) {
+                    if (supply.action() == Action.COOK && canFinish(d, supply, batches - canMake)) {
+                        partial += FURNACE_PRIORITY;
+                        break;
+                    }
+                }
+            }
             suggest(d, rule.action(), subject, d.key, output, station, poi, 3 + penalty + partial);
         } else if (rule.action() == Action.CRAFT && (d.key.equals("diamond_pickaxe") && view.count("diamond") >= 3
                 || d.depth == 0 && anyMaterial && !firstShort.startsWith("$"))) {
