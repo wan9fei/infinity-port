@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.51** · Infinity 0.1.17+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.52** · Infinity 0.1.17+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 编译期需要主模组 jar；可选依赖 [relay-survival](https://github.com/wan9fei/relay-survival) 与 Yet Another Minecraft Bingo（见 [docs/BUILD.md](../docs/BUILD.md) 的构建说明）。
 
@@ -103,7 +103,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.51.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.52.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

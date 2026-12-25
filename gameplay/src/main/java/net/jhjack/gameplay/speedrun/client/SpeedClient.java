@@ -2,12 +2,14 @@ package net.jhjack.gameplay.speedrun.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.jhjack.gameplay.GameplayMod;
 import net.jhjack.gameplay.speedrun.SpeedWire;
@@ -49,6 +51,9 @@ public final class SpeedClient implements ClientModInitializer {
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> accept(Frame.EMPTY));
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> accept(Frame.EMPTY));
+        LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((ctx, hit) ->
+                CollectionHighlight.draw(ctx.level(), state.current()));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (state.current() != null && state.current().located() && mc.player != null
                     && mc.player.tickCount % 5 == 0) revision++;

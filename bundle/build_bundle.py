@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bingo", type=pathlib.Path, default=None)
     parser.add_argument("--pingwheel", type=pathlib.Path, default=None)
     parser.add_argument("--datapack", type=pathlib.Path, default=repo_root / "gameplay" / "datapacks" / "infinity-bingo.zip")
-    parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.24+mc26.3.jar")
+    parser.add_argument("--output", type=pathlib.Path, default=repo_root / "bundle" / "dist" / "JH\u221eInfinity-0.1.25+mc26.3.jar")
     parser.add_argument("--ascii-copy", type=pathlib.Path, default=None)
     parser.add_argument("--client-output", type=pathlib.Path, help="Also build a client-only jar with NoLoadingScreen")
     parser.add_argument("--write-checksums", action="store_true")
