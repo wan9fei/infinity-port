@@ -42,14 +42,14 @@ public final class SpeedWire {
     public record Need(String key, int wanted, int held) {}
     public record Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs) {}
     public record Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
-                        Map<String, Integer> useful, int disabled, boolean restricted, boolean sounds, int completed,
+                        Map<String, Integer> useful, int disabled, boolean restricted, int completed,
                         boolean reuseUseful, int version) {
         public Frame {
             useful = useful == null || restricted ? Map.of() : Map.copyOf(useful);
-            if (restricted) { tiles = List.of(); disabled = 0; sounds = false; }
+            if (restricted) { tiles = List.of(); disabled = 0; }
         }
         public Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles) {
-            this(revision, focus, current, title, tiles, Map.of(), 0, false, false, 0, false, 1);
+            this(revision, focus, current, title, tiles, Map.of(), 0, false, 0, false, 1);
         }
         public static final Frame EMPTY = new Frame(0, 0, null, "", List.of());
         public boolean enhanced() { return version >= 2 && !restricted; }
@@ -57,11 +57,11 @@ public final class SpeedWire {
 
         Frame summary(boolean reuse) {
             return new Frame(revision, focus, current, title, List.of(), reuse ? Map.of() : useful, disabled,
-                    restricted, sounds, completed, reuse, version);
+                    restricted, completed, reuse, version);
         }
         public Frame restored(Frame previous) {
             return !reuseUseful ? this : new Frame(revision, focus, current, title, tiles, previous.useful,
-                    disabled, restricted, sounds, completed, false, version);
+                    disabled, restricted, completed, false, version);
         }
         Frame legacy() {
             // The 0.1.25 client highlights any located block and has no restricted-mode switch.
@@ -101,10 +101,21 @@ public final class SpeedWire {
         @Override public Type<Pick> type() { return TYPE; }
     }
 
+    /** The only client preference needed for route planning. Sound settings never leave the client. */
+    public record UpgradePreference(boolean enabled) implements CustomPacketPayload {
+        public static final Type<UpgradePreference> TYPE = new Type<>(id("guide_upgrades_v1"));
+        static final StreamCodec<ByteBuf, UpgradePreference> CODEC =
+                ByteBufCodecs.BOOL.map(UpgradePreference::new, UpgradePreference::enabled);
+        @Override public Type<UpgradePreference> type() { return TYPE; }
+    }
+
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE, State.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Enhanced.TYPE, Enhanced.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Pick.TYPE, Pick.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(UpgradePreference.TYPE, UpgradePreference.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(UpgradePreference.TYPE,
+                (packet, ctx) -> Speedrun.setUpgradePreference(ctx.player(), packet.enabled()));
         ServerPlayNetworking.registerGlobalReceiver(Pick.TYPE,
                 (request, ctx) -> Speedrun.choose(ctx.player(), request));
     }

@@ -1,6 +1,9 @@
 package net.jhjack.gameplay.speedrun.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -22,6 +25,7 @@ import net.minecraft.resources.Identifier;
 public final class SpeedClient implements ClientModInitializer {
     private static Frame state = Frame.EMPTY;
     private static int revision;
+    private static boolean openSettings;
 
     public static Frame frame() { return state; }
     public static int revision() { return revision; }
@@ -32,6 +36,14 @@ public final class SpeedClient implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
+        ClientPreferences.load();
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) ->
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("speedrunconfig")
+                        .executes(ctx -> {
+                            // Wait until the chat screen has closed.
+                            openSettings = true;
+                            return 1;
+                        })));
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("infinity_gameplay", "speedrun"));
         var key = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.infinity_gameplay.speedrun",
                 InputConstants.UNKNOWN.getValue(), category));
@@ -39,10 +51,20 @@ public final class SpeedClient implements ClientModInitializer {
                 (packet, ctx) -> receive(ctx.client(), packet));
         ClientPlayNetworking.registerGlobalReceiver(SpeedWire.Enhanced.TYPE,
                 (packet, ctx) -> receive(ctx.client(), new SpeedWire.State(packet.open(), packet.content())));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> clear());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> ClientPreferences.resetConnection());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
+            openSettings = false;
+            ClientPreferences.resetConnection();
+            clear();
+        });
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> clear());
         CollectionHighlight.register();
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            ClientPreferences.sync();
+            if (openSettings && mc.gui.screen() == null && mc.player != null) {
+                openSettings = false;
+                mc.gui.setScreen(new SpeedSettingsScreen(null));
+            }
             StorageHighlight.tick(mc);
             GuideSounds.tick(mc, state);
             if (state.current() != null && state.current().located() && mc.player != null

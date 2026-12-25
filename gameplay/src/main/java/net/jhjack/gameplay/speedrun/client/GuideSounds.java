@@ -13,7 +13,7 @@ final class GuideSounds {
     private GuideSounds() {}
 
     static void changed(Frame old, Frame next) {
-        if (!next.sounds() || next.restricted() || next.current() == null) {
+        if (!ClientPreferences.sounds() || next.restricted() || next.current() == null) {
             ping = cooldown = 0;
             return;
         }
@@ -21,7 +21,7 @@ final class GuideSounds {
         if (mc.level == null || mc.player == null || mc.player.isSpectator()) return;
         var a = old.current();
         var b = next.current();
-        if (old.sounds() && next.completed() > old.completed()) {
+        if (a != null && !old.restricted() && next.completed() > old.completed()) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.35F, 0.44F));
             cooldown = 20;
         } else if (a == null || a.slot() != b.slot() || a.action() != b.action()
@@ -36,7 +36,7 @@ final class GuideSounds {
     static void tick(Minecraft mc, Frame frame) {
         if (cooldown > 0) cooldown--;
         var step = frame.current();
-        if (!frame.sounds() || frame.restricted() || step == null || !step.located() || mc.level == null
+        if (!ClientPreferences.sounds() || frame.restricted() || step == null || !step.located() || mc.level == null
                 || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator() || mc.gui.screen() != null
                 || mc.gui.hud.isHidden() || mc.isPaused() || ping-- > 0) return;
         Vec3 target = new Vec3(step.x() + 0.5, step.y() + 0.5, step.z() + 0.5);

@@ -14,6 +14,11 @@ repositories {
         name = 'Fabric'
         url  = 'https://maven.fabricmc.net/'
     }
+    maven {
+        name = 'TerraformersMC'
+        url = 'https://maven.terraformersmc.com/releases/'
+        content { includeGroup 'com.terraformersmc' }
+    }
     mavenCentral()
 }
 
@@ -23,6 +28,11 @@ dependencies {
 
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Optional client entry point. An existing jar can also be used for offline builds.
+    def menuJar = file(findProperty('modmenu_jar_path') ?: 'run/mods/modmenu-21.0.1.jar')
+    if (menuJar.exists()) compileOnly files(menuJar)
+    else compileOnly 'com.terraformersmc:modmenu:21.0.1'
 
     // 主模组：运行期在 run/mods/ 里；编译期只做 compileOnly（不 remap，按 net.minecraft.* 类名）。
     compileOnly files("../mod/build/libs/infinity-${project.infinity_mod_version}.jar")

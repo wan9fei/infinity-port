@@ -139,12 +139,12 @@ public final class CollectionHighlight {
         if (step == null || !enabled(mc) || mc.gui.screen() != null) return;
         if (isBlock(step)) {
             var box = blockBox(mc.level, step);
-            if (box != null) GuideArrow.draw(graphics, step, box.getCenter());
+            if (box != null) GuideArrow.draw(graphics, box.getCenter());
         } else if (isEntity(step)) {
             int target = id(step);
             var entity = target == 0 ? null : mc.level.getEntity(target);
             if (entity != null && matches(step, entity))
-                GuideArrow.draw(graphics, step, entity.getPosition(ticks.getGameTimeDeltaPartialTick(false))
+                GuideArrow.draw(graphics, entity.getPosition(ticks.getGameTimeDeltaPartialTick(false))
                         .add(0, entity.getBbHeight() * 0.5, 0));
         }
     }

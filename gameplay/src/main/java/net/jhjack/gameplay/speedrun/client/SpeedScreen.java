@@ -66,14 +66,18 @@ public final class SpeedScreen extends Screen {
         listW = left + span - listX;
         layoutRows();
         int y = top + body - 22;
-        int gap = 5, third = (span - gap * 2) / 3;
+        int gap = 5, buttonWidth = (span - gap * 3) / 4;
+        int stride = buttonWidth + gap;
         addRenderableWidget(Button.builder(Component.literal("自动推荐"), b -> pick(0, -1))
-                .bounds(left, y, third, 20).build());
+                .bounds(left, y, buttonWidth, 20).build());
         lock = addRenderableWidget(Button.builder(Component.literal("锁定此格"), b -> pick(selected, -1))
-                .bounds(left + third + gap, y, third, 20).build());
+                .bounds(left + stride, y, buttonWidth, 20).build());
         lock.active = !frame.disabled(selected);
+        addRenderableWidget(Button.builder(Component.literal("偏好设置"),
+                b -> minecraft.gui.setScreen(new SpeedSettingsScreen(this)))
+                .bounds(left + stride * 2, y, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("返回"), b -> onClose())
-                .bounds(left + (third + gap) * 2, y, span - (third + gap) * 2, 20).build());
+                .bounds(left + stride * 3, y, span - stride * 3, 20).build());
     }
 
     @Override public boolean isPauseScreen() { return false; }

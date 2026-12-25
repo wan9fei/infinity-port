@@ -13,6 +13,9 @@
     "preLaunch": [
       "net.jhjack.gameplay.GameplayPreLaunch"
     ],
+    "modmenu": [
+      "net.jhjack.gameplay.speedrun.client.SpeedModMenu"
+    ],
     "client": [
       "net.jhjack.gameplay.bingo.client.BingoSettingsClient",
       "net.jhjack.gameplay.speedrun.client.SpeedClient"

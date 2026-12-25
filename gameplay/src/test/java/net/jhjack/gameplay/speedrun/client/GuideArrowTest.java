@@ -18,8 +18,10 @@ class GuideArrowTest {
         for (float w : new float[]{1, 0, -1}) {
             var left = GuideArrow.edge(800, 450, -2, 0, w);
             var right = GuideArrow.edge(800, 450, 2, 0, w);
-            assertTrue(left.x() < 30 && Math.cos(left.angle()) < -0.99);
-            assertTrue(right.x() > 770 && Math.cos(right.angle()) > 0.99);
+            assertEquals(5, left.x());
+            assertEquals(795, right.x());
+            assertTrue(Math.cos(left.angle()) < -0.99);
+            assertTrue(Math.cos(right.angle()) > 0.99);
             assertEquals(225, right.y());
         }
         var behind = GuideArrow.edge(800, 450, 0, 0, -1);
@@ -27,11 +29,12 @@ class GuideArrowTest {
         assertTrue(behind.y() > 225 && Math.sin(behind.angle()) > 0.99);
     }
 
-    @Test void invertClipYAndAllowForAspectRatioAndHotbar() {
+    @Test void invertClipYAndAllowForAspectRatio() {
         var up = GuideArrow.edge(800, 450, 0, 2, 1);
-        assertTrue(up.y() < 30 && Math.sin(up.angle()) < -0.99);
+        assertEquals(5, up.y());
+        assertTrue(Math.sin(up.angle()) < -0.99);
         var down = GuideArrow.edge(800, 450, 0, -2, 1);
-        assertTrue(down.y() > 350 && down.y() < 400);
+        assertEquals(445, down.y());
         var diagonal = GuideArrow.edge(800, 400, 1, -2, 1);
         assertEquals(Math.PI * 0.25, diagonal.angle(), 0.001);
         assertTrue(diagonal.x() > 400 && diagonal.y() > 200);
@@ -40,7 +43,15 @@ class GuideArrowTest {
     @Test void markerStaysOnScreenAtSmallGuiSizes() {
         for (int dx = -3; dx <= 3; dx++) for (int dy = -3; dy <= 3; dy++) {
             var e = GuideArrow.edge(320, 180, dx, dy, -1);
-            assertTrue(e.x() >= 22 && e.x() <= 298 && e.y() >= 22 && e.y() <= 158);
+            assertTrue(e.x() >= 5 && e.x() <= 315 && e.y() >= 5 && e.y() <= 175);
+        }
+    }
+
+    @Test void everyDirectionStaysOnTheSameBorderEvenOverHudPanels() {
+        for (int degree = 0; degree < 360; degree++) {
+            double angle = Math.toRadians(degree);
+            var edge = GuideArrow.edge(800, 450, (float) Math.cos(angle), (float) Math.sin(angle), -1);
+            assertEquals(5, Math.min(Math.min(edge.x(), 800 - edge.x()), Math.min(edge.y(), 450 - edge.y())));
         }
     }
 

@@ -137,10 +137,9 @@ public final class GameplayConfig {
 
     /** Global opt-in. Only the current Bingo runner receives local information. */
     public boolean speedrun = false;
-    public SpeedrunOptions speedrunOptions = new SpeedrunOptions(false, false, false, false);
+    public SpeedrunOptions speedrunOptions = new SpeedrunOptions(false, false);
 
-    public record SpeedrunOptions(boolean soloOnly, boolean restricted, boolean sounds, boolean upgrades) {}
-
+    public record SpeedrunOptions(boolean soloOnly, boolean restricted) {}
 
     /** 原版配方书（全配方解锁）配置。 */
     public static final class RecipeBook {
@@ -577,7 +576,7 @@ public final class GameplayConfig {
         if (configVersion < 10) {
             configVersion = 10;
         }
-        if (speedrunOptions == null) speedrunOptions = new SpeedrunOptions(false, false, false, false);
+        if (speedrunOptions == null) speedrunOptions = new SpeedrunOptions(false, false);
         if (bingo == null) {
             log.warn("[gameplay] 配置里的 bingo 段为 null，已使用默认值");
             bingo = new Bingo();

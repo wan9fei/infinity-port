@@ -23,7 +23,7 @@ class SpeedrunOptionsTest {
         var current = new Step(3, "beef", Action.PICK_UP, "beef", "beef", 1, "", true, 1, 2, 5, 42);
         var tile = new Tile(3, "Beef", "beef", 1, List.of(current), List.of());
         return new Frame(32, 0, current, "Beef", List.of(tile), Map.of("iron_pickaxe", 1),
-                1 << 24, restricted, true, 5, false, 2);
+                1 << 24, restricted, 5, false, 2);
     }
 
     @Test void summaryReusesOnlyMaterialsAndKeepsTheLastCell() {
@@ -46,7 +46,7 @@ class SpeedrunOptionsTest {
         assertTrue(f.tiles().isEmpty());
         assertTrue(f.useful().isEmpty());
         assertEquals(0, f.disabled());
-        assertFalse(f.sounds());
+        assertFalse(new Gson().toJson(f).contains("sounds"));
         assertFalse(f.enhanced());
         assertFalse(f.legacy().current().located());
         assertEquals(0, f.legacy().current().entityId());
@@ -55,13 +55,17 @@ class SpeedrunOptionsTest {
 
     @Test void settingsSurviveUpdateAndRestart(@TempDir Path root) throws Exception {
         var path = root.resolve("infinity-gameplay.json");
-        Files.writeString(path, "{\"speedrun\":true}");
+        Files.writeString(path, """
+                {"speedrun":true, "speedrunOptions":{"sounds":true,"upgrades":true}}
+                """);
         var logger = LoggerFactory.getLogger("options");
         var cfg = GameplayConfig.load(path, logger);
         assertTrue(cfg.speedrun);
-        assertEquals(new SpeedrunOptions(false,false,false,false), cfg.speedrunOptions);
-        cfg.speedrunOptions = new SpeedrunOptions(true, false, true, true);
+        assertEquals(new SpeedrunOptions(false, false), cfg.speedrunOptions);
+        cfg.speedrunOptions = new SpeedrunOptions(true, false);
         assertTrue(cfg.save(path, logger));
+        assertFalse(Files.readString(path).contains("\"upgrades\""));
+        assertFalse(Files.readString(path).contains("\"sounds\""));
         assertEquals(cfg.speedrunOptions, GameplayConfig.load(path, logger).speedrunOptions);
     }
 

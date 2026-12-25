@@ -4,14 +4,18 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.jhjack.gameplay.GameplayConfig.SpeedrunOptions;
 import net.jhjack.gameplay.GameplayManager;
@@ -31,6 +35,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.jspecify.annotations.Nullable;
 
 /** The server owns targeting, objective progress, and all interaction with the live level. */
@@ -40,7 +45,10 @@ public final class Speedrun {
     private static final Map<UUID, Session> ACTIVE = new HashMap<>();
     private static final Map<String, Focus> FOCUS = new HashMap<>();
     private static final Map<String, Integer> DISABLED = new HashMap<>();
-    private static SpeedrunOptions options = new SpeedrunOptions(false, false, false, false);
+    private static SpeedrunOptions options = new SpeedrunOptions(false, false);
+    // Follows the connection across respawns and team changes. No player preferences on disk here.
+    private static final Set<ServerGamePacketListenerImpl> UPGRADE_CONNECTIONS =
+            Collections.newSetFromMap(new WeakHashMap<>());
     private static RecipeRoutes recipes;
     private static HarvestIndex drops;
     private static CompletableFuture<Map<String, List<HarvestIndex.Drop>>> loading;
@@ -61,6 +69,8 @@ public final class Speedrun {
     public static void register() {
         hasBingo = FabricLoader.getInstance().isModLoaded(GameplayPreLaunch.BINGO_MOD_ID);
         SpeedWire.register();
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                UPGRADE_CONNECTIONS.remove(handler));
         PlacedBlocks.register();
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
             if (success) reset(server, false);
@@ -69,7 +79,23 @@ public final class Speedrun {
 
     static boolean tracking() { return recipes != null; }
 
+    static boolean prefersUpgrades(ServerPlayer player) {
+        return UPGRADE_CONNECTIONS.contains(player.connection);
+    }
+
+    static void setUpgradePreference(ServerPlayer player, boolean enabled) {
+        var connection = player.connection;
+        if (connection == null) return;
+        boolean changed = enabled ? UPGRADE_CONNECTIONS.add(connection) : UPGRADE_CONNECTIONS.remove(connection);
+        var session = ACTIVE.get(player.getUUID());
+        if (changed && session != null && session.runner.connection == connection) {
+            session.upgrade = null;
+            session.refresh = 0;
+        }
+    }
+
     public static void stop(MinecraftServer server) {
+        UPGRADE_CONNECTIONS.clear();
         reset(server, true);
         elapsed = processed = maxCost = completed = visited = 0;
         nextTry = cursor = 0;
@@ -260,7 +286,7 @@ public final class Speedrun {
             carried = fresh;
             useful = options.restricted() ? Map.of() : planner.useful();
             upgrade = null;
-            if (options.upgrades() && focus.slot() == 0) {
+            if (prefersUpgrades(player) && focus.slot() == 0) {
                 var leading = actions.values().stream().filter(list -> !list.isEmpty()).map(List::getFirst)
                         .min(planner.order()).orElse(null);
                 Hint starter = actions.isEmpty() ? null : planner.starter();
@@ -334,7 +360,7 @@ public final class Speedrun {
                     || !label.equals(display.title()) || !sameItems || display.disabled() != disabled()
                     || display.completed() != 25 - board.goals().size();
             display = new Frame(++revision, focus.slot(), top, label, List.copyOf(rows), marked, disabled(),
-                    options.restricted(), options.sounds(), 25 - board.goals().size(), false, 2);
+                    options.restricted(), 25 - board.goals().size(), false, 2);
             if (openSoon) open(player);
             else if (menu != Frame.EMPTY && level.getServer().getTickCount() >= menuTick
                     && (!menu.tiles().equals(display.tiles()) || menu.disabled() != display.disabled())) {
@@ -470,10 +496,8 @@ public final class Speedrun {
 
     static SpeedrunOptions withOption(SpeedrunOptions s, String key, boolean value) {
         return switch (key) {
-            case "solo" -> new SpeedrunOptions(value, s.restricted(), s.sounds(), s.upgrades());
-            case "restricted" -> new SpeedrunOptions(s.soloOnly(), value, s.sounds(), s.upgrades());
-            case "sounds" -> new SpeedrunOptions(s.soloOnly(), s.restricted(), value, s.upgrades());
-            case "upgrades" -> new SpeedrunOptions(s.soloOnly(), s.restricted(), s.sounds(), value);
+            case "solo" -> new SpeedrunOptions(value, s.restricted());
+            case "restricted" -> new SpeedrunOptions(s.soloOnly(), value);
             default -> throw new IllegalArgumentException(key);
         };
     }
@@ -490,7 +514,7 @@ public final class Speedrun {
 
     public static LiteralArgumentBuilder<CommandSourceStack> admin() {
         return tasks("speedrun")
-                .then(setting("solo")).then(setting("restricted")).then(setting("sounds")).then(setting("upgrades"))
+                .then(setting("solo")).then(setting("restricted"))
                 .then(Commands.literal("on").executes(ctx -> toggle(ctx.getSource(), true)))
                 .then(Commands.literal("off").executes(ctx -> toggle(ctx.getSource(), false)))
                 .then(Commands.literal("status").executes(ctx -> {
@@ -545,7 +569,8 @@ public final class Speedrun {
             Step step = s.display.current();
             if (step != null) msg.append(" | ").append(s.board.team()).append(" #").append(step.slot())
                     .append(" ").append(step.action()).append(" ").append(step.subject()).append(" -> ")
-                    .append(step.product()).append(" x").append(step.count()).append(" pinned=").append(s.display.focus());
+                    .append(step.product()).append(" x").append(step.count()).append(" pinned=").append(s.display.focus())
+                    .append(" upgrades=").append(prefersUpgrades(s.runner));
         }
         return msg.toString();
     }
