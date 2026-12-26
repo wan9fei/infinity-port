@@ -61,9 +61,12 @@ public final class GameplayCommands {
             CommandBuildContext buildContext,
             Commands.CommandSelection selection) {
         net.jhjack.gameplay.speedrun.Speedrun.registerTasks(dispatcher);
+        net.jhjack.gameplay.tutorial.Tutorial.commands(dispatcher);
         dispatcher.register(
                 Commands.literal("gameplay")
                         .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(net.jhjack.gameplay.tutorial.Tutorial.guideCommand())
+                        .then(net.jhjack.gameplay.tutorial.Tutorial.practiceCommand())
                         .then(Commands.literal("status")
                                 .executes(ctx -> reply(ctx, GameplayManager.get().status())))
                         .then(Commands.literal("dims")

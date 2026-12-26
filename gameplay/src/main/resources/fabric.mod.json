@@ -3,7 +3,7 @@
   "id": "infinity-gameplay",
   "version": "${version}",
   "name": "20w14infinite Gameplay (随机维度接力)",
-  "description": "随机维度接力与 Bingo。自然交接时换维，单人队支持计时切换，队伍可投票跳过维度。包含随机卡面与复合目标、动态配方、虚空救援和服务器配置预设。",
+  "description": "随机维度接力与 Bingo。输入 /guide 阅读图解，/tutorial 进入接力练习场。自然交接时换维，单人队支持计时切换，队伍可投票跳过维度。包含随机卡面与复合目标、动态配方、虚空救援和服务器配置预设。",
   "authors": [
     "infinity-port gameplay"
   ],
@@ -18,13 +18,15 @@
     ],
     "client": [
       "net.jhjack.gameplay.bingo.client.BingoSettingsClient",
-      "net.jhjack.gameplay.speedrun.client.SpeedClient"
+      "net.jhjack.gameplay.speedrun.client.SpeedClient",
+      "net.jhjack.gameplay.tutorial.client.FieldGuideClient"
     ],
     "main": [
       "net.jhjack.gameplay.GameplayMod"
     ]
   },
   "mixins": [
+    {"config": "infinity-gameplay.tutorial.mixins.json", "environment": "*"},
     {"config": "infinity-gameplay.storage.mixins.json", "environment": "client"},
     {"config": "infinity-gameplay.guide.mixins.json", "environment": "client"},
     {

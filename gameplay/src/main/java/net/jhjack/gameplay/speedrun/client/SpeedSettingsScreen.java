@@ -44,7 +44,10 @@ public final class SpeedSettingsScreen extends Screen {
             b.setMessage(state(ClientPreferences.collectFirst()));
         }).bounds(switchX, switchY + 2 * (rowHeight + 4), SWITCH_WIDTH, 20).build());
         addRenderableWidget(Button.builder(Component.literal(parent instanceof SpeedScreen ? "返回任务" : "完成"),
-                b -> onClose()).bounds(left, bottom - 22, span, 20).build());
+                b -> onClose()).bounds(left + span / 2 + 2, bottom - 22, span - span / 2 - 2, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("游玩指南"), b -> minecraft.gui.setScreen(
+                new net.jhjack.gameplay.tutorial.client.FieldGuideScreen(this)))
+                .bounds(left, bottom - 22, span / 2 - 2, 20).build());
     }
 
     private static Component state(boolean enabled) {
