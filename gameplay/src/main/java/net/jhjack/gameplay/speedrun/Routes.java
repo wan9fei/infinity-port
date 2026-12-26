@@ -45,6 +45,7 @@ public final class Routes {
     int activityCount() { return activities.size(); }
 
     private final Map<String, List<Rule>> byProduct = new HashMap<>();
+    private final Map<String, List<Rule>> exchanges = new HashMap<>();
     private final Map<String, String> preparation = new HashMap<>();
     private final Map<String, String> harvestTools = new HashMap<>();
     private int size;
@@ -71,8 +72,53 @@ public final class Routes {
         }
         if (!bucket.contains(rule)) {
             bucket.add(rule);
+            linkExchange(rule);
             size++;
         }
+    }
+
+    // Index exact, lossless packing pairs once at recipe load. A one-way recipe
+    // (e.g. log to planks), smelting or a tag with multiple inputs is not a swap.
+    private void linkExchange(Rule rule) {
+        if (!singleMaterial(rule)) return;
+        Input input = rule.inputs.getFirst();
+        String source = input.options.getFirst();
+        if (source.equals(rule.result)) return;
+        for (Rule back : forItem(source)) {
+            if (!singleMaterial(back)) continue;
+            Input reverse = back.inputs.getFirst();
+            if (!reverse.options.getFirst().equals(rule.result)
+                    || (long) rule.yield * back.yield != (long) input.count * reverse.count) continue;
+            indexExchange(rule);
+            indexExchange(back);
+        }
+    }
+
+    private static boolean singleMaterial(Rule rule) {
+        if (rule.action != Action.CRAFT || rule.inputs.size() != 1) return false;
+        Input input = rule.inputs.getFirst();
+        return !input.reusable && input.options.size() == 1;
+    }
+
+    private void indexExchange(Rule rule) {
+        var list = exchanges.computeIfAbsent(rule.result, ignored -> new ArrayList<>());
+        if (!list.contains(rule)) list.add(rule);
+    }
+
+    List<Rule> exchanges(String key) { return exchanges.getOrDefault(key, List.of()); }
+    boolean exchange(Rule rule) { return exchanges(rule.result).contains(rule); }
+
+    // A tagged or multi-input recipe may still undo exact packing of one
+    // ingredient (three pillars to six slabs, honey block plus empty bottles).
+    boolean unpacks(Rule recipe, Input input, String key) {
+        if (recipe.action != Action.CRAFT || recipe.yield <= input.count) return false;
+        for (Rule back : forItem(key)) {
+            if (!singleMaterial(back)) continue;
+            Input reverse = back.inputs.getFirst();
+            if (reverse.options.getFirst().equals(recipe.result)
+                    && (long) back.yield * recipe.yield == (long) input.count * reverse.count) return true;
+        }
+        return false;
     }
 
     private static boolean simpleCut(Rule rule) {

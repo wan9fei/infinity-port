@@ -56,20 +56,25 @@ public final class RunItems {
         List<ItemStack> loose = new ArrayList<>();
         List<Packed> inside = new ArrayList<>();
         var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); ++i) {
-            var outer = inventory.getItem(i);
-            if (outer.isEmpty()) continue;
-            loose.add(outer);
-            if (outer.has(DataComponents.BUNDLE_CONTENTS) || outer.has(DataComponents.CONTAINER)) {
-                StoredItems.each(outer, stack -> {
-                    if (stack != outer) inside.add(new Packed(id(outer.getItem()), stack));
-                });
-            }
-        }
+        for (int i = 0; i < inventory.getContainerSize(); ++i)
+            collect(inventory.getItem(i), loose, inside);
+        // A pickup removes the stack from its slot immediately. The active menu
+        // owns the cursor even over a chest. Never count the chest's slots.
+        collect(player.containerMenu.getCarried(), loose, inside);
         var direct = count(player, loose);
         if (inside.isEmpty()) return new Bag(direct, direct, List.of());
         for (var entry : inside) loose.add(entry.stack());
         return new Bag(count(player, loose), direct, List.copyOf(inside));
+    }
+
+    private static void collect(ItemStack outer, List<ItemStack> loose, List<Packed> inside) {
+        if (outer.isEmpty()) return;
+        loose.add(outer);
+        if (outer.has(DataComponents.BUNDLE_CONTENTS) || outer.has(DataComponents.CONTAINER)) {
+            StoredItems.each(outer, stack -> {
+                if (stack != outer) inside.add(new Packed(id(outer.getItem()), stack));
+            });
+        }
     }
 
     private static Map<String, Integer> count(ServerPlayer player, List<ItemStack> stacks) {

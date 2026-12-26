@@ -15,11 +15,14 @@ final class StorageTargets {
     private final List<String> groups;
     private final Map<String, Integer> held = new HashMap<>();
     private final ItemStack[] inventory;
+    private final ItemStack cursor;
     private final Map<ItemStack, Mark> marks = new IdentityHashMap<>();
 
-    StorageTargets(Container bag, Map<String, Integer> needs) {
+    StorageTargets(Container bag, ItemStack carried, Map<String, Integer> needs) {
         this.needs = needs;
         groups = needs.keySet().stream().filter(k -> k.startsWith("$")).toList();
+        cursor = carried.copy();
+        StoredItems.each(cursor, this::count);
         inventory = new ItemStack[bag.getContainerSize()];
         for (int i = 0; i < inventory.length; i++) {
             inventory[i] = bag.getItem(i).copy();
@@ -27,8 +30,8 @@ final class StorageTargets {
         }
     }
 
-    boolean current(Container bag, Map<String, Integer> wanted) {
-        if (!needs.equals(wanted) || inventory.length != bag.getContainerSize()) return false;
+    boolean current(Container bag, ItemStack carried, Map<String, Integer> wanted) {
+        if (!needs.equals(wanted) || !ItemStack.matches(cursor, carried) || inventory.length != bag.getContainerSize()) return false;
         for (int i = 0; i < inventory.length; i++)
             if (!ItemStack.matches(inventory[i], bag.getItem(i))) return false;
         return true;

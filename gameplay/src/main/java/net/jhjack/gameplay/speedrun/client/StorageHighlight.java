@@ -33,8 +33,9 @@ public final class StorageHighlight {
             return;
         }
         var bag = mc.player.getInventory();
-        if (active == null || !active.current(bag, frame.useful()))
-            active = new StorageTargets(bag, frame.useful());
+        var carried = mc.player.containerMenu.getCarried();
+        if (active == null || !active.current(bag, carried, frame.useful()))
+            active = new StorageTargets(bag, carried, frame.useful());
     }
 
     public static void slot(GuiGraphicsExtractor graphics, AbstractContainerMenu menu, Slot slot) {

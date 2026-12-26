@@ -358,9 +358,14 @@ public final class Speedrun {
                 best = upgrade;
                 owner = null;
             }
-            if (best == null && !actions.isEmpty()) {
-                owner = board.goals().stream().filter(g -> !skipped(g.slot())).findFirst().orElseThrow();
-                best = search(owner);
+            if (best == null && focus.slot() == 0 && !actions.isEmpty()) {
+                for (var goal : board.goals()) {
+                    if (skipped(goal.slot())) continue;
+                    best = search(goal);
+                    if (best == null) continue;
+                    owner = goal;
+                    break;
+                }
             }
             Map<String, Integer> marked = useful;
             if (best != null && !options.restricted() && best.slot() == 0 && upgrade == null
@@ -395,12 +400,10 @@ public final class Speedrun {
             return hint.pos() == null ? step : step.withEntity(entityIds.getOrDefault(hint.pos(), 0));
         }
 
-        private Hint search(Goal goal) {
+        private @Nullable Hint search(Goal goal) {
             var stored = PackedSteps.objective(goal, carried);
             if (stored != null) return stored;
-            var item = goal.targets().getFirst();
-            return new Hint(goal.slot(), item.item(), Routes.Action.FIND, item.item(), item.item(),
-                    item.count(), "", null, 1000, 0);
+            return planner.search(goal);
         }
 
         private boolean setDisabled(int slot, boolean muted) {
