@@ -60,9 +60,25 @@ final class PackedSteps {
                 if (step.pos() != null && rule.station().isEmpty() && input == rule.inputs().getFirst()
                         && step.action() != Action.CRAFT) continue;
                 int count = input.count() * (input.reusable() ? 1 : Math.ceilDiv(step.count(), rule.yield()));
-                var take = unpack(bag, step.slot(), step.target(), step.action() == Action.CUT
-                        ? List.of(step.subject()) : input.options(), count);
-                if (take != null) return take;
+                if (step.action() == Action.CUT || input.options().size() == 1) {
+                    var take = unpack(bag, step.slot(), step.target(), step.action() == Action.CUT
+                            ? List.of(step.subject()) : input.options(), count);
+                    if (take != null) return take;
+                    continue;
+                }
+                // Reserve the same types as the highlight pass. A few loose
+                // spruce planks do not reduce a chosen stack of 32 packed oak.
+                var order = new java.util.ArrayList<>(input.options());
+                order.sort(java.util.Comparator.<String>comparingInt(key -> bag.all().getOrDefault(key, 0))
+                        .reversed().thenComparing(java.util.Comparator.naturalOrder()));
+                for (String key : order) {
+                    int used = Math.min(count, bag.all().getOrDefault(key, 0));
+                    if (used == 0) continue;
+                    var take = unpack(bag, step.slot(), step.target(), List.of(key), used);
+                    if (take != null) return take;
+                    count -= used;
+                    if (count == 0) break;
+                }
             }
             break;
         }

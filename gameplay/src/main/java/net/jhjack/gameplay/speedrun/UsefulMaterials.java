@@ -17,17 +17,22 @@ import java.util.Set;
  * detour (an iron nugget must not light up every piece of smeltable equipment).
  */
 final class UsefulMaterials {
-    private static final int MAX_KEYS = 384, MAX_DEPTH = 4, MAX_TRACE = 48;
+    private static final int MAX_KEYS = 384, MAX_DEPTH = 7, MAX_TRACE = 48;
     private record Choice(Rule rule, int missing, int score) {}
     private final Routes routes;
     private final View view;
     private final Map<String, Choice> choices = new HashMap<>();
+    private final Map<Rule, Choice> explored = new IdentityHashMap<>();
+    private final Set<String> pooled = new HashSet<>();
+    private final Set<String> path = new HashSet<>();
     private final Set<String> traced = new HashSet<>();
     private final Map<String, Integer> tile = new LinkedHashMap<>();
     private final Map<String, Integer> direct = new LinkedHashMap<>();
     private final Map<String, Integer> supplies = new LinkedHashMap<>();
     private final Map<Rule, Integer> demand = new IdentityHashMap<>();
     private final Map<List<String>, Integer> alternatives = new LinkedHashMap<>();
+    private final Map<String, Integer> shared = new HashMap<>();
+    private boolean needsFuel;
     private boolean silkRequired;
     private final Set<String> reusable = new HashSet<>();
 
@@ -39,6 +44,9 @@ final class UsefulMaterials {
     void begin() {
         silkRequired = false;
         choices.clear();
+        explored.clear();
+        pooled.clear();
+        path.clear();
         traced.clear();
         tile.clear();
     }
@@ -49,12 +57,43 @@ final class UsefulMaterials {
         if (depth >= MAX_DEPTH) return;
         int score = (ready ? 256 : 0) + (material ? 128 : 0) + (local ? 64 : 0)
                 + (view.station(rule.station()) ? 16 : 0) - rule.penalty();
+        // A full batch from a single accessible ingredient beats a partial
+        // alternative. E.g. 8 logs can make all 64 sticks, two bamboo cannot.
+        if (rule.action() == Action.CRAFT && rule.inputs().size() == 1) {
+            var input = rule.inputs().getFirst();
+            int left = Math.ceilDiv(missing, rule.yield()) * input.count();
+            for (String key : input.options()) left -= view.count(key);
+            if (left <= 0) score += 1024;
+            else if (input.options().size() > 1) {
+                for (var source : IngredientChoice.conversions(routes, view, input.options(), Map.of(), left))
+                    left -= source.quantity();
+                if (left == 0) score += 512;
+            }
+        }
+        var choice = new Choice(rule, missing, score);
+        explored.put(rule, choice);
         Choice old = choices.get(rule.result());
-        if (old == null || old.score < score)
-            choices.put(rule.result(), new Choice(rule, missing, score));
+        if (old == null || old.score < score) choices.put(rule.result(), choice);
     }
 
-    void finish(Goal goal, List<Hint> hints) {
+    // The first actionable step resolves ties in the same direction as the HUD.
+    // Follow only the recipe which asked for that step, not all ways to make
+    // the same dye, plank or other intermediate.
+    private void prefer(Hint hint, Rule parent) {
+        for (var rule : routes.forItem(hint.product())) {
+            if (rule.action() != hint.action() || !rule.station().equals(hint.station())
+                    || !rule.inputs().getFirst().options().contains(hint.subject())) continue;
+            var choice = explored.get(rule);
+            if (choice != null) {
+                choices.put(rule.result(), choice);
+                break;
+            }
+        }
+        if (parent != null && explored.containsKey(parent)) choices.put(parent.result(), explored.get(parent));
+    }
+
+    void finish(Goal goal, List<Hint> hints, Map<Hint, Rule> parents) {
+        if (!hints.isEmpty()) prefer(hints.getFirst(), parents.get(hints.getFirst()));
         for (Target target : goal.targets()) {
             String key = target.item();
             if (key.startsWith("^")) {
@@ -72,11 +111,14 @@ final class UsefulMaterials {
             tool(SILK_BOOK);
             if (!view.has(SILK_BOOK)) trace(SILK_BOOK, 1, 0);
         }
-        // A deep route can still identify a currently actionable tool or ingredient.
-        for (Hint hint : hints) {
+        // The menu includes mutually exclusive actions. Only the next action
+        // may supplement the chosen tree (e.g. building a missing stonecutter).
+        if (!hints.isEmpty()) {
+            Hint hint = hints.getFirst();
             if (!hint.station().isEmpty() && !view.blocks().containsKey(hint.station()))
                 tool(hint.station());
-            if (hint.action() == Action.CRAFT || hint.action() == Action.COOK || hint.action() == Action.CUT)
+            if (!pooled.contains(hint.product()) && (hint.action() == Action.CRAFT
+                    || hint.action() == Action.COOK || hint.action() == Action.CUT))
                 trace(hint.product(), view.count(hint.product()) + hint.count(), 0);
         }
         tile.forEach((key, n) -> add(supplies, key, n, reusable.contains(key)));
@@ -85,8 +127,71 @@ final class UsefulMaterials {
     Map<String, Integer> totals() {
         var result = new LinkedHashMap<>(direct);
         supplies.forEach((key, n) -> add(result, key, n, reusable.contains(key)));
-        alternatives.forEach((keys, n) -> creditAlternatives(result, keys, n));
+        // Cover named materials before flexible slots, e.g. reserve the
+        // birch logs for birch doors before spending wood on sticks.
+        var pending = new LinkedHashMap<>(alternatives);
+        for (var entry : shared.entrySet()) {
+            String key = entry.getKey();
+            int total = Math.max(0, result.getOrDefault(key, 0) - view.count(key));
+            if (total > entry.getValue()) allocateShared(result, pending, key, total, entry.getValue());
+        }
+        // If an alternative is itself a named demand (oak planks for
+        // doors), reserve its ingredients before the flexible planks slot.
+        // The relative sizes of the two tags do not imply dependency order.
+        var slots = new java.util.ArrayList<>(pending.keySet());
+        slots.sort(java.util.Comparator.<List<String>, Boolean>comparing(keys -> keys.stream().anyMatch(result::containsKey))
+                .thenComparingInt(List::size));
+        for (var keys : slots) creditAlternatives(result, keys, pending.get(keys));
+        if (needsFuel) {
+            // Burnable furniture, clothes and tools are not a shopping list.
+            for (String fuel : List.of("coal", "charcoal", "coal_block", "dried_kelp_block")) {
+                if (IngredientChoice.available(view, result, fuel) > 0) {
+                    add(result, fuel, 1, true);
+                    break;
+                }
+            }
+        }
         return Map.copyOf(result);
+    }
+
+    // Each independent goal can see the same stack. Only cover the part
+    // still missing after the selected routes and their spare batch output.
+    private void allocateShared(Map<String, Integer> result, Map<List<String>, Integer> pending,
+                                String key, int required, int covered) {
+        // A block already in the bag is quicker than smelting more ore.
+        // Prefer workstations actually present over a missing blast furnace.
+        for (Rule rule : routes.exchanges(key)) {
+            var input = rule.inputs().getFirst();
+            String source = input.options().getFirst();
+            int amount = (Math.ceilDiv(required, rule.yield()) - Math.ceilDiv(covered, rule.yield())) * input.count();
+            if (amount > 0 && view.station(rule.station()) && IngredientChoice.available(view, result, source) >= amount) {
+                add(result, source, amount, false);
+                if (!view.blocks().containsKey(rule.station())) add(result, rule.station(), 1, true);
+                return;
+            }
+        }
+        for (Rule rule : routes.forItem(key)) {
+            if (rule.inputs().size() != 1 || rule.action() != Action.CRAFT && rule.action() != Action.COOK
+                    || !view.station(rule.station()) || routes.exchange(rule)) continue;
+            Input input = rule.inputs().getFirst();
+            if (input.reusable()) continue;
+            int batches = Math.ceilDiv(required, rule.yield()) - Math.ceilDiv(covered, rule.yield());
+            if (batches <= 0) continue;
+            int amount = batches * input.count();
+            if (input.options().size() > 1) {
+                pending.merge(input.options(), amount, Integer::sum);
+                if (!view.blocks().containsKey(rule.station())) add(result, rule.station(), 1, true);
+                if (rule.action() == Action.COOK) needsFuel = true;
+                return;
+            }
+            for (String source : input.options()) {
+                if (IngredientChoice.available(view, result, source) < amount) continue;
+                add(result, source, amount, false);
+                if (!view.blocks().containsKey(rule.station())) add(result, rule.station(), 1, true);
+                if (rule.action() == Action.COOK) needsFuel = true;
+                return;
+            }
+        }
     }
 
     private static void add(Map<String, Integer> to, String key, int amount, boolean shared) {
@@ -98,6 +203,10 @@ final class UsefulMaterials {
 
     private void tool(String key) {
         if (key.isEmpty()) return;
+        if (key.equals("$fuel")) {
+            needsFuel = true;
+            return;
+        }
         reusable.add(key);
         add(tile, key, 1, true);
     }
@@ -116,12 +225,18 @@ final class UsefulMaterials {
         }
         if (next == null) return;
         Rule rule = next.rule;
+        for (Input input : rule.inputs()) {
+            if (input.options().size() == 1 && path.contains(input.options().getFirst())) return;
+        }
         // One copper block unpacks to nine ingots. Credit the same batch toward
         // both a pick and a hoe, even if they belong to different active tiles.
-        int batches = next.missing;
+        int missing = Math.min(next.missing, Math.max(0, wanted - view.count(key)));
+        if (missing == 0) return;
+        if (rule.inputs().size() == 1) shared.merge(key, missing, Integer::sum);
+        int batches = missing;
         if (rule.yield() > 1) {
             int previous = demand.getOrDefault(rule, 0);
-            int total = previous + next.missing;
+            int total = previous + missing;
             demand.put(rule, total);
             batches = Math.ceilDiv(total, rule.yield()) - Math.ceilDiv(previous, rule.yield());
             if (batches == 0) return;
@@ -129,7 +244,9 @@ final class UsefulMaterials {
         if (!view.blocks().containsKey(rule.station())) tool(rule.station());
         if (rule.action() == Action.COOK && !rule.station().equals("campfire")
                 && rule.inputs().getFirst().options().stream().anyMatch(view::has)) tool("$fuel");
+        path.add(key);
         for (Input in : rule.inputs()) input(in, batches, depth);
+        path.remove(key);
     }
 
     private void input(Input input, int batches, int depth) {
@@ -138,31 +255,40 @@ final class UsefulMaterials {
         if (keys.size() == 1) {
             String key = keys.getFirst();
             if (input.reusable()) tool(key);
-            else add(tile, key, wanted, true);
+            else add(tile, key, wanted, false);
             if (wanted > view.count(key)) trace(key, wanted, depth + 1);
+            else if (!input.reusable()) shared.putIfAbsent(key, 0);
             return;
         }
-        if (keys.size() >= 8 && keys.stream().allMatch(s -> s.endsWith("_planks"))) {
-            add(tile, "$planks", wanted, true);
-            return;
-        }
+        pooled.addAll(keys);
         alternatives.merge(keys, wanted, input.reusable() ? Math::max : (a, b) -> Math.min(65536, a + b));
-        int missing = wanted;
-        for (String key : keys) missing -= view.count(key);
-        if (missing > 0) for (String key : keys) {
-            if (choices.containsKey(key)) trace(key, view.count(key) + missing, depth + 1);
-        }
     }
 
     // Each colour is a substitute for the missing part, not an independent batch.
     // At 1 white + 4 blue of 6 wool, the white threshold is 2 and blue is 5.
     // Pool the requirements first, so a second tile cannot spend that same wool.
     private void creditAlternatives(Map<String, Integer> result, List<String> keys, int missing) {
-        for (String key : keys) {
-            int available = Math.max(0, view.count(key) - result.getOrDefault(key, 0));
-            int used = Math.min(missing, available);
-            if (used > 0) add(result, key, used, false);
+        var held = IngredientChoice.ordered(keys, view, result);
+        if (!held.isEmpty() && IngredientChoice.available(view, result, held.getFirst()) < missing) {
+            int total = 0;
+            for (String key : held) total += IngredientChoice.available(view, result, key);
+            if (total < missing) {
+                var made = IngredientChoice.conversions(routes, view, keys, result, missing);
+                if (made.size() == 1 && made.getFirst().quantity() == missing && made.getFirst().inputs().size() == 1) {
+                    made.getFirst().inputs().forEach((key, n) -> add(result, key, n, false));
+                    return;
+                }
+            }
+        }
+        for (String key : held) {
+            int used = Math.min(missing, IngredientChoice.available(view, result, key));
+            add(result, key, used, false);
             missing -= used;
+            if (missing == 0) return;
+        }
+        for (var supply : IngredientChoice.conversions(routes, view, keys, result, missing)) {
+            supply.inputs().forEach((key, n) -> add(result, key, n, false));
+            missing -= supply.quantity();
             if (missing == 0) return;
         }
         for (String key : keys) {

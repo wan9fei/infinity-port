@@ -82,4 +82,54 @@ class StorageTargetsTest {
         assertFalse(targets.current(inventory, ItemStack.EMPTY, Map.of("diamond", 1)));
         assertFalse(targets.highlights(inventory.getItem(0), true));
     }
+
+    @Test void oldFuelGroupNeverMarksOrdinaryCombustibles() {
+        var bag = new SimpleContainer(new ItemStack(Items.SPRUCE_BUTTON), new ItemStack(Items.OAK_PLANKS, 32),
+                new ItemStack(Items.WOOL.white(), 6), new ItemStack(Items.COAL, 8), new ItemStack(Items.CHARCOAL));
+        var targets = new StorageTargets(bag, ItemStack.EMPTY, Map.of("$fuel", 1));
+        for (int slot = 0; slot < bag.getContainerSize(); slot++)
+            assertEquals(slot == 3, targets.highlights(bag.getItem(slot), true));
+        assertFalse(targets.highlights(new ItemStack(Items.COAL), false));
+        var noFuel = new StorageTargets(new SimpleContainer(1), bag.getItem(0), Map.of("$fuel", 1));
+        assertFalse(noFuel.highlights(bag.getItem(0), false));
+        assertTrue(noFuel.highlights(new ItemStack(Items.COAL), false));
+        var buttonGoal = new StorageTargets(bag, ItemStack.EMPTY, Map.of("$fuel", 1, "spruce_button", 1));
+        assertTrue(buttonGoal.highlights(bag.getItem(0), true));
+    }
+
+    @Test void choosesOneTypeAcrossStacksAndReservesSpecificNeeds() {
+        var bag = new SimpleContainer(new ItemStack(Items.CHARCOAL, 3), new ItemStack(Items.COAL, 2),
+                new ItemStack(Items.COAL, 2));
+        var targets = new StorageTargets(bag, ItemStack.EMPTY, Map.of("$fuel", 4));
+        assertFalse(targets.highlights(bag.getItem(0), true));
+        assertTrue(targets.highlights(bag.getItem(1), true));
+        assertTrue(targets.highlights(bag.getItem(2), true));
+        var reserved = new StorageTargets(bag, ItemStack.EMPTY, Map.of("$fuel", 4, "coal", 4));
+        assertTrue(reserved.highlights(bag.getItem(0), true));
+        assertTrue(reserved.highlights(new ItemStack(Items.CHARCOAL), false));
+        var haveEnough = new StorageTargets(bag, new ItemStack(Items.CHARCOAL), Map.of("$fuel", 4, "coal", 4));
+        assertFalse(haveEnough.highlights(new ItemStack(Items.CHARCOAL), false));
+    }
+
+    @Test void identicalToolsUseOneSlotAndOneContainerPreview() {
+        var shears = new ItemStack(Items.SHEARS);
+        var bag = new SimpleContainer(shears, shears.copy(), box(shears));
+        var need = Map.of("$shear_or_silk", 1);
+        var targets = new StorageTargets(bag, ItemStack.EMPTY, need);
+        assertTrue(targets.highlights(bag.getItem(0), true));
+        assertFalse(targets.highlights(bag.getItem(1), true));
+        assertFalse(targets.highlights(bag.getItem(2), true));
+        assertFalse(targets.highlights(shears.copy(), true, bag.getItem(2)));
+        assertFalse(targets.highlights(shears.copy(), false));
+        bag.setItem(0, shears.copy());
+        assertFalse(targets.current(bag, ItemStack.EMPTY, need));
+        var boxes = new SimpleContainer(box(shears), box(shears));
+        var packed = new StorageTargets(boxes, ItemStack.EMPTY, need);
+        assertTrue(packed.highlights(boxes.getItem(0), true));
+        assertTrue(packed.highlights(shears.copy(), true, boxes.getItem(0)));
+        assertFalse(packed.highlights(shears.copy(), true, boxes.getItem(1)));
+        var carried = new StorageTargets(boxes, shears, need);
+        assertFalse(carried.highlights(boxes.getItem(0), true));
+        assertFalse(carried.highlights(shears.copy(), false));
+    }
 }

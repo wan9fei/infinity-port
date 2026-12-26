@@ -68,6 +68,7 @@ public final class RunPlanner {
     private final UsefulMaterials materials;
     private final Comparator<Hint> order;
     private final Map<Move, Hint> hints = new LinkedHashMap<>();
+    private final Map<Hint, Rule> parents = new java.util.IdentityHashMap<>();
     private final PriorityQueue<Demand> queue = new PriorityQueue<>(Comparator.comparingInt(Demand::cost)
             .thenComparingInt(Demand::depth).thenComparing(Demand::key));
     private final Map<String, Demand> costs = new HashMap<>();
@@ -110,6 +111,7 @@ public final class RunPlanner {
     public Plan plan(Goal goal) {
         materials.begin();
         hints.clear();
+        parents.clear();
         costs.clear();
         queue.clear();
         visits = 0;
@@ -138,7 +140,7 @@ public final class RunPlanner {
             }
             sorted = List.copyOf(keep);
         }
-        materials.finish(goal, sorted);
+        materials.finish(goal, sorted, parents);
         return new Plan(sorted, visits);
     }
 
@@ -165,7 +167,10 @@ public final class RunPlanner {
         var hint = new Hint(slot, d.target, action, subject, product, Math.max(1, count), station,
                 pos, d.cost + extra, d.depth);
         Hint old = hints.get(move);
-        if (old == null || order.compare(hint, old) < 0) hints.put(move, hint);
+        if (old == null || order.compare(hint, old) < 0) {
+            hints.put(move, hint);
+            if (d.parent != null) parents.put(hint, d.parent);
+        }
     }
 
     private int spare(Demand d, String source) {
@@ -370,8 +375,7 @@ public final class RunPlanner {
             if (rule.action() != Action.CRAFT || !canFinish(d, rule, missing)) continue;
             int batches = Math.ceilDiv(missing, rule.yield());
             if (!distinctStock(rule, batches)) continue;
-            String subject = rule.inputs().getFirst().options().stream()
-                    .filter(key -> !key.equals(d.key) && view.has(key)).findFirst().orElseThrow();
+            String subject = IngredientChoice.first(routes, rule, rule.inputs().getFirst(), view);
             materials.recipe(rule, missing, true, true, false, 0);
             suggest(d, Action.CRAFT, subject, d.key, batches * rule.yield(), rule.station(),
                     view.blocks.get(rule.station()), -100 + rule.penalty());
@@ -420,7 +424,8 @@ public final class RunPlanner {
     private boolean canFinish(Demand d, Rule rule, int missing) {
         if (rule.action() != Action.CRAFT && rule.action() != Action.CUT && rule.action() != Action.COOK
                 || !view.station(rule.station()) || d.dyed && recolour(rule)) return false;
-        if (!stocked(rule, missing) || noNetGain(d, rule, Math.ceilDiv(missing, rule.yield()))) return false;
+        if (!stocked(rule, missing) || redundantInput(d, rule)
+                || noNetGain(d, rule, Math.ceilDiv(missing, rule.yield()))) return false;
         if (rule.action() != Action.COOK || rule.station().equals("campfire")) return true;
         String fuel = rule.inputs().getFirst().options().getFirst();
         return view.count("$fuel") > Math.min(Math.ceilDiv(missing, rule.yield()), view.count("$fuel/" + fuel));
@@ -585,7 +590,21 @@ public final class RunPlanner {
         enqueue(item, 1, d.target, d.cost + cost, d.depth + 1);
     }
 
+    // Don't spend four logs on three wood blocks just to turn them back
+    // into planks. The consuming slot already accepts the original logs.
+    private static boolean redundantInput(Demand d, Rule rule) {
+        if (d.parent == null || rule.action() != Action.CRAFT || rule.inputs().size() != 1) return false;
+        Input source = rule.inputs().getFirst();
+        if (source.reusable() || source.count() < rule.yield()) return false;
+        for (Input slot : d.parent.inputs()) {
+            if (slot.options().size() > 1 && slot.options().contains(d.key)
+                    && slot.options().containsAll(source.options())) return true;
+        }
+        return false;
+    }
+
     private void expand(Demand d, Rule rule, int missing) {
+        if (redundantInput(d, rule)) return;
         Input base = rule.inputs().getFirst();
         String sourceKey = base.options().getFirst();
         boolean exchange = routes.exchange(rule);
@@ -620,13 +639,15 @@ public final class RunPlanner {
         int canMake = batches;
         int largestCut = 0;
         boolean anyMaterial = false;
+        boolean singleSource = false;
         boolean local = false;
         boolean grow = rule.action() == Action.GROW;
         boolean process = switch (rule.action()) {
             case STRIP, WAX, SCRAPE, GROW, SHEAR, FILL, USE -> true;
             default -> false;
         };
-        String subject = sourceKey;
+        String subject = process || base.options().size() == 1 ? sourceKey
+                : IngredientChoice.first(routes, rule, base, view);
         BlockPos source = process ? view.blocks.get(subject) : null;
         String firstShort = "";
         for (int i = 0; i < rule.inputs().size(); i++) {
@@ -636,13 +657,7 @@ public final class RunPlanner {
             for (String option : input.options()) {
                 int have = exchange ? spare(d, option) : view.count(option);
                 if (exchange && view.station(rule.station())) have %= input.count();
-                // When a tag accepts both raw blocks and finished pillars,
-                // spend the raw variant first, as assumed by noNetGain.
-                if (have > 0 && i == 0 && (rule.action() != Action.CUT || have > largestCut)
-                        && (input.options().size() == 1 || !view.has(subject) || !routes.unpacks(rule, input, option))) {
-                    subject = option;
-                    if (rule.action() == Action.CUT) largestCut = have;
-                }
+                if (i == 0 && rule.action() == Action.CUT) largestCut = Math.max(largestCut, have);
                 if (!local && !input.reusable() && !view.sources(option).isEmpty()) local = true;
                 owned += have;
             }
@@ -653,6 +668,17 @@ public final class RunPlanner {
             canMake = Math.min(canMake, owned / input.count());
             if (firstShort.isEmpty()) firstShort = input.options().getFirst();
             int quantity = wanted - owned;
+            // If one conversion alone covers this slot, use it consistently
+            // instead of counting an unrelated handful in the next step.
+            if (owned > 0 && input.options().size() > 1 && rule.action() == Action.CRAFT) {
+                var all = IngredientChoice.conversions(routes, view, input.options(), Map.of(), wanted);
+                if (all.size() == 1 && all.getFirst().quantity() == wanted && all.getFirst().inputs().size() == 1
+                        && !all.getFirst().inputs().containsKey(d.key)) {
+                    quantity = wanted;
+                    singleSource = true;
+                    canMake = 0;
+                }
+            }
             int edge = 14 + penalty + (input.reusable() ? 6 : 0);
             if (grow && i == 0 && !view.has("bone_meal")) edge += 7;
             if (grow && i > 0 && (source != null || view.has(subject))) edge = 6;
@@ -711,7 +737,7 @@ public final class RunPlanner {
                 }
             }
             suggest(d, rule.action(), subject, d.key, output, station, poi, 3 + penalty + partial);
-        } else if (rule.action() == Action.CRAFT && (d.key.equals("diamond_pickaxe") && view.count("diamond") >= 3
+        } else if (!singleSource && rule.action() == Action.CRAFT && (d.key.equals("diamond_pickaxe") && view.count("diamond") >= 3
                 || d.depth == 0 && anyMaterial && !firstShort.startsWith("$"))) {
             suggest(d, Action.PREPARE, firstShort, d.key, missing, station, null,
                     d.key.equals("diamond_pickaxe") ? 85 : 160 + penalty);
@@ -754,6 +780,20 @@ public final class RunPlanner {
             if (key.startsWith("$")) prepare(d, key, edge);
             else enqueue(key, missing + view.count(key), d.target, d.cost + edge, d.depth + 1, d.dyed, parent, batches);
             return;
+        }
+        if (parent != null && parent.action() == Action.CRAFT) {
+            var supplies = IngredientChoice.conversions(routes, view, options, Map.of(), missing);
+            int left = missing;
+            for (var supply : supplies) left -= supply.quantity();
+            if (left == 0) {
+                int rank = 0;
+                for (var supply : supplies) {
+                    String key = supply.rule().result();
+                    enqueue(key, view.count(key) + supply.quantity(), d.target, d.cost + edge + rank++,
+                            d.depth + 1, d.dyed, parent, batches);
+                }
+                return;
+            }
         }
         // Tags can contain hundreds of interchangeable inputs. Expand only alternatives with
         // a local source or a short conversion from something the runner can already reach.

@@ -53,11 +53,15 @@ public final class StorageHighlight {
         if (slot == null) return;
         var outer = slot.getItem();
         if (!outer.has(DataComponents.BUNDLE_CONTENTS) && !outer.has(DataComponents.CONTAINER)) return;
-        draw(graphics, stack, x, y, slot.container instanceof Inventory);
+        draw(graphics, stack, x, y, slot.container instanceof Inventory, outer);
     }
 
     public static void draw(GuiGraphicsExtractor graphics, ItemStack item, int x, int y, boolean owned) {
+        draw(graphics, item, x, y, owned, item);
+    }
+
+    private static void draw(GuiGraphicsExtractor graphics, ItemStack item, int x, int y, boolean owned, ItemStack outer) {
         if (active == null || SpeedClient.frame().current() == null || SpeedClient.frame().restricted()) return;
-        if (active.highlights(item, owned)) graphics.fill(x, y, x + 16, y + 16, 0xBBFFDB36);
+        if (active.highlights(item, owned, outer)) graphics.fill(x, y, x + 16, y + 16, 0xBBFFDB36);
     }
 }
