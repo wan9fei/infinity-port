@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
 /** Highlight only the source selected by the server for the current HUD step. */
 public final class CollectionHighlight {
     public static final int GOLD = 0xFFFFDF49;
-    private static final GizmoStyle VISIBLE = GizmoStyle.strokeAndFill(GOLD, 3.5F, 0x4AFFE255);
-    private static final GizmoStyle OCCLUDED = GizmoStyle.stroke(0xBBFFE36A, 2.0F);
+    private static final GizmoStyle VISIBLE = GizmoStyle.strokeAndFill(GOLD, 4.0F, 0x4AFFE255);
+    private static final GizmoStyle OCCLUDED = GizmoStyle.stroke(0xBBFFE36A, 2.5F);
     private static @Nullable Step fallbackStep;
     private static int fallbackId;
 

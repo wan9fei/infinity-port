@@ -103,7 +103,10 @@ public final class SpeedText {
         String product = name(s.product());
         String n = s.count() > 1 ? " ×" + s.count() : "";
         return switch (s.action()) {
-            case COLLECT -> "收集" + source + n;
+            case COLLECT -> switch (s.subject()) {
+                case "potatoes", "carrots", "wheat", "beetroots" -> "收获" + product;
+                default -> "收集" + source + n;
+            };
             case PICK_UP -> "拾取" + source + n + (s.target().equals(s.product()) || s.target().isEmpty()
                     || s.target().startsWith("^") || s.target().startsWith("!") ? "" : " → " + name(s.target()));
             case MINE -> "挖掘" + source + n;
@@ -116,13 +119,20 @@ public final class SpeedText {
             case CUT -> "切石制作" + product + n;
             case SMITH -> "锻造" + product + n;
             case BREW -> "酿造" + product + n;
-            case GROW -> "骨粉催熟" + source + " → " + product;
+            case GROW -> Routes.TALL_FLOWERS.contains(s.subject())
+                    ? (s.located() ? "用骨粉繁殖" : "种下并用骨粉繁殖") + source
+                    : s.subject().equals("moss_block") || s.subject().equals("pale_moss_block")
+                    ? (s.located() ? "骨粉催熟" : "放置并催熟") + source + " → " + product
+                    : "用骨粉催熟" + source;
             case STRIP -> "用斧给" + source + "去皮";
             case WAX -> "用蜜脾给" + source + "涂蜡";
             case SCRAPE -> "用斧刮除" + source + (s.subject().startsWith("waxed_") ? "的蜡" : "的氧化层");
             case SHEAR -> "用剪刀剪取" + source + " → " + product;
             case FILL -> "从" + source + "获取" + product;
-            case USE -> s.subject().equals("experience_bottle") ? "使用附魔之瓶补充经验"
+            case USE -> s.station().equals("dirt") ? "在标记方块上放置泥土"
+                    : s.subject().equals("farmland") ? "在耕地上种下" + product
+                    : s.product().equals("farmland") ? "用锄将" + source + "变为耕地"
+                    : s.subject().equals("experience_bottle") ? "使用附魔之瓶补充经验"
                     : s.product().equals("flint") ? "反复挖掘沙砾获取燧石"
                     : s.product().equals("dirt") ? "用锄翻动" + source : "用水瓶浇" + source;
             case ENCHANT -> s.station().equals("anvil") ? "铁砧附魔精准采集 · " + s.count() + " 级" : "尝试附魔精准采集";
@@ -161,7 +171,7 @@ public final class SpeedText {
         String tool = name(s.station());
         if (s.located()) return position(s) + (tool.isEmpty() ? "" : " · " + tool);
         return switch (s.action()) {
-            case GROW -> "先放置，再催熟 · 概率获得";
+            case GROW -> s.subject().equals(s.product()) ? "先种下花，再使用骨粉" : "上方留空，再用骨粉 · 概率获得";
             case CRAFT -> tool.isBlank() ? "背包合成" : "先放置" + tool;
             case COOK, CUT, SMITH, ENCHANT, BREW -> "先放置" + tool;
             case STRIP, WAX, SCRAPE -> "先放置" + name(s.subject());

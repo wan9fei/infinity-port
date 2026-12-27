@@ -32,7 +32,12 @@ final class PackedSteps {
 
     static Hint before(Hint step, Bag bag, Routes routes) {
         if (bag.packed().isEmpty() || step.action() == Action.TAKE) return step;
+        if (step.action() == Action.GROW && step.pos() == null) {
+            var substrate = unpack(bag, step.slot(), step.target(), List.of(step.subject()), 1);
+            if (substrate != null) return substrate;
+        }
         if (!step.station().isEmpty() && (step.pos() == null || step.station().startsWith("$")
+                || step.action() == Action.USE || step.action() == Action.GROW
                 || step.station().equals("shears"))) {
             var tool = unpack(bag, step.slot(), step.target(), List.of(step.station()), 1);
             if (tool != null) return tool;

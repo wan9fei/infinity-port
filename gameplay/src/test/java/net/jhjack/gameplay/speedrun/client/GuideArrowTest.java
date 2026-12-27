@@ -7,42 +7,76 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuideArrowTest {
-    @Test void hiddenWhenInsideTheViewOrAtTheCamera() {
-        assertNull(GuideArrow.edge(800, 450, -0.9f, 0.7f, 1));
-        assertNull(GuideArrow.edge(800, 450, 5, 0, 5));
-        assertNull(GuideArrow.edge(800, 450, 0, 0, 0));
-        assertNull(GuideArrow.edge(800, 450, Float.NaN, 1, 2));
+    @Test void dotTracksTheProjectionEvenAtTheCrosshairAndOddResolutions() {
+        var centre = GuideArrow.project(801, 451, 0, 0, 1);
+        assertEquals(400.5f, centre.x());
+        assertEquals(225.5f, centre.y());
+        assertEquals(0, centre.arrow());
+        assertEquals(3.5f, centre.scale() * 10, 0.001f);
+        var dot = GuideArrow.project(800, 450, -0.9f, 0.7f, 1);
+        assertEquals(40, dot.x(), 0.001f);
+        assertEquals(67.5, dot.y(), 0.001f);
+        assertEquals(0, dot.arrow());
+        assertEquals(dot, GuideArrow.project(800, 450, -1.8f, 1.4f, 2));
+        assertNull(GuideArrow.project(800, 450, 0, 0, 0));
+        assertNull(GuideArrow.project(800, 450, Float.NaN, 1, 2));
+        assertNull(GuideArrow.project(800, 450, 0, 1, Float.POSITIVE_INFINITY));
+        assertNull(GuideArrow.project(10, 450, 0, 1, 2));
+    }
+
+    @Test void facingTheBorderMorphsInPlaceWithNoGapOrSnap() {
+        // Sweep from 30 GUI units inside to 10 outside, including corners.
+        for (int sx = -1; sx <= 1; sx++) for (int sy = -1; sy <= 1; sy++) {
+            if (sx == 0 && sy == 0) continue;
+            GuideArrow.Marker previous = null;
+            for (int i = 0; i <= 400; i++) {
+                float margin = 30 - i * 0.1f;
+                var p = GuideArrow.project(800, 450, sx * (1 - margin / 400), sy * (1 - margin / 225), 1);
+                assertNotNull(p);
+                if (i == 0) assertEquals(0, p.arrow());
+                if (i == 180) assertEquals(0.5f, p.arrow(), 0.001f);
+                if (margin <= 0) assertEquals(1, p.arrow());
+                if (previous != null) {
+                    assertTrue(p.arrow() >= previous.arrow() && p.arrow() - previous.arrow() < 0.012f);
+                    assertTrue(p.scale() >= previous.scale());
+                    assertTrue(Math.hypot(p.x() - previous.x(), p.y() - previous.y()) < 0.16);
+                }
+                previous = p;
+            }
+        }
     }
 
     @Test void crossingBehindDoesNotMirrorTheLeftAndRightEdges() {
         for (float w : new float[]{1, 0, -1}) {
-            var left = GuideArrow.edge(800, 450, -2, 0, w);
-            var right = GuideArrow.edge(800, 450, 2, 0, w);
+            var left = GuideArrow.project(800, 450, -2, 0, w);
+            var right = GuideArrow.project(800, 450, 2, 0, w);
+            assertEquals(1, left.arrow());
+            assertEquals(1, right.arrow());
             assertEquals(5, left.x());
             assertEquals(795, right.x());
             assertTrue(Math.cos(left.angle()) < -0.99);
             assertTrue(Math.cos(right.angle()) > 0.99);
             assertEquals(225, right.y());
         }
-        var behind = GuideArrow.edge(800, 450, 0, 0, -1);
+        var behind = GuideArrow.project(800, 450, 0, 0, -1);
         assertEquals(400, behind.x());
         assertTrue(behind.y() > 225 && Math.sin(behind.angle()) > 0.99);
     }
 
     @Test void invertClipYAndAllowForAspectRatio() {
-        var up = GuideArrow.edge(800, 450, 0, 2, 1);
+        var up = GuideArrow.project(800, 450, 0, 2, 1);
         assertEquals(5, up.y());
         assertTrue(Math.sin(up.angle()) < -0.99);
-        var down = GuideArrow.edge(800, 450, 0, -2, 1);
+        var down = GuideArrow.project(800, 450, 0, -2, 1);
         assertEquals(445, down.y());
-        var diagonal = GuideArrow.edge(800, 400, 1, -2, 1);
+        var diagonal = GuideArrow.project(800, 400, 1, -2, 1);
         assertEquals(Math.PI * 0.25, diagonal.angle(), 0.001);
         assertTrue(diagonal.x() > 400 && diagonal.y() > 200);
     }
 
     @Test void markerStaysOnScreenAtSmallGuiSizes() {
         for (int dx = -3; dx <= 3; dx++) for (int dy = -3; dy <= 3; dy++) {
-            var e = GuideArrow.edge(320, 180, dx, dy, -1);
+            var e = GuideArrow.project(320, 180, dx, dy, -1);
             assertTrue(e.x() >= 5 && e.x() <= 315 && e.y() >= 5 && e.y() <= 175);
         }
     }
@@ -50,7 +84,7 @@ class GuideArrowTest {
     @Test void everyDirectionStaysOnTheSameBorderEvenOverHudPanels() {
         for (int degree = 0; degree < 360; degree++) {
             double angle = Math.toRadians(degree);
-            var edge = GuideArrow.edge(800, 450, (float) Math.cos(angle), (float) Math.sin(angle), -1);
+            var edge = GuideArrow.project(800, 450, (float) Math.cos(angle), (float) Math.sin(angle), -1);
             assertEquals(5, Math.min(Math.min(edge.x(), 800 - edge.x()), Math.min(edge.y(), 450 - edge.y())));
         }
     }
@@ -58,7 +92,8 @@ class GuideArrowTest {
     @Test void enlargedArrowAndRimFitAtEveryCorner() {
         for (int degree = 0; degree < 360; degree++) {
             double angle = Math.toRadians(degree);
-            var edge = GuideArrow.edge(320, 180, (float) Math.cos(angle), (float) Math.sin(angle), -1);
+            var edge = GuideArrow.project(320, 180, (float) Math.cos(angle), (float) Math.sin(angle), -1);
+            assertEquals(6.5f, edge.scale() * 10, 0.001f);
             double cos = Math.cos(edge.angle()), sin = Math.sin(edge.angle());
             // Corners of the 10 × 10 shape, including its one-unit dark rim.
             for (int x : new int[]{-11, 1}) for (int y : new int[]{-6, 6}) {

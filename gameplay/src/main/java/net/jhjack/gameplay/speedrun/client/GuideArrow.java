@@ -10,27 +10,38 @@ import org.jspecify.annotations.Nullable;
 /** Project the target with the active camera, including third person and zoom. */
 final class GuideArrow {
     private static final int INSET = 5;
-    static final float SCALE = 0.5f;
+    private static final int TRANSITION = 14;
+    private static final float DOT_SCALE = 0.35f;
+    static final float SCALE = 0.65f;
     private static final int SHADOW = 0xED181D27;
+    private static final int[] DOT_RADII = {5, 5, 4, 4, 2};
+    private static final int GRID = 32;
 
     private GuideArrow() {}
 
-    record Edge(int x, int y, float angle) {}
+    /** The same anchor is the centre of the dot and the tip of the arrow. */
+    record Marker(float x, float y, float angle, float arrow) {
+        float scale() { return DOT_SCALE + arrow * (SCALE - DOT_SCALE); }
+    }
 
-    static @Nullable Edge edge(int width, int height, float clipX, float clipY, float w) {
+    static @Nullable Marker project(int width, int height, float clipX, float clipY, float w) {
         if (width <= 2 * INSET || height <= 2 * INSET || !Float.isFinite(clipX)
                 || !Float.isFinite(clipY) || !Float.isFinite(w)) return null;
-        if (w > 0 && Math.abs(clipX) <= w && Math.abs(clipY) <= w) return null;
-        // Dividing by a negative w would mirror a target behind the camera.
         double cx = width * 0.5, cy = height * 0.5;
         double dx = clipX * cx, dy = -clipY * cy;
-        if (Math.abs(dx) + Math.abs(dy) < 0.001) {
-            if (w >= 0) return null;
-            dy = 1;
+        if (dx == 0 && dy == 0) {
+            if (w == 0) return null;
+            if (w < 0) dy = 1; // directly behind
         }
-        double t = Math.min((cx - INSET) / Math.abs(dx), (cy - INSET) / Math.abs(dy));
-        double x = cx + dx * t, y = cy + dy * t;
-        return new Edge((int) Math.round(x), (int) Math.round(y), (float) Math.atan2(dy, dx));
+        // Clamp along the projection ray. The positive border divisor also
+        // preserves left/right when the target crosses behind the camera.
+        double border = Math.max(Math.abs(dx) / (cx - INSET), Math.abs(dy) / (cy - INSET));
+        double divisor = Math.max(w, border);
+        double x = dx / divisor, y = dy / divisor;
+        double margin = Math.min(cx - Math.abs(x), cy - Math.abs(y)) - INSET;
+        // Smoothstep in GUI units, independent of frame rate, zoom and HUD scale.
+        float t = Math.clamp(1f - (float) margin / TRANSITION, 0f, 1f);
+        return new Marker((float) (cx + x), (float) (cy + y), (float) Math.atan2(dy, dx), t * t * (3 - 2 * t));
     }
 
     static void draw(GuiGraphicsExtractor g, Vec3 target) {
@@ -38,26 +49,29 @@ final class GuideArrow {
         var relative = target.subtract(camera.position());
         if (relative.lengthSqr() < 0.001) return;
         var clip = new Vector4f(relative.toVector3f(), 1).mul(camera.getViewRotationProjectionMatrix(new Matrix4f()));
-        var edge = edge(g.guiWidth(), g.guiHeight(), clip.x, clip.y, clip.w);
-        if (edge == null) return;
+        var marker = project(g.guiWidth(), g.guiHeight(), clip.x, clip.y, clip.w);
+        if (marker == null) return;
 
         g.nextStratum();
-        // Keep the tip on the same border as the arrow grows inward.
         var pose = g.pose();
         pose.pushMatrix();
         try {
-            pose.translate(edge.x(), edge.y()).rotate(edge.angle()).scale(SCALE);
-            arrow(g, 1, SHADOW);
-            arrow(g, 0, CollectionHighlight.GOLD);
+            // Draw one silhouette, with a fine local grid for subpixel morphing.
+            pose.translate(marker.x(), marker.y()).rotate(marker.angle()).scale(marker.scale() / GRID);
+            shape(g, marker.arrow(), Math.round(SCALE * GRID / marker.scale()), SHADOW);
+            shape(g, marker.arrow(), 0, CollectionHighlight.GOLD);
         } finally {
             pose.popMatrix();
         }
     }
 
-    private static void arrow(GuiGraphicsExtractor g, int pad, int color) {
+    private static void shape(GuiGraphicsExtractor g, float arrow, int pad, int color) {
         for (int row = -5; row < 5; row++) {
             int distance = row < 0 ? -1 - row : row;
-            g.fill(-8 - distance / 2 - pad, row - pad, -2 * distance + pad, row + 1 + pad, color);
+            int radius = DOT_RADII[distance];
+            int left = Math.round(GRID * (-radius + arrow * (radius - 8 - distance / 2)));
+            int right = Math.round(GRID * (radius - arrow * (radius + 2 * distance)));
+            g.fill(left - pad, row * GRID - pad, right + pad, (row + 1) * GRID + pad, color);
         }
     }
 }

@@ -300,9 +300,13 @@ public final class RunPlanner {
         // when our stock can cover the step, never to manufacture its own input.
         missing = creditExchanges(d, missing);
         if (missing == 0) return;
+        Rule growing = routes.growth(d.key);
+        var plant = growing == null ? Cultivation.farm(view, d.key) : Cultivation.fromRule(view, growing);
+        boolean canGrow = plant != null && canFertilize();
         boolean direct = false;
         int pending = 0;
         for (Point point : view.sources(d.key)) {
+            if (canGrow && plant.keepPlant(point, missing)) continue;
             if (point.action == Action.SMELTING || point.action == Action.REFUEL) {
                 pending += point.yield;
                 boolean stalled = point.action == Action.REFUEL;
@@ -319,6 +323,8 @@ public final class RunPlanner {
             }
             int n = point.action == Action.PICK_UP || point.action == Action.TAKE ? Math.min(missing, point.yield)
                     : Math.ceilDiv(missing, Math.max(1, point.yield));
+            if (point.action == Action.COLLECT && (Cultivation.isCrop(point.source)
+                    || TALL_FLOWERS.contains(point.source))) n = 1;
             boolean uncertain = point.action == Action.HUNT;
             String tool = point.action == Action.TAKE && d.key.startsWith("$") ? d.key : point.tool;
             suggest(d, point.action, point.source, point.product(d.key), n, tool, point.pos, uncertain ? 42 : 0);
@@ -326,6 +332,27 @@ public final class RunPlanner {
         }
         if (direct || pending >= missing) return;
         missing -= pending;
+        // Use a real seed/plant plus one application. A harvest may need
+        // several clicks, and only the actual picked-up items count.
+        if (canGrow && !readyRecipe(d, missing)) {
+            plant.mark(materials);
+            if (!view.has("bone_meal")) {
+                // The chosen move may be taking prepared meal from a box.
+                // Only the selected recipe should mark its raw ingredients.
+                enqueue("bone_meal", 1, d.target, d.cost + 2, d.depth + 1);
+            } else {
+                materials.keep("bone_meal");
+                suggest(d, plant.action(), plant.source(), plant.product(), 1, plant.held(), plant.pos(), 1);
+            }
+            return;
+        }
+        if (plant != null && !canGrow) {
+            // Do not uproot an immature crop just because the current
+            // batch of meal ran out. Keep nearby drops and hunting available.
+            enqueue("bone_meal", 1, d.target, d.cost + 6, d.depth + 1);
+            if (growing == null && plant.action() == Action.GROW)
+                suggest(d, Action.FIND, "bone_meal", d.key, 1, "", null, 95);
+        }
         if (d.key.startsWith("^")) {
             var activity = routes.activity(d.key);
             if (activity != null) progress(d, activity);
@@ -390,6 +417,27 @@ public final class RunPlanner {
             if (rule.action() == Action.CUT && !view.station(rule.station()) && routes.alternativeToCut(rule)) continue;
             expand(d, rule, missing);
         }
+    }
+
+    private boolean readyRecipe(Demand d, int missing) {
+        for (Rule rule : routes.forItem(d.key))
+            if (rule.action() == Action.CRAFT && canFinish(d, rule, missing)
+                    && distinctStock(rule, Math.ceilDiv(missing, rule.yield()))) return true;
+        return false;
+    }
+
+    private boolean canFertilize() {
+        if (view.has("bone_meal")) return true;
+        for (Rule rule : routes.forItem("bone_meal")) {
+            if (rule.action() != Action.CRAFT || !view.station(rule.station()) || rule.inputs().size() != 1) continue;
+            var input = rule.inputs().getFirst();
+            for (String key : input.options())
+                if (!key.equals("bone_meal") && view.count(key) >= input.count()) return true;
+        }
+        for (String key : List.of("bone_meal", "bone", "bone_block"))
+            for (Point p : view.sources(key))
+                if (p.action != Action.HUNT && view.has(p.tool)) return true;
+        return false;
     }
 
     private boolean finishCraft(Demand d, int missing) {
@@ -642,7 +690,7 @@ public final class RunPlanner {
     }
 
     private void expand(Demand d, Rule rule, int missing) {
-        if (redundantInput(d, rule)) return;
+        if (rule.action() == Action.GROW || redundantInput(d, rule)) return;
         Input base = rule.inputs().getFirst();
         String sourceKey = base.options().getFirst();
         // Stone -> cobblestone -> stone cannot increase either stock. Do not
@@ -655,9 +703,6 @@ public final class RunPlanner {
         boolean exchange = routes.exchange(rule);
         if (exchange && d.parent != null && d.parent.result().equals(sourceKey)) return;
         if (rule.action() == Action.CRAFT && view.station("stonecutter") && routes.alternativeToCut(rule)) return;
-        // Multiplying a tall flower still requires a first flower.
-        if (rule.action() == Action.GROW && sourceKey.equals(d.key)
-                && !view.has(sourceKey) && !view.blocks.containsKey(sourceKey)) return;
         if (rule.action() == Action.CRAFT && rule.inputs().size() == 1
                 && !view.has(sourceKey) && view.sources(sourceKey).isEmpty()
                 && !view.terrain.containsKey(sourceKey) && routes.redundantConversion(rule)) return;
@@ -686,9 +731,8 @@ public final class RunPlanner {
         boolean anyMaterial = false;
         boolean singleSource = false;
         boolean local = false;
-        boolean grow = rule.action() == Action.GROW;
         boolean process = switch (rule.action()) {
-            case STRIP, WAX, SCRAPE, GROW, SHEAR, FILL, USE -> true;
+            case STRIP, WAX, SCRAPE, SHEAR, FILL, USE -> true;
             default -> false;
         };
         String subject = process || base.options().size() == 1 ? sourceKey
@@ -725,8 +769,6 @@ public final class RunPlanner {
                 }
             }
             int edge = 14 + penalty + (input.reusable() ? 6 : 0);
-            if (grow && i == 0 && !view.has("bone_meal")) edge += 7;
-            if (grow && i > 0 && (source != null || view.has(subject))) edge = 6;
             if (rule.action() == Action.COOK && rule.result().endsWith("_nugget")) continue;
             if (input == variants) {
                 for (String option : input.options()) {

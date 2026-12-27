@@ -50,6 +50,7 @@ final class SceneScan {
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
     private final Map<BlockState, BlockPos> placed = new IdentityHashMap<>();
+    private final FarmSites farms = new FarmSites();
     private final List<BlockPos> shulkers = new ArrayList<>();
     private record ScannedBox(BlockPos pos, ShulkerBoxBlockEntity box, ShulkerStock stock, int tick) {}
     private final List<ScannedBox> scannedBoxes = new ArrayList<>();
@@ -108,6 +109,8 @@ final class SceneScan {
             var chunk = loaded(level, cursor);
             if (chunk == null) continue;
             var state = chunk.getBlockState(cursor);
+            if (state.isAir()) continue;
+            farms.observe(level, chunk, cursor, state);
             // Same-colour boxes with identical facings can have entirely different
             // contents. Do this before both state deduplication and placed-block filtering.
             if (state.getBlock() instanceof ShulkerBoxBlock && shulkers.size() < 32
@@ -115,7 +118,7 @@ final class SceneScan {
                     && chunk.getBlockEntity(cursor, LevelChunk.EntityCreationType.CHECK) instanceof ShulkerBoxBlockEntity box
                     && ShulkerStock.readable(box) && !box.isEmpty() && exposed(level, cursor, neighbour))
                 shulkers.add(cursor.immutable());
-            if (state.isAir() || closest.containsKey(state) || state.getDestroySpeed(level, cursor) < 0
+            if (closest.containsKey(state) || state.getDestroySpeed(level, cursor) < 0
                     || !level.getWorldBorder().isWithinBounds(cursor)) continue;
             if (!exposed(level, cursor, neighbour)) continue;
             // Keep looking past a nearer placed copy for a genuine source of the same block.
@@ -165,16 +168,40 @@ final class SceneScan {
     RunPlanner.View finish(ServerPlayer player, Map<String, Integer> bag, boolean needsStructures,
                            @Nullable DimensionSurvey survey) {
         now = player.blockPosition();
-        closest.entrySet().removeIf(entry -> {
+        prune(closest);
+        prune(placed);
+        if (survey != null) survey.merge(now, closest);
+        indexShulkers();
+        // Know whether a crop is mature before a closer wild seedling can
+        // displace it in the one-collection-point-per-item map.
+        indexFarms(placed);
+        indexFarms(closest);
+        farms.finish(level, blocks);
+        indexBlocks(placed, true);
+        indexBlocks(closest, false);
+        return finishEntities(player, bag, needsStructures, survey);
+    }
+
+    private void prune(Map<BlockState, BlockPos> states) {
+        states.entrySet().removeIf(entry -> {
             var pos = entry.getValue();
             var chunk = loaded(level, pos);
             return chunk == null || chunk.getBlockState(pos) != entry.getKey() || !exposed(level, pos, neighbour);
         });
-        if (survey != null) survey.merge(now, closest);
-        indexShulkers();
-        indexBlocks(placed, true);
-        indexBlocks(closest, false);
-        return finishEntities(player, bag, needsStructures, survey);
+    }
+
+    private void indexFarms(Map<BlockState, BlockPos> states) {
+        for (var entry : states.entrySet()) {
+            var state = entry.getKey();
+            var pos = entry.getValue();
+            if (FarmSites.mature(state)) {
+                remember(FarmSites.harvest(RunItems.block(state.getBlock())), pos);
+            } else if (FarmSites.crop(state) || state.is(Blocks.MOSS_BLOCK) || state.is(Blocks.PALE_MOSS_BLOCK)) {
+                // The outer survey can supply a crop or moss beyond the close scan.
+                var chunk = loaded(level, pos);
+                if (chunk != null) farms.observe(level, chunk, pos, state);
+            }
+        }
     }
 
     private @Nullable ShulkerBoxBlockEntity accessibleBox(BlockPos pos) {
@@ -207,10 +234,6 @@ final class SceneScan {
         for (var entry : states.entrySet()) {
             var state = entry.getKey();
             var pos = entry.getValue();
-            if (built) {
-                var chunk = loaded(level, pos);
-                if (chunk == null || chunk.getBlockState(pos) != state || !exposed(level, pos, neighbour)) continue;
-            }
             String block = RunItems.block(state.getBlock());
             if (state.is(Blocks.WATER) || state.is(Blocks.LAVA)) {
                 if (state.getFluidState().isSource()) remember(block, pos);
@@ -221,13 +244,14 @@ final class SceneScan {
             if (state.hasProperty(BlockStateProperties.LEVEL_HONEY)
                     && state.getValue(BlockStateProperties.LEVEL_HONEY) == 5) remember("bee_nest#full", pos);
             // Placed substrates may still be stripped, waxed, grown or used as stations.
-            if (built || builds.contains(pos, state.getBlock())) continue;
+            if (!FarmSites.collect(state, built || builds.contains(pos, state.getBlock()), block, blocks)) continue;
             if (state.is(BlockTags.PLANKS)) point("$planks", pos, block, Action.COLLECT, "", 1);
             if (state.is(BlockTags.LOGS)) point("$log", pos, block, Action.COLLECT, "", 1);
-            for (var drop : loot.drops(state.getBlock())) {
+            var drops = loot.drops(state.getBlock());
+            for (var drop : drops) {
                 if (!drop.applies(state)) continue;
                 point(drop.item(), pos, block, state.requiresCorrectToolForDrops() ? Action.MINE : Action.COLLECT,
-                        drop.tool(), drop.minimum(state));
+                        drop.tool(), FarmSites.minimum(state, drop, drops));
             }
         }
     }

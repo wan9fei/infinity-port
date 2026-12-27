@@ -46,6 +46,7 @@ public final class Routes {
 
     private final Map<String, List<Rule>> byProduct = new HashMap<>();
     private final Map<String, List<Rule>> exchanges = new HashMap<>();
+    private final Map<String, Rule> growing = new HashMap<>();
     private final Map<String, String> preparation = new HashMap<>();
     private final Map<String, String> harvestTools = new HashMap<>();
     private int size;
@@ -72,6 +73,7 @@ public final class Routes {
         }
         if (!bucket.contains(rule)) {
             bucket.add(rule);
+            if (rule.action == Action.GROW) growing.putIfAbsent(rule.result, rule);
             linkExchange(rule);
             size++;
         }
@@ -193,9 +195,11 @@ public final class Routes {
     void harvestedWith(String product, String tool) { harvestTools.put(product, tool); }
     String harvestTool(String product) { return harvestTools.getOrDefault(product, toolFor(product)); }
     public List<Rule> forItem(String product) { return byProduct.getOrDefault(product, List.of()); }
+    Rule growth(String product) { return growing.get(product); }
     public int size() { return size; }
 
     public static final String SILK_BOOK = "enchanted_book#silk_touch";
+    public static final List<String> TALL_FLOWERS = List.of("sunflower", "peony", "rose_bush", "lilac");
     public static final String SILK = "$silk";
     public static final String[] PICKS = {"wooden_pickaxe", "stone_pickaxe", "iron_pickaxe", "diamond_pickaxe"};
     public static final Set<String> STATIONS = Set.of("crafting_table", "furnace", "blast_furnace",

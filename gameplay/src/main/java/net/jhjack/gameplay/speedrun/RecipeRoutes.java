@@ -140,7 +140,7 @@ public final class RecipeRoutes {
         }
         b.add("moss_carpet", 1, Action.GROW, "", 2, one("moss_block"), one("bone_meal"));
         b.add("pale_moss_carpet", 1, Action.GROW, "", 2, one("pale_moss_block"), one("bone_meal"));
-        for (String flower : List.of("sunflower", "peony", "rose_bush", "lilac"))
+        for (String flower : TALL_FLOWERS)
             b.add(flower, 1, Action.GROW, "", 3, tool(flower), one("bone_meal"));
         b.add("carved_pumpkin", 1, Action.SHEAR, "", 0, one("pumpkin"), tool("shears"));
         b.add("pumpkin_seeds", 4, Action.SHEAR, "", 2, one("pumpkin"), tool("shears"));

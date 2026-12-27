@@ -35,6 +35,7 @@ final class UsefulMaterials {
     private boolean needsFuel;
     private boolean silkRequired;
     private final Set<String> reusable = new HashSet<>();
+    private final Set<String> gardenSupplies = new HashSet<>();
 
     UsefulMaterials(Routes routes, View view) {
         this.routes = routes;
@@ -52,6 +53,12 @@ final class UsefulMaterials {
     }
 
     void requireSilk() { silkRequired = true; }
+
+    // One plant and one application at a time. Keep the first seed,
+    // but don't add it again to the recipe's total potato requirement.
+    void keep(String key) {
+        gardenSupplies.add(key);
+    }
 
     void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local, int depth) {
         if (depth >= MAX_DEPTH) return;
@@ -127,6 +134,7 @@ final class UsefulMaterials {
     Map<String, Integer> totals() {
         var result = new LinkedHashMap<>(direct);
         supplies.forEach((key, n) -> add(result, key, n, reusable.contains(key)));
+        for (String key : gardenSupplies) add(result, key, 1, true);
         // Cover named materials before flexible slots, e.g. reserve the
         // birch logs for birch doors before spending wood on sticks.
         var pending = new LinkedHashMap<>(alternatives);
