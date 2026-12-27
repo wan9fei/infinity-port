@@ -51,6 +51,8 @@ public final class Speedrun {
             Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<ServerGamePacketListenerImpl> CRAFT_FIRST =
             Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<ServerGamePacketListenerImpl> PARTIAL_CRAFT =
+            Collections.newSetFromMap(new WeakHashMap<>());
     private static RecipeRoutes recipes;
     private static HarvestIndex drops;
     private static CompletableFuture<Map<String, List<HarvestIndex.Drop>>> loading;
@@ -74,6 +76,7 @@ public final class Speedrun {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             UPGRADE_CONNECTIONS.remove(handler);
             CRAFT_FIRST.remove(handler);
+            PARTIAL_CRAFT.remove(handler);
         });
         PlacedBlocks.register();
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
@@ -103,9 +106,21 @@ public final class Speedrun {
     }
 
     static void setCollectFirst(ServerPlayer player, boolean collectFirst) {
+        setOptOut(player, CRAFT_FIRST, !collectFirst);
+    }
+
+    static boolean fullCraft(ServerPlayer player) {
+        return !PARTIAL_CRAFT.contains(player.connection);
+    }
+
+    static void setFullCraft(ServerPlayer player, boolean fullCraft) {
+        setOptOut(player, PARTIAL_CRAFT, !fullCraft);
+    }
+
+    private static void setOptOut(ServerPlayer player, Set<ServerGamePacketListenerImpl> clients, boolean optOut) {
         var connection = player.connection;
         if (connection == null) return;
-        boolean changed = collectFirst ? CRAFT_FIRST.remove(connection) : CRAFT_FIRST.add(connection);
+        boolean changed = optOut ? clients.add(connection) : clients.remove(connection);
         if (!changed) return;
         var session = ACTIVE.get(player.getUUID());
         if (session != null && session.runner.connection == connection) session.forget();
@@ -114,6 +129,7 @@ public final class Speedrun {
     public static void stop(MinecraftServer server) {
         UPGRADE_CONNECTIONS.clear();
         CRAFT_FIRST.clear();
+        PARTIAL_CRAFT.clear();
         reset(server, true);
         elapsed = processed = maxCost = completed = visited = 0;
         nextTry = cursor = 0;
@@ -278,7 +294,7 @@ public final class Speedrun {
                         board.goals().stream().anyMatch(g -> g.targets().stream().anyMatch(t -> t.item().contains("/structure/"))), survey);
                 entityIds = scan.entityIds;
                 scan = null;
-                planner = new RunPlanner(recipes.book(), scene, collectFirst(player));
+                planner = new RunPlanner(recipes.book(), scene, collectFirst(player), fullCraft(player));
                 remaining = board.goals().iterator();
                 actions.clear();
             }
@@ -376,6 +392,19 @@ public final class Speedrun {
                 marked = Map.copyOf(starter);
             }
             if (best != null) best = PackedSteps.before(best, carried, recipes.book());
+            if (!options.restricted() && best != null && best.action() == Routes.Action.TAKE
+                    && best.pos() != null && best.subject().endsWith("shulker_box")) {
+                // A recipe tag can name planks while the chosen nearby source
+                // actually holds logs. Mark the requested stack in the open box.
+                String key = best.station().startsWith("$") && !best.station().equals("$fuel")
+                        ? best.station() : best.product();
+                int needed = bag.getOrDefault(key, 0) + best.count();
+                if (marked.getOrDefault(key, 0) < needed) {
+                    var taking = new HashMap<>(marked);
+                    taking.put(key, needed);
+                    marked = Map.copyOf(taking);
+                }
+            }
             Step top = best == null ? null : asStep(best);
             String label = owner != null ? owner.title() : best != null && upgrade != null ? "装备升级" : "";
             boolean sameItems = display != Frame.EMPTY && display.useful().equals(marked);
@@ -592,7 +621,8 @@ public final class Speedrun {
                     .append(" ").append(step.action()).append(" ").append(step.subject()).append(" -> ")
                     .append(step.product()).append(" x").append(step.count()).append(" pinned=").append(s.display.focus())
                     .append(" upgrades=").append(prefersUpgrades(s.runner))
-                    .append(" collectFirst=").append(collectFirst(s.runner));
+                    .append(" collectFirst=").append(collectFirst(s.runner))
+                    .append(" fullCraft=").append(fullCraft(s.runner));
         }
         return msg.toString();
     }

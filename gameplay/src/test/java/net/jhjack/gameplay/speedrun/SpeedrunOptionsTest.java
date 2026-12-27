@@ -3,6 +3,7 @@ package net.jhjack.gameplay.speedrun;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import io.netty.buffer.Unpooled;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -19,6 +20,24 @@ import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
 class SpeedrunOptionsTest {
+    @Test void fullCraftUsesItsOwnBooleanChannel() {
+        assertNotEquals(CollectPreference.TYPE, FullCraftPreference.TYPE);
+        assertNotEquals(UpgradePreference.TYPE, FullCraftPreference.TYPE);
+        var buffer = Unpooled.buffer();
+        try {
+            for (boolean enabled : new boolean[]{true, false}) {
+                var packet = new FullCraftPreference(enabled);
+                assertEquals(FullCraftPreference.TYPE, packet.type());
+                FullCraftPreference.CODEC.encode(buffer, packet);
+                assertEquals(1, buffer.readableBytes());
+                assertEquals(packet, FullCraftPreference.CODEC.decode(buffer));
+                assertFalse(buffer.isReadable());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     private static Frame frame(boolean restricted) {
         var current = new Step(3, "beef", Action.PICK_UP, "beef", "beef", 1, "", true, 1, 2, 5, 42);
         var tile = new Tile(3, "Beef", "beef", 1, List.of(current), List.of());
@@ -66,6 +85,7 @@ class SpeedrunOptionsTest {
         assertTrue(cfg.save(path, logger));
         assertFalse(Files.readString(path).contains("\"upgrades\""));
         assertFalse(Files.readString(path).contains("\"sounds\""));
+        assertFalse(Files.readString(path).contains("\"fullCraft\""));
         assertEquals(cfg.speedrunOptions, GameplayConfig.load(path, logger).speedrunOptions);
     }
 

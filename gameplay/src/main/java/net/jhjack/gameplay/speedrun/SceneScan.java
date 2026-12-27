@@ -27,6 +27,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -36,8 +38,9 @@ import org.jspecify.annotations.Nullable;
 /** Main-thread, nearest-first scan of already loaded chunks. Never ask the generator for data. */
 final class SceneScan {
     static final int RANGE = 14;
+    private static final int HEIGHT = 9;
     private static final Direction[] SIDES = Direction.values();
-    private static final List<BlockPos> OFFSETS = offsets(RANGE, 9);
+    private static final List<BlockPos> OFFSETS = offsets(RANGE, HEIGHT);
     private final Map<String, List<RunPlanner.Point>> points = new HashMap<>();
     // A point keeps the same immutable BlockPos instance through planning. Identity
     // distinguishes two entities even when they stand in the same block.
@@ -47,6 +50,10 @@ final class SceneScan {
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
     private final Map<BlockState, BlockPos> placed = new IdentityHashMap<>();
+    private final List<BlockPos> shulkers = new ArrayList<>();
+    private record ScannedBox(BlockPos pos, ShulkerBoxBlockEntity box, ShulkerStock stock, int tick) {}
+    private final List<ScannedBox> scannedBoxes = new ArrayList<>();
+    private int nextBox, stackBudget = 1024;
     private final PlacedBlocks builds;
     private final ServerLevel level;
     private final BlockPos origin;
@@ -101,6 +108,13 @@ final class SceneScan {
             var chunk = loaded(level, cursor);
             if (chunk == null) continue;
             var state = chunk.getBlockState(cursor);
+            // Same-colour boxes with identical facings can have entirely different
+            // contents. Do this before both state deduplication and placed-block filtering.
+            if (state.getBlock() instanceof ShulkerBoxBlock && shulkers.size() < 32
+                    && level.getWorldBorder().isWithinBounds(cursor)
+                    && chunk.getBlockEntity(cursor, LevelChunk.EntityCreationType.CHECK) instanceof ShulkerBoxBlockEntity box
+                    && ShulkerStock.readable(box) && !box.isEmpty() && exposed(level, cursor, neighbour))
+                shulkers.add(cursor.immutable());
             if (state.isAir() || closest.containsKey(state) || state.getDestroySpeed(level, cursor) < 0
                     || !level.getWorldBorder().isWithinBounds(cursor)) continue;
             if (!exposed(level, cursor, neighbour)) continue;
@@ -109,19 +123,35 @@ final class SceneScan {
                 if (!placed.containsKey(state)) placed.put(state, cursor.immutable());
             } else closest.put(state, cursor.immutable());
         }
-        return index >= OFFSETS.size();
+        if (index < OFFSETS.size()) return false;
+        // Component and nested-bundle checks can be expensive in a storage
+        // room. Share the same tick deadline as the block scan, one box at a time.
+        while (nextBox < shulkers.size() && stackBudget > 0) {
+            if (System.nanoTime() >= deadline) return false;
+            BlockPos pos = shulkers.get(nextBox++);
+            var box = accessibleBox(pos);
+            if (box == null) continue;
+            var stock = new ShulkerStock();
+            stackBudget = stock.read(box, stackBudget);
+            scannedBoxes.add(new ScannedBox(pos, box, stock, level.getServer().getTickCount()));
+        }
+        return true;
     }
 
     void point(String key, BlockPos pos, String subject, Action action, String tool, int yield) {
+        point(key, pos, subject, action, tool, yield, "");
+    }
+
+    private void point(String key, BlockPos pos, String subject, Action action, String tool, int yield, String item) {
         var list = points.computeIfAbsent(key, ignored -> new ArrayList<>());
         for (int i = 0; i < list.size(); i++) {
             var old = list.get(i);
             if (!old.tool().equals(tool) || old.action() != action) continue;
             if (now.distSqr(pos) < now.distSqr(old.pos()))
-                list.set(i, new RunPlanner.Point(pos, subject, action, tool, yield));
+                list.set(i, new RunPlanner.Point(pos, subject, action, tool, yield, item));
             return;
         }
-        list.add(new RunPlanner.Point(pos, subject, action, tool, yield));
+        list.add(new RunPlanner.Point(pos, subject, action, tool, yield, item));
     }
 
     private void remember(String key, BlockPos pos) {
@@ -141,9 +171,36 @@ final class SceneScan {
             return chunk == null || chunk.getBlockState(pos) != entry.getKey() || !exposed(level, pos, neighbour);
         });
         if (survey != null) survey.merge(now, closest);
+        indexShulkers();
         indexBlocks(placed, true);
         indexBlocks(closest, false);
         return finishEntities(player, bag, needsStructures, survey);
+    }
+
+    private @Nullable ShulkerBoxBlockEntity accessibleBox(BlockPos pos) {
+        var chunk = loaded(level, pos);
+        if (chunk == null || !level.getWorldBorder().isWithinBounds(pos)
+                || !(chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK) instanceof ShulkerBoxBlockEntity box)
+                || !ShulkerStock.readable(box) || !exposed(level, pos, neighbour)) return null;
+        var state = chunk.getBlockState(pos);
+        if (!(state.getBlock() instanceof ShulkerBoxBlock)) return null;
+        var facing = state.getValue(ShulkerBoxBlock.FACING);
+        if (box.isClosed() && (loaded(level, pos.relative(facing)) == null
+                || !level.noCollision(ShulkerStock.lid(pos, facing)))) return null;
+        return box;
+    }
+
+    private void indexShulkers() {
+        for (var entry : scannedBoxes) {
+            var pos = entry.pos;
+            if (now.distSqr(pos) > RANGE * RANGE || Math.abs(now.getY() - pos.getY()) > HEIGHT) continue;
+            // Earlier slices may be stale. Never issue a TAKE for a replaced,
+            // moved or emptied box. Changed boxes return on the next scan.
+            if (entry.tick != level.getServer().getTickCount() && (accessibleBox(pos) != entry.box
+                    || !entry.stock.current(entry.box))) continue;
+            String source = RunItems.block(entry.box.getBlockState().getBlock());
+            entry.stock.offer((key, item, count) -> point(key, pos, source, Action.TAKE, "", count, item));
+        }
     }
 
     private void indexBlocks(Map<BlockState, BlockPos> states, boolean built) {

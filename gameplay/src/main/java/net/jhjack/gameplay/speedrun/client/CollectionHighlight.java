@@ -49,6 +49,7 @@ public final class CollectionHighlight {
         if (!step.located() || step.subject().startsWith("!")) return false;
         return isCollection(step) || switch (step.action()) {
             case STRIP, WAX, SCRAPE, GROW, SHEAR, FILL, USE -> true;
+            case TAKE -> step.subject().endsWith("shulker_box");
             default -> false;
         };
     }

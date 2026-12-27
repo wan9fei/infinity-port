@@ -15,6 +15,11 @@ public final class StoredItems {
         visit(stack, visitor, 0, 512);
     }
 
+    // A scan through many container slots shares a single recursion budget.
+    static int each(ItemStack stack, Consumer<ItemStack> visitor, int remaining) {
+        return visit(stack, visitor, 0, remaining);
+    }
+
     private static int visit(ItemStack stack, Consumer<ItemStack> visitor, int depth, int remaining) {
         if (stack.isEmpty() || remaining <= 0) return remaining;
         visitor.accept(stack);

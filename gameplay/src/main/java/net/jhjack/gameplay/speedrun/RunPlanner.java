@@ -32,7 +32,12 @@ public final class RunPlanner {
             return this;
         }
     }
-    public record Point(BlockPos pos, String source, Action action, String tool, int yield) {}
+    public record Point(BlockPos pos, String source, Action action, String tool, int yield, String contents) {
+        public Point(BlockPos pos, String source, Action action, String tool, int yield) {
+            this(pos, source, action, tool, yield, "");
+        }
+        String product(String requested) { return contents.isEmpty() ? requested : contents; }
+    }
     public record Material(String source, String tool) {}
     public record View(Map<String, Integer> bag, Map<String, List<Point>> nearby,
                        Map<String, BlockPos> blocks, BlockPos origin, Map<String, List<Material>> terrain,
@@ -56,9 +61,15 @@ public final class RunPlanner {
         public @Nullable Hint best() { return choices.isEmpty() ? null : choices.getFirst(); }
     }
     private record Demand(String key, int required, String target, int cost, int depth, boolean dyed,
-                          @Nullable Rule parent, int parentBatches) {
+                          @Nullable Rule parent, int parentBatches, int quota) {
         Demand(String key, int required, String target, int cost, int depth) {
-            this(key, required, target, cost, depth, false, null, 0);
+            this(key, required, target, cost, depth, false, null, 0, 0);
+        }
+
+        // Only follow material conversions. A pick for exposed ore, bonemeal for
+        // a plant or equipment for a progress goal is useful before the full haul.
+        int through(@Nullable Rule recipe) {
+            return recipe != null && (recipe.action() == Action.CRAFT || recipe.action() == Action.CUT) ? quota : 0;
         }
     }
     private record Move(Action action, String subject, String product) {}
@@ -73,6 +84,8 @@ public final class RunPlanner {
             .thenComparingInt(Demand::depth).thenComparing(Demand::key));
     private final Map<String, Demand> costs = new HashMap<>();
     private final boolean collectFirst;
+    private final boolean fullCraft;
+    private boolean woodForCard;
     private boolean lastTarget;
     private int slot, visits;
 
@@ -81,7 +94,12 @@ public final class RunPlanner {
     }
 
     public RunPlanner(Routes routes, View view, boolean collectFirst) {
+        this(routes, view, collectFirst, true);
+    }
+
+    public RunPlanner(Routes routes, View view, boolean collectFirst, boolean fullCraft) {
         this.collectFirst = collectFirst;
+        this.fullCraft = fullCraft;
         this.routes = routes;
         this.view = view;
         this.materials = new UsefulMaterials(routes, view);
@@ -118,7 +136,9 @@ public final class RunPlanner {
         slot = goal.slot();
         lastTarget = slot > 0 && goal.remaining() == 1;
         for (Target target : goal.targets()) {
-            enqueue(target.item(), Math.clamp(target.count(), 1, 65536), target.item(), 0, 0);
+            int count = Math.clamp(target.count(), 1, 65536);
+            boolean item = slot > 0 && !target.item().startsWith("^") && !target.item().startsWith("!");
+            enqueue(target.item(), count, target.item(), 0, 0, false, null, 0, item ? count : 0);
         }
         while (!queue.isEmpty() && visits < MAX_VISITS) {
             var next = queue.remove();
@@ -145,18 +165,18 @@ public final class RunPlanner {
     }
 
     private void enqueue(String key, int required, String target, int cost, int depth) {
-        enqueue(key, required, target, cost, depth, false, null, 0);
+        enqueue(key, required, target, cost, depth, false, null, 0, 0);
     }
 
     private void enqueue(String key, int required, String target, int cost, int depth, boolean dyed,
-                         @Nullable Rule parent, int parentBatches) {
+                         @Nullable Rule parent, int parentBatches, int quota) {
         if (key.isEmpty() || depth > MAX_DEPTH || queue.size() >= MAX_QUEUE
                 || view.count(key) >= required) return;
         var old = costs.get(key);
         // Equally short paths can have different quantities (dye six wool vs. dye stairs).
         // Prefer the path that credits the runner's other colours, regardless of recipe order.
         if (old != null && (old.cost < cost || old.cost == cost && old.required <= required)) return;
-        var next = new Demand(key, required, target, cost, depth, dyed, parent, parentBatches);
+        var next = new Demand(key, required, target, cost, depth, dyed, parent, parentBatches, quota);
         costs.put(key, next);
         queue.add(next);
     }
@@ -207,7 +227,8 @@ public final class RunPlanner {
         int amount = Math.min(missing, most);
         materials.recipe(best, amount, true, true, false, d.depth);
         int output = Math.ceilDiv(amount, best.yield()) * best.yield();
-        if (!canUseExchange(d, output, total)) return 0;
+        if (!canUseExchange(d, output, total) || !recommend(d, best, output / best.yield(),
+                best.inputs().getFirst().options().getFirst())) return 0;
         suggest(d, Action.CRAFT, best.inputs().getFirst().options().getFirst(), d.key, output,
                 best.station(), view.blocks.get(best.station()), 3 + best.penalty());
         return 0;
@@ -243,7 +264,7 @@ public final class RunPlanner {
             if (need > 0) return false;
         }
         if (view.station(d.parent.station())) return true;
-        enqueue(d.parent.station(), 1, d.target, d.cost + 4, d.depth);
+        enqueue(d.parent.station(), 1, d.target, d.cost + 4, d.depth, false, null, 0, d.through(d.parent));
         return false;
     }
 
@@ -299,7 +320,8 @@ public final class RunPlanner {
             int n = point.action == Action.PICK_UP || point.action == Action.TAKE ? Math.min(missing, point.yield)
                     : Math.ceilDiv(missing, Math.max(1, point.yield));
             boolean uncertain = point.action == Action.HUNT;
-            suggest(d, point.action, point.source, d.key, n, point.tool, point.pos, uncertain ? 42 : 0);
+            String tool = point.action == Action.TAKE && d.key.startsWith("$") ? d.key : point.tool;
+            suggest(d, point.action, point.source, point.product(d.key), n, tool, point.pos, uncertain ? 42 : 0);
             if (!uncertain) direct = true;
         }
         if (direct || pending >= missing) return;
@@ -558,6 +580,12 @@ public final class RunPlanner {
 
     private void prepare(Demand d, String key, int cost) {
         if (view.has(key)) return;
+        // A usable tool already in a box may be better than the minimum
+        // tier we would otherwise craft, e.g. diamond instead of iron.
+        if (key.startsWith("$") && view.sources(key).stream().anyMatch(p -> p.action == Action.TAKE)) {
+            enqueue(key, 1, d.target, d.cost + cost, d.depth + 1);
+            return;
+        }
         // Silk is optional for products such as glass panes. Do not chase a
         // dynamic book's components solely to avoid crafting or smelting them.
         if (key.startsWith(SILK) && !view.has(SILK_BOOK)) {
@@ -603,10 +631,27 @@ public final class RunPlanner {
         return false;
     }
 
+    private boolean recommend(Demand d, Rule rule, int batches, String subject) {
+        if (d.through(rule) == 0) return true;
+        if (d.key.equals("stick") || d.key.endsWith("_planks") || subject.endsWith("_planks"))
+            woodForCard = true;
+        if (!fullCraft) return true;
+        if (d.key.equals(d.target) && batches * rule.yield() + view.count(d.target) >= d.quota
+                && (rule.action() == Action.CUT || distinctStock(rule, batches))) return true;
+        return new CraftStock(routes, view).covers(rule, batches, subject, d.target, d.quota);
+    }
+
     private void expand(Demand d, Rule rule, int missing) {
         if (redundantInput(d, rule)) return;
         Input base = rule.inputs().getFirst();
         String sourceKey = base.options().getFirst();
+        // Stone -> cobblestone -> stone cannot increase either stock. Do not
+        // start crafting a furnace/cutter just to unlock the return trip.
+        if (d.parent != null && (rule.action() == Action.COOK || rule.action() == Action.CUT)
+                && (d.parent.action() == Action.COOK || d.parent.action() == Action.CUT)
+                && base.options().size() == 1 && sourceKey.equals(d.parent.result())
+                && (long) rule.yield() * d.parent.yield() <= (long) base.count() * d.parent.inputs().getFirst().count())
+            return;
         boolean exchange = routes.exchange(rule);
         if (exchange && d.parent != null && d.parent.result().equals(sourceKey)) return;
         if (rule.action() == Action.CRAFT && view.station("stonecutter") && routes.alternativeToCut(rule)) return;
@@ -634,7 +679,7 @@ public final class RunPlanner {
             if (d.dyed) return;
             variants = finishedVariants(rule);
             if (variants != null && variants.options().stream().noneMatch(this::availableVariant)) return;
-            d = new Demand(d.key, d.required, d.target, d.cost, d.depth, true, d.parent, d.parentBatches);
+            d = new Demand(d.key, d.required, d.target, d.cost, d.depth, true, d.parent, d.parentBatches, d.quota);
         }
         int canMake = batches;
         int largestCut = 0;
@@ -686,7 +731,8 @@ public final class RunPlanner {
             if (input == variants) {
                 for (String option : input.options()) {
                     if (availableVariant(option))
-                        enqueue(option, quantity + view.count(option), d.target, d.cost + edge, d.depth + 1, true, rule, batches);
+                        enqueue(option, quantity + view.count(option), d.target, d.cost + edge, d.depth + 1,
+                                true, rule, batches, d.through(rule));
                 }
             } else expandInput(d, input, quantity, edge, rule, batches);
         }
@@ -712,7 +758,8 @@ public final class RunPlanner {
             ready = false;
         }
         if (!view.station(station)) {
-            if (ready || anyMaterial) enqueue(station, 1, d.target, d.cost + penalty + 18, d.depth + 1);
+            if (ready || anyMaterial) enqueue(station, 1, d.target, d.cost + penalty + 18, d.depth + 1,
+                    false, null, 0, d.through(rule));
             if (anyMaterial && rule.action() == Action.COOK)
                 suggest(d, Action.PREPARE, subject, d.key, Math.max(1, canMake), station, null, 42 + penalty);
             if (firstShort.isEmpty()) firstShort = station;
@@ -720,6 +767,7 @@ public final class RunPlanner {
         }
         materials.recipe(rule, missing, ready, anyMaterial, local, d.depth);
         if (ready) {
+            if (!recommend(d, rule, canMake, subject)) return;
             BlockPos poi = source != null ? source : view.blocks.get(station);
             int output = canMake * rule.yield();
             // Keep a small batch selectable, but prefer gathering the missing inputs
@@ -753,12 +801,16 @@ public final class RunPlanner {
             // A real drop is always preferable. Don't expand a multi-step potion chain
             // when a nearby player kill can already supply the exact projectile.
             Point pickup = null;
+            String projectile = "";
             for (String arrow : options) for (Point point : view.sources(arrow)) {
-                if (point.action == Action.PICK_UP && (pickup == null || view.distance(point.pos) < view.distance(pickup.pos)))
+                if ((point.action == Action.PICK_UP || point.action == Action.TAKE)
+                        && (pickup == null || view.distance(point.pos) < view.distance(pickup.pos))) {
                     pickup = point;
+                    projectile = arrow;
+                }
             }
             if (pickup != null) {
-                suggest(d, Action.PICK_UP, pickup.source, pickup.source, 1, "", pickup.pos, 0);
+                suggest(d, pickup.action, pickup.source, projectile, 1, "", pickup.pos, 0);
                 return;
             }
             String variant = ProgressRoutes.craftVariant(view);
@@ -778,11 +830,13 @@ public final class RunPlanner {
         if (options.size() == 1) {
             String key = options.getFirst();
             if (key.startsWith("$")) prepare(d, key, edge);
-            else enqueue(key, missing + view.count(key), d.target, d.cost + edge, d.depth + 1, d.dyed, parent, batches);
+            else enqueue(key, missing + view.count(key), d.target, d.cost + edge, d.depth + 1,
+                    d.dyed, parent, batches, d.through(parent));
             return;
         }
+        List<IngredientChoice.Supply> supplies = List.of();
         if (parent != null && parent.action() == Action.CRAFT) {
-            var supplies = IngredientChoice.conversions(routes, view, options, Map.of(), missing);
+            supplies = IngredientChoice.conversions(routes, view, options, Map.of(), missing);
             int left = missing;
             for (var supply : supplies) left -= supply.quantity();
             if (left == 0) {
@@ -790,7 +844,7 @@ public final class RunPlanner {
                 for (var supply : supplies) {
                     String key = supply.rule().result();
                     enqueue(key, view.count(key) + supply.quantity(), d.target, d.cost + edge + rank++,
-                            d.depth + 1, d.dyed, parent, batches);
+                            d.depth + 1, d.dyed, parent, batches, d.through(parent));
                 }
                 return;
             }
@@ -800,7 +854,15 @@ public final class RunPlanner {
         for (String option : options) {
             if (option.equals(d.key)) continue;
             if (!view.sources(option).isEmpty() || view.terrain.containsKey(option) || hasShortRoute(option)) {
-                enqueue(option, missing + view.count(option), d.target, d.cost + edge, d.depth + 1, d.dyed, parent, batches);
+                // Already held logs of another species reduce the plank deficit.
+                // A conversion of this species is credited inside its own recipe,
+                // unless there is a direct source (e.g. boards inside a placed box).
+                int needed = missing;
+                for (var supply : supplies)
+                    if (!supply.rule().result().equals(option) || view.sources(option).stream().anyMatch(
+                            p -> p.action != Action.HUNT && view.has(p.tool))) needed -= supply.quantity();
+                enqueue(option, needed + view.count(option), d.target, d.cost + edge, d.depth + 1,
+                        d.dyed, parent, batches, d.through(parent));
             }
         }
     }
@@ -878,6 +940,8 @@ public final class RunPlanner {
     /** Universal opening only supplements card actions. Direct goals always beat tool setup. */
     public @Nullable Hint starter() {
         if (view.has("$pick0")) return null;
+        for (Point pick : view.sources("$pick0"))
+            if (pick.action == Action.TAKE) return opening(pick, 1);
         if (view.count("$planks") >= 4 && !view.station("crafting_table"))
             return opening(Action.CRAFT, "$planks", "crafting_table", 1, null);
         if (view.station("crafting_table") && view.count("$planks") >= 3 && view.count("stick") >= 2)
@@ -895,11 +959,10 @@ public final class RunPlanner {
                 .min(Comparator.comparingDouble(p -> view.distance(p.pos))).orElse(null);
         int missing = (view.station("crafting_table") ? 0 : 4) + (view.count("stick") >= 2 ? 0 : 2)
                 + 3 - view.count("$planks");
-        if (source != null) return opening(source.action, source.source(), source.source(),
-                Math.max(1, Math.ceilDiv(missing, 4)), source.pos);
+        if (source != null) return opening(source, Math.max(1, Math.ceilDiv(missing, 4)));
         var plank = view.sources("$planks").stream().filter(p -> view.has(p.tool))
                 .min(Comparator.comparingDouble(p -> view.distance(p.pos))).orElse(null);
-        if (plank != null) return opening(plank.action, plank.source(), plank.source(), Math.max(1, missing), plank.pos);
+        if (plank != null) return opening(plank, Math.max(1, missing));
         for (String kind : List.of("$log", "$planks")) {
             for (var material : view.terrain.getOrDefault(kind, List.of())) {
                 if (view.has(material.tool()))
@@ -909,6 +972,11 @@ public final class RunPlanner {
         }
         return new Hint(0, "wooden_pickaxe", Action.FIND, "$log", "$log",
                 Math.max(1, Math.ceilDiv(missing, 4)), "", null, 550, 0);
+    }
+
+    private Hint opening(Point point, int count) {
+        int available = point.action == Action.TAKE ? Math.min(count, point.yield) : count;
+        return opening(point.action, point.source, point.product(point.source), available, point.pos);
     }
 
     private String plankFor(String key) {
@@ -921,8 +989,11 @@ public final class RunPlanner {
         return null;
     }
 
-    private Hint opening(Action action, String source, String output, int n, @Nullable BlockPos pos) {
-        String station = output.equals("wooden_pickaxe") ? "crafting_table" : "";
+    private @Nullable Hint opening(Action action, String source, String output, int n, @Nullable BlockPos pos) {
+        // Don't split one log or build a table out of boards reserved for
+        // a card. Its own suggestion knows the batch size and any shortage.
+        if (action == Action.CRAFT && woodForCard) return null;
+        String station = action == Action.CRAFT && output.equals("wooden_pickaxe") ? "crafting_table" : "";
         return new Hint(0, "wooden_pickaxe", action, source, output, n, station, pos,
                 action == Action.CRAFT ? 16 : 35, 0);
     }

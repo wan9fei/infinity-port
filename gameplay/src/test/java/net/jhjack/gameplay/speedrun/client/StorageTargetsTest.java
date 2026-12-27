@@ -2,9 +2,8 @@ package net.jhjack.gameplay.speedrun.client;
 
 import java.util.List;
 import java.util.Map;
-import net.minecraft.SharedConstants;
+import net.jhjack.gameplay.VanillaTestItems;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
@@ -17,8 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StorageTargetsTest {
     @BeforeAll static void bootstrap() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        VanillaTestItems.bootstrap();
     }
 
     private static ItemStack bundle(int wool) {

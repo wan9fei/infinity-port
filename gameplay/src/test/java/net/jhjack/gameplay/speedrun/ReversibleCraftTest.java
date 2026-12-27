@@ -147,7 +147,9 @@ final class ReversibleCraftTest {
         routes.add("oak_hanging_sign", 6, CRAFT, "crafting_table", 0, of("iron_chain", 2), of("stripped_oak_log", 6));
         bag.putAll(Map.of("iron_ingot", 7, "iron_nugget", 9, "iron_block", 4, "stripped_oak_log", 6));
         var shortOnBlocks = plan("anvil", 2, true);
-        expect(shortOnBlocks, CRAFT, "anvil", 1);
+        noCraft(shortOnBlocks);
+        var partial = new RunPlanner(routes, new View(bag, nearby, Map.of(), BlockPos.ZERO), true, false);
+        expect(partial.plan(new Goal(4, "", "", List.of(new Target("anvil", 2)), 1)), CRAFT, "anvil", 1);
         assertTrue(shortOnBlocks.choices().stream().noneMatch(h -> h.product().equals("iron_ingot")));
         expect(plan("oak_hanging_sign", 1, true), CRAFT, "iron_chain", 2);
         bag.put("iron_block", 6);

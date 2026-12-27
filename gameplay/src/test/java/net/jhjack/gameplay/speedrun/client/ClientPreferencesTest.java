@@ -37,4 +37,36 @@ class ClientPreferencesTest {
         Files.writeString(file, "{\"upgrades\":true}");
         assertEquals(new Values(false, true), ClientPreferences.read(file));
     }
+
+    @Test void fullCraftDefaultsOnAndPersistsIndependentlyOfCollectionPriority(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("client.json");
+        assertTrue(ClientPreferences.read(file).fullCraft());
+        Files.writeString(file, "{\"sounds\":true,\"upgrades\":true,\"collectFirst\":false}");
+        assertEquals(new Values(true, true, false, true), ClientPreferences.read(file));
+        Files.writeString(file, "{\"fullCraft\":null}");
+        assertTrue(ClientPreferences.read(file).fullCraft());
+        for (boolean first : new boolean[]{true, false}) {
+            for (boolean full : new boolean[]{true, false}) {
+                var expected = new Values(true, false, first, full);
+                ClientPreferences.write(file, expected);
+                assertEquals(expected, ClientPreferences.read(file));
+            }
+        }
+    }
+
+    @Test void fourSettingRowsFitAboveTheFooterAtSmallGuiSizes() {
+        for (int height : new int[]{200, 240, 241, 270, 360, 1080}) {
+            var layout = SpeedSettingsScreen.Layout.fit(height, 4);
+            assertTrue(layout.top() >= 5);
+            assertTrue(layout.bottom() + 4 <= height);
+            int edge = layout.top() + 20;
+            for (int i = 0; i < 4; ++i) {
+                assertTrue(layout.rowY(i) >= edge + 4);
+                edge = layout.rowY(i) + layout.rowHeight();
+                assertTrue(layout.switchY(i) >= layout.rowY(i));
+                assertTrue(layout.switchY(i) + 20 <= edge);
+            }
+            assertTrue(edge < layout.bottom() - 40);
+        }
+    }
 }

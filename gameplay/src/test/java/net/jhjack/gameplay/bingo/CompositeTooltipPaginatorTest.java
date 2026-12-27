@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
 import java.util.List;
+import net.jhjack.gameplay.VanillaTestItems;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -55,11 +56,7 @@ class CompositeTooltipPaginatorTest {
     }
 
     @Test void categoryNamesPreserveDistinctLocalizedSubtypes() {
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
-        net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_INITIALIZERS
-                .build(net.minecraft.data.registries.VanillaRegistries.createWorldLookup())
-                .forEach(components -> components.apply());
+        VanillaTestItems.bootstrap();
         var cat = Items.MUSIC_DISC_CAT.getDefaultInstance();
         var thirteen = Items.MUSIC_DISC_13.getDefaultInstance();
         String song = roundTrip(CompositeCardLore.itemName(cat)).getString();

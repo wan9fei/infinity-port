@@ -108,7 +108,8 @@ public final class SpeedText {
                     || s.target().startsWith("^") || s.target().startsWith("!") ? "" : " → " + name(s.target()));
             case MINE -> "挖掘" + source + n;
             case CRAFT -> "合成" + product + n;
-            case TAKE -> "从" + source + "取出" + product + n;
+            case TAKE -> (s.located() && s.subject().endsWith("shulker_box") ? "从附近" : "从")
+                    + source + "取出" + product + n;
             case SMELTING -> source + "正在烧炼" + product + n;
             case REFUEL -> "给" + source + "添加燃料 · " + product;
             case COOK -> "烧炼" + source + " → " + product + n;
@@ -151,16 +152,20 @@ public final class SpeedText {
     public static String position(Step s) { return s.x() + "  " + s.y() + "  " + s.z(); }
 
     public static String detail(Step s) {
-        String tool = name(s.station());
+        // A placed box is already usable. A capability in station (e.g. the
+        // minimum pick tier) describes the contents, not a tool for opening it.
+        if (s.action() == Routes.Action.TAKE && s.subject().endsWith("shulker_box"))
+            return s.located() ? position(s) + " · 打开附近潜影盒" : "放置潜影盒并取出材料";
         if (s.action() == Routes.Action.PROGRESS)
             return s.located() ? position(s) + " · " + name(s.subject()) : "按卡面条件尝试";
+        String tool = name(s.station());
         if (s.located()) return position(s) + (tool.isEmpty() ? "" : " · " + tool);
         return switch (s.action()) {
             case GROW -> "先放置，再催熟 · 概率获得";
             case CRAFT -> tool.isBlank() ? "背包合成" : "先放置" + tool;
             case COOK, CUT, SMITH, ENCHANT, BREW -> "先放置" + tool;
             case STRIP, WAX, SCRAPE -> "先放置" + name(s.subject());
-            case TAKE -> s.subject().endsWith("shulker_box") ? "放置潜影盒并取出材料" : "从收纳袋取出材料";
+            case TAKE -> "从收纳袋取出材料";
             case EXPLORE -> "本维度地形候选 · 未定位";
             case FIND -> "附近尚未发现可直接获取的来源";
             case PREPARE -> tool.isBlank() ? "还缺少材料" : "需要" + tool + (tool.endsWith("炉") ? "和燃料" : "");

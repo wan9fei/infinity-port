@@ -20,10 +20,11 @@ final class ClientPreferences {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Values DEFAULTS = new Values(false, false);
     private static Values values = DEFAULTS;
-    private static boolean pendingUpgrade = true, pendingCollect = true;
+    private static boolean pendingUpgrade = true, pendingCollect = true, pendingFullCraft = true;
 
-    record Values(boolean sounds, boolean upgrades, boolean collectFirst) {
+    record Values(boolean sounds, boolean upgrades, boolean collectFirst, boolean fullCraft) {
         Values(boolean sounds, boolean upgrades) { this(sounds, upgrades, true); }
+        Values(boolean sounds, boolean upgrades, boolean collectFirst) { this(sounds, upgrades, collectFirst, true); }
     }
     private ClientPreferences() {}
 
@@ -35,9 +36,11 @@ final class ClientPreferences {
         if (Files.notExists(file)) return DEFAULTS;
         var json = JSON.fromJson(Files.readString(file), JsonObject.class);
         if (json == null) return DEFAULTS;
-        // Preserve the previous behaviour when loading a 0.1.27 configuration.
+        // Missing booleans normally deserialize to false, but both route controls default to on.
         if (!json.has("collectFirst") || json.get("collectFirst").isJsonNull())
             json.addProperty("collectFirst", true);
+        if (!json.has("fullCraft") || json.get("fullCraft").isJsonNull())
+            json.addProperty("fullCraft", true);
         return JSON.fromJson(json, Values.class);
     }
 
@@ -77,6 +80,7 @@ final class ClientPreferences {
         }
         if (next.upgrades() != values.upgrades()) pendingUpgrade = true;
         if (next.collectFirst() != values.collectFirst()) pendingCollect = true;
+        if (next.fullCraft() != values.fullCraft()) pendingFullCraft = true;
         values = next;
         return true;
     }
@@ -84,9 +88,11 @@ final class ClientPreferences {
     static boolean sounds() { return values.sounds(); }
     static boolean upgrades() { return values.upgrades(); }
     static boolean collectFirst() { return values.collectFirst(); }
-    static boolean setSounds(boolean on) { return save(new Values(on, upgrades(), collectFirst())); }
-    static boolean setUpgrades(boolean on) { return save(new Values(sounds(), on, collectFirst())); }
-    static boolean setCollectFirst(boolean on) { return save(new Values(sounds(), upgrades(), on)); }
+    static boolean fullCraft() { return values.fullCraft(); }
+    static boolean setSounds(boolean on) { return save(new Values(on, upgrades(), collectFirst(), fullCraft())); }
+    static boolean setUpgrades(boolean on) { return save(new Values(sounds(), on, collectFirst(), fullCraft())); }
+    static boolean setCollectFirst(boolean on) { return save(new Values(sounds(), upgrades(), on, fullCraft())); }
+    static boolean setFullCraft(boolean on) { return save(new Values(sounds(), upgrades(), collectFirst(), on)); }
 
     static boolean connected() {
         var mc = Minecraft.getInstance();
@@ -101,7 +107,11 @@ final class ClientPreferences {
         return connected() && ClientPlayNetworking.canSend(SpeedWire.CollectPreference.TYPE);
     }
 
-    static void resetConnection() { pendingUpgrade = pendingCollect = true; }
+    static boolean serverSupportsFullCraft() {
+        return connected() && ClientPlayNetworking.canSend(SpeedWire.FullCraftPreference.TYPE);
+    }
+
+    static void resetConnection() { pendingUpgrade = pendingCollect = pendingFullCraft = true; }
 
     static void sync() {
         // Wait for Fabric's channel advertisement. Old servers never receive unknown packets.
@@ -112,6 +122,10 @@ final class ClientPreferences {
         if (pendingCollect && serverSupportsCollectFirst()) {
             ClientPlayNetworking.send(new SpeedWire.CollectPreference(collectFirst()));
             pendingCollect = false;
+        }
+        if (pendingFullCraft && serverSupportsFullCraft()) {
+            ClientPlayNetworking.send(new SpeedWire.FullCraftPreference(fullCraft()));
+            pendingFullCraft = false;
         }
     }
 }

@@ -187,7 +187,10 @@ final class RunPlannerTest {
         book.add("bone_meal", 9, CRAFT, "", 0, one("bone_block"));
         book.add("lime_dye", 1, COOK, "furnace", 0, one("sea_pickle"));
         bag.putAll(Map.of("blue_wool",5,"orange_wool",1,"green_dye",1,"bone_block",1));
-        first("lime_wool_stairs", CRAFT, "bone_meal");
+        // Only two of six dyes and no table: defer the intermediate conversion.
+        assertTrue(route("lime_wool_stairs").choices().stream().noneMatch(h -> h.action() == CRAFT));
+        var partial = new RunPlanner(book, new View(bag, points, blocks, BlockPos.ZERO), true, false);
+        assertEquals("bone_meal", partial.plan(goal(4, "lime_wool_stairs", 1)).best().product());
         assertFalse(route("lime_wool_stairs").choices().stream().anyMatch(h -> h.product().equals("green_wool")));
         bag.remove("green_dye");
         bag.put("lime_dye",2);
@@ -196,6 +199,7 @@ final class RunPlannerTest {
         bag.putAll(Map.of("sea_pickle",4,"furnace",1,"$fuel",1));
         first("lime_wool_stairs", COOK, "lime_dye");
         bag.put("lime_dye",6);
+        blocks.put("crafting_table", pos(1));
         assertEquals(6, first("lime_wool_stairs", CRAFT, "lime_wool").count());
     }
 
@@ -232,7 +236,10 @@ final class RunPlannerTest {
     @Test void partialBatchDoesNotOverstateAvailableResult() {
         bag.put("oak_log", 1);
         book.add("oak_planks", 4, CRAFT, "", 0, one("oak_log"));
-        var best = planner().plan(new Goal(1, "", "", List.of(new Target("oak_planks", 16)), 1)).best();
+        var target = goal(1, "oak_planks", 16);
+        assertNull(planner().plan(target).best());
+        var partial = new RunPlanner(book, new View(bag, points, blocks, BlockPos.ZERO), true, false);
+        var best = partial.plan(target).best();
         assertEquals(4, best.count());
         assertEquals(CRAFT, best.action());
     }

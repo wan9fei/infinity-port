@@ -116,12 +116,22 @@ public final class SpeedWire {
         @Override public Type<CollectPreference> type() { return TYPE; }
     }
 
+    public record FullCraftPreference(boolean fullCraft) implements CustomPacketPayload {
+        public static final Type<FullCraftPreference> TYPE = new Type<>(id("guide_full_craft_v1"));
+        static final StreamCodec<ByteBuf, FullCraftPreference> CODEC =
+                ByteBufCodecs.BOOL.map(FullCraftPreference::new, FullCraftPreference::fullCraft);
+        @Override public Type<FullCraftPreference> type() { return TYPE; }
+    }
+
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE, State.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Enhanced.TYPE, Enhanced.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Pick.TYPE, Pick.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(UpgradePreference.TYPE, UpgradePreference.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CollectPreference.TYPE, CollectPreference.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(FullCraftPreference.TYPE, FullCraftPreference.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(FullCraftPreference.TYPE,
+                (packet, ctx) -> Speedrun.setFullCraft(ctx.player(), packet.fullCraft()));
         ServerPlayNetworking.registerGlobalReceiver(CollectPreference.TYPE,
                 (packet, ctx) -> Speedrun.setCollectFirst(ctx.player(), packet.collectFirst()));
         ServerPlayNetworking.registerGlobalReceiver(UpgradePreference.TYPE,
