@@ -20,6 +20,7 @@ public final class RunPlanner {
     public static final int MAX_DEPTH = 10, MAX_VISITS = 160, MAX_QUEUE = 360;
     public static final int MAX_PER_TILE = 6;
     private static final int FURNACE_PRIORITY = 700, SEARCH_PRIORITY = 1300;
+    private static final int GATHER_BONUS = 18, NEARBY_FINISH_RANGE = 4;
     public record Target(String item, int count) {}
     public record Goal(int slot, String title, String icon, List<Target> targets, int remaining) {
         public Goal { targets = List.copyOf(targets); }
@@ -56,7 +57,12 @@ public final class RunPlanner {
         double distance(BlockPos pos) { return pos == null ? 0 : origin.distSqr(pos); }
     }
     public record Hint(int slot, String target, Action action, String subject, String product, int count,
-                       String station, @Nullable BlockPos pos, int cost, int depth) {}
+                       String station, @Nullable BlockPos pos, int cost, int depth, boolean finishesRecipe) {
+        public Hint(int slot, String target, Action action, String subject, String product, int count,
+                    String station, @Nullable BlockPos pos, int cost, int depth) {
+            this(slot, target, action, subject, product, count, station, pos, cost, depth, false);
+        }
+    }
     public record Plan(List<Hint> choices, int visits) {
         public @Nullable Hint best() { return choices.isEmpty() ? null : choices.getFirst(); }
     }
@@ -114,7 +120,8 @@ public final class RunPlanner {
     private int priority(Hint hint) {
         int cost = hint.cost();
         return switch (hint.action()) {
-            case COLLECT, MINE, PICK_UP, TAKE -> hint.depth() <= 3 && !view.has(hint.product()) ? cost - 18 : cost;
+            case COLLECT, MINE, PICK_UP, TAKE -> hint.finishesRecipe() || hint.depth() <= 3 && !view.has(hint.product())
+                    ? cost - GATHER_BONUS : cost;
             case REFUEL, COOK, SMELTING -> FURNACE_PRIORITY + cost;
             case FIND, EXPLORE, PREPARE -> SEARCH_PRIORITY + cost;
             case PROGRESS -> hint.pos() == null || cost >= 300 ? SEARCH_PRIORITY + cost : cost;
@@ -201,7 +208,7 @@ public final class RunPlanner {
             var next = queue.remove();
             if (next != costs.get(next.key)) continue;
             visits++;
-            visit(next);
+            visit(next, goal);
         }
         var sorted = hints.values().stream().sorted(order).toList();
         // If a particular goal can be performed now, hide its detours. Keep alternatives
@@ -245,9 +252,12 @@ public final class RunPlanner {
 
     private void suggest(Demand d, Action action, String subject, String product, int count,
                          String station, @Nullable BlockPos pos, int extra) {
-        var move = new Move(action, subject, product);
-        var hint = new Hint(slot, d.target, action, subject, product, Math.max(1, count), station,
-                pos, d.cost + extra, d.depth);
+        offer(d, new Hint(slot, d.target, action, subject, product, Math.max(1, count), station,
+                pos, d.cost + extra, d.depth));
+    }
+
+    private void offer(Demand d, Hint hint) {
+        var move = new Move(hint.action, hint.subject, hint.product);
         Hint old = hints.get(move);
         if (old == null || order.compare(hint, old) < 0) {
             hints.put(move, hint);
@@ -352,7 +362,45 @@ public final class RunPlanner {
         return false;
     }
 
-    private void visit(Demand d) {
+    // A some-of tile can award the slab first and then the block made from
+    // those same slabs. The direct demand wins queue deduplication. Extend
+    // only its gathering hint, never the quantity needed to earn that item.
+    private int withFollowUp(Goal goal, Demand d, int missing) {
+        if (d.depth != 0 || goal.remaining() < 2 || goal.remaining() >= goal.targets().size()
+                || view.sources(d.key).isEmpty()) return missing;
+        int best = Integer.MAX_VALUE;
+        for (Target other : goal.targets()) {
+            int left = other.count() - view.count(other.item());
+            if (left <= 0 || other.item().equals(d.key) || !view.sources(other.item()).isEmpty()) continue;
+            for (Rule rule : routes.forItem(other.item())) {
+                if (rule.action() != Action.CRAFT && rule.action() != Action.CUT || !view.station(rule.station())) continue;
+                int batches = Math.ceilDiv(left, rule.yield());
+                for (Input input : rule.inputs()) {
+                    if (input.reusable() || !input.options().contains(d.key)) continue;
+                    int extra = input.count() * batches;
+                    for (String option : input.options()) extra -= view.count(option);
+                    if (extra > missing && extra < best && distinctStock(rule, batches, d.key, extra))
+                        best = extra;
+                }
+            }
+        }
+        return best == Integer.MAX_VALUE ? missing : best;
+    }
+
+    // Give the last nearby pickup for an immediately executable final recipe
+    // the same bonus as a new ingredient. Never credit this stock to the bag.
+    private boolean completesRecipe(Demand d, Point point, int missing) {
+        Rule rule = d.parent;
+        return d.depth == 1 && rule != null && rule.result().equals(d.target)
+                && (rule.action() == Action.CRAFT || rule.action() == Action.CUT)
+                && view.has(d.key) && point.product(d.key).equals(d.key)
+                && point.yield >= missing && view.distance(point.pos) <= NEARBY_FINISH_RANGE * NEARBY_FINISH_RANGE
+                && view.station(rule.station()) && d.batch != null && d.batch.item().equals(d.target)
+                && view.count(d.target) + rule.yield() * d.parentBatches >= d.batch.count()
+                && distinctStock(rule, d.parentBatches, d.key, missing);
+    }
+
+    private void visit(Demand d, Goal goal) {
         int missing = d.required - view.count(d.key);
         if (missing <= 0) return;
         // Try the final recipe before a nearby source short-circuits the search.
@@ -367,6 +415,7 @@ public final class RunPlanner {
         boolean canGrow = plant != null && canFertilize();
         boolean direct = false;
         int pending = 0;
+        int gather = withFollowUp(goal, d, missing);
         for (Point point : view.sources(d.key)) {
             if (canGrow && plant.keepPlant(point, missing)) continue;
             if (point.action == Action.SMELTING || point.action == Action.REFUEL) {
@@ -383,13 +432,20 @@ public final class RunPlanner {
                 prepare(d, point.tool, 8);
                 continue;
             }
-            int n = point.action == Action.PICK_UP || point.action == Action.TAKE ? Math.min(missing, point.yield)
-                    : Math.ceilDiv(missing, Math.max(1, point.yield));
+            boolean gathering = point.action == Action.MINE || point.action == Action.COLLECT
+                    || point.action == Action.PICK_UP || point.action == Action.TAKE;
+            int wanted = gathering ? gather : missing;
+            int n = point.action == Action.PICK_UP || point.action == Action.TAKE ? Math.min(wanted, point.yield)
+                    : Math.ceilDiv(wanted, Math.max(1, point.yield));
             if (point.action == Action.COLLECT && (Cultivation.isCrop(point.source)
                     || TALL_FLOWERS.contains(point.source))) n = 1;
             boolean uncertain = point.action == Action.HUNT;
             String tool = point.action == Action.TAKE && d.key.startsWith("$") ? d.key : point.tool;
-            suggest(d, point.action, point.source, point.product(d.key), n, tool, point.pos, uncertain ? 42 : 0);
+            // A pooled multi-card shortage may replace this single pickup.
+            // Its new quantity must not inherit a per-recipe completion bonus.
+            offer(d, new Hint(slot, d.target, point.action, point.source, point.product(d.key), Math.max(1, n),
+                    tool, point.pos, d.cost + (uncertain ? 42 : 0), d.depth,
+                    gathering && completesRecipe(d, point, missing)));
             if (!uncertain) direct = true;
         }
         if (direct || pending >= missing) return;
@@ -520,6 +576,10 @@ public final class RunPlanner {
     // occupy one slot. Check the capacity of overlapping groups (at most 3x3),
     // excluding finished items already credited towards this objective.
     private boolean distinctStock(Rule rule, int batches) {
+        return distinctStock(rule, batches, "", 0);
+    }
+
+    private boolean distinctStock(Rule rule, int batches, String incoming, int quantity) {
         var inputs = rule.inputs();
         if (inputs.size() > 9) return false;
         var masks = new HashMap<String, Integer>();
@@ -529,12 +589,13 @@ public final class RunPlanner {
             Input input = inputs.get(i);
             int need = input.count() * (input.reusable() ? 1 : batches);
             for (String key : input.options()) {
-                if (key.equals(rule.result()) || !view.has(key)) continue;
+                int available = view.count(key) + (key.equals(incoming) ? quantity : 0);
+                if (key.equals(rule.result()) || available <= 0) continue;
                 int mask = masks.getOrDefault(key, 0);
                 if ((mask & bit) != 0) continue;
                 overlap |= mask != 0;
                 masks.put(key, mask | bit);
-                need -= view.count(key);
+                need -= available;
             }
             if (need > 0) return false;
         }
@@ -547,7 +608,8 @@ public final class RunPlanner {
                 need += input.count() * (input.reusable() ? 1 : batches);
             }
             for (var entry : masks.entrySet())
-                if ((entry.getValue() & subset) != 0) need -= view.count(entry.getKey());
+                if ((entry.getValue() & subset) != 0)
+                    need -= view.count(entry.getKey()) + (entry.getKey().equals(incoming) ? quantity : 0);
             if (need > 0) return false;
         }
         return true;
