@@ -110,7 +110,8 @@ public final class RecipeRoutes {
             if (options.isEmpty()) return;
             slots.add(options);
         }
-        if (!slots.isEmpty()) book.recipe(RunItems.key(output), output.getCount(), action, station, slots);
+        if (!slots.isEmpty()) book.recipe(RunItems.key(output), output.getCount(), action, station, slots,
+                recipe instanceof AbstractCookingRecipe cooking ? cooking.cookingTime() : 0);
     }
 
     private static List<String> potions(PotionIngredient input) {

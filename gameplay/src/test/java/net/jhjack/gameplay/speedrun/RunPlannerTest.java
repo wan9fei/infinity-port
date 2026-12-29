@@ -158,7 +158,13 @@ final class RunPlannerTest {
                 h.action() == COLLECT && h.product().endsWith("_wool")));
         bag.put("lime_dye", 2);
         near("sea_pickle", 4);
-        assertEquals(4, first("lime_wool_stairs", COLLECT, "sea_pickle").count());
+        // Two smelts plus a quick dye mix beat four smelts. Both routes
+        // must still credit the full mixed batch of six wool.
+        assertEquals(2, first("lime_wool_stairs", COLLECT, "cactus").count());
+        assertTrue(route("lime_wool_stairs").choices().stream().anyMatch(h ->
+                h.action() == COLLECT && h.product().equals("sea_pickle") && h.count() == 4));
+        assertFalse(route("lime_wool_stairs").choices().stream().anyMatch(h ->
+                h.action() == COLLECT && h.product().endsWith("_wool")));
         bag.put("lime_dye", 6);
         assertEquals(6, first("lime_wool_stairs", CRAFT, "lime_wool").count());
     }
@@ -526,7 +532,7 @@ final class RunPlannerTest {
         assertEquals(COOK, planner().plan(goal).best().action());
     }
 
-    @Test void freshIngredientsBeatToppingUpAndReadyCookStillBeatsSpeculation() {
+    @Test void closerTopUpBeatsFreshIngredientsAndReadyCookStillBeatsSpeculation() {
         bag.put("blue_wool", 2);
         near("blue_wool", 1);
         near("moss_block", 6);
@@ -534,7 +540,7 @@ final class RunPlannerTest {
         bag.putAll(Map.of("sand",1, "furnace",1, "$fuel",1));
         var plan = planner().plan(new Goal(8, "", "", List.of(new Target("blue_wool", 3),
                 new Target("moss_block", 1), new Target("glass", 1)), 1));
-        assertEquals(List.of("moss_block","blue_wool","glass"), plan.choices().stream().map(Hint::product).toList());
+        assertEquals(List.of("blue_wool","moss_block","glass"), plan.choices().stream().map(Hint::product).toList());
         assertTrue(planner().order().compare(plan.choices().getLast(),
                 new Hint(3,"ore",FIND,"ore","ore",1,"",null,300,1)) < 0);
     }

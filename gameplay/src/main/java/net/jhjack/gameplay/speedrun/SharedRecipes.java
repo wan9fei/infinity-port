@@ -349,10 +349,14 @@ final class SharedRecipes {
             int missing = node.need() - view.count(node.key);
             var point = nearest(node.key);
             if (point == null && (node.owners.size() < 2 || !view.sources(node.key).isEmpty())) continue;
+            // An otherwise invisible shortage is a direct board collection,
+            // unless a different objective must be made first (e.g. craft
+            // the wood objective before spending that wood on planks).
+            boolean prerequisite = node.owners.stream().anyMatch(r -> stock.get(r.key).blocked);
             var hint = point == null
                     ? new Hint(root.slot, root.key, Action.FIND, node.key, node.key, missing, "", null, 70, 2)
                     : new Hint(root.slot, root.key, point.action(), point.source(), node.key, amount(point, missing),
-                            point.tool(), point.pos(), 14, 2);
+                            point.tool(), point.pos(), 0, prerequisite ? 2 : 0);
             var more = new ArrayList<>(row);
             more.add(hint);
             more.sort(order);

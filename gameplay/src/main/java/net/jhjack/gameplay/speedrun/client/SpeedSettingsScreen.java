@@ -20,8 +20,8 @@ public final class SpeedSettingsScreen extends Screen {
                     ClientPreferences::sounds, ClientPreferences::setSounds),
             new Toggle("优先升级装备", "优先升级采集工具，空闲时补齐装备",
                     ClientPreferences::upgrades, ClientPreferences::setUpgrades),
-            new Toggle("优先收集新物品", "关闭后，能直接完成目标时优先合成",
-                    ClientPreferences::collectFirst, ClientPreferences::setCollectFirst),
+            new Toggle("整格可合成时优先合成", "材料已齐且可直接完成整格时，先提示合成",
+                    () -> !ClientPreferences.collectFirst(), on -> ClientPreferences.setCollectFirst(!on)),
             new Toggle("材料够整格再合成", "开启后，缺料时暂不提示合成中间材料和成品",
                     ClientPreferences::fullCraft, ClientPreferences::setFullCraft));
 

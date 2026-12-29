@@ -44,7 +44,7 @@ cd mod
 
 4. **Mod Menu 21.0.1** 仅作编译依赖，运行时可选。默认从 TerraformersMC Maven 获取。离线编译可将 jar 放到 `gameplay/run/mods/modmenu-21.0.1.jar`，或传入 `-Pmodmenu_jar_path=<本地 jar 路径>`。
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.65.jar`。使用 `./gradlew test` 可运行 82 个测试类中的 586 项测试。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.66.jar`。使用 `./gradlew test` 可运行 83 个测试类中的 594 项测试。
 - 开发服务器：`./gradlew runServer`（端口来自 `gradle.properties`：`25566`，RCON `25576`）。
 - 开发客户端：`./gradlew runClient -PgameplayClient`（quickPlay 到本地 25566）。
 
@@ -63,12 +63,12 @@ cd mod
 - Python 3.10+ 和 `bundle/work/Ping-Wheel-1.12.2-fabric-26.3.jar`（或 `-PingWheel` 覆盖）
 
 ```powershell
-./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.38+mc26.3.jar -WriteChecksums
+./bundle/build-bundle.ps1 -ClientOutput ./bundle/dist/Client-JH-Infinity-0.1.39+mc26.3.jar -WriteChecksums
 # 自定义路径示例：
 ./bundle/build-bundle.ps1 -Gameplay ..\gameplay\build\libs\infinity-gameplay-0.9.38.jar -Bingo ..\gameplay\run\mods\bingo-2.15.1+mc26.3.jar
 ```
 
-输出默认 `bundle/dist/JH∞Infinity-0.1.38+mc26.3.jar`。**嵌套清单 `bundle/fabric.mod.json` 里的文件名
+输出默认 `bundle/dist/JH∞Infinity-0.1.39+mc26.3.jar`。**嵌套清单 `bundle/fabric.mod.json` 里的文件名
 必须与实际输入 jar 文件名一致**，否则 Fabric 无法加载嵌套模组；升级子模组版本时请同步修改
 `bundle/fabric.mod.json` 与脚本默认参数。
 

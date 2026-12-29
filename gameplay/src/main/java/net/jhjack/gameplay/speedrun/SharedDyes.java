@@ -134,8 +134,10 @@ final class SharedDyes {
             int n = Math.ceilDiv(missing, yield);
             n = point.action() == Action.TAKE || point.action() == Action.PICK_UP ? Math.min(n, point.yield())
                     : Math.ceilDiv(n, Math.max(1, point.yield()));
+            // This shortage exists only on the combined board. It is a direct
+            // collection objective there, irrespective of which tile displays it.
             best = new Hint(owner.slot, owner.target, point.action(), point.source(), point.product(key), n,
-                    point.tool(), point.pos(), 14, 2);
+                    point.tool(), point.pos(), 0, 0);
         }
         return best;
     }

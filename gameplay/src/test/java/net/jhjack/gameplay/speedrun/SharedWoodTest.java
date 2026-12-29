@@ -65,7 +65,7 @@ class SharedWoodTest {
                     assertEquals(COLLECT, hints.getFirst().action());
                     assertEquals(15 - held, hints.getFirst().count());
                 } else {
-                    assertEquals(CRAFT, hints.getFirst().action());
+                    assertEquals(CRAFT, hints.getFirst().action(), () -> bag + " " + hints);
                     assertEquals("oak_wood", hints.getFirst().product());
                     assertEquals(6, hints.getFirst().count());
                 }

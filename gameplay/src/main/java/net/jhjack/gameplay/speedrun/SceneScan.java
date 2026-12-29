@@ -372,7 +372,8 @@ final class SceneScan {
             }
         }
         if (needsStructures) structures();
-        return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot), mobDrops);
+        return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot),
+                mobDrops, player.position());
     }
 
     private static boolean tradable(AbstractVillager trader, ServerPlayer player) {

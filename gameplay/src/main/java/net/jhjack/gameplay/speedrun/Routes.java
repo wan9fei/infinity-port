@@ -28,7 +28,23 @@ public final class Routes {
         public static Input of(String key, int count) { return new Input(List.of(key), count, false); }
     }
 
-    public record Rule(String result, int yield, Action action, List<Input> inputs, String station, int penalty) {
+    public record Rule(String result, int yield, Action action, List<Input> inputs, String station, int penalty,
+                       int ticks) {
+        public Rule(String result, int yield, Action action, List<Input> inputs, String station, int penalty) {
+            this(result, yield, action, inputs, station, penalty, switch (action) {
+                case BREW -> net.minecraft.world.level.block.entity.BrewingStandBlockEntity.BREWING_TIME_SECONDS * 20;
+                case COOK -> 200;
+                default -> 0;
+            });
+        }
+
+        // One station, normal fuel speed. No speculative parallel furnaces.
+        int seconds(int batches) {
+            if (ticks <= 0 || batches <= 0) return 0;
+            int parallel = action == Action.BREW ? 3 : station.equals("campfire") ? 4 : 1;
+            return (int) Math.min(60, Math.ceilDiv((long) ticks * Math.ceilDiv(batches, parallel), 20));
+        }
+
         public Rule {
             inputs = List.copyOf(inputs);
             if (result.isBlank() || yield < 1 || inputs.isEmpty()) throw new IllegalArgumentException(result);
@@ -162,6 +178,10 @@ public final class Routes {
     }
 
     public void recipe(String product, int yield, Action action, String station, List<List<String>> slots) {
+        recipe(product, yield, action, station, slots, action == Action.COOK ? 200 : 0);
+    }
+
+    void recipe(String product, int yield, Action action, String station, List<List<String>> slots, int ticks) {
         var counts = new LinkedHashMap<List<String>, Integer>();
         for (var slot : slots) counts.merge(slot, 1, Integer::sum);
         List<Input> inputs = new ArrayList<>();
@@ -169,7 +189,7 @@ public final class Routes {
         // Decompression is useful only if the storage block exists. Penalise detours through
         // expensive equipment and recycling, so normal ore and compact blocks win.
         int cost = (action == Action.COOK && product.endsWith("_nugget")) ? 70 : 0;
-        add(new Rule(product, yield, action, inputs, station, cost));
+        add(new Rule(product, yield, action, inputs, station, cost, ticks));
     }
 
     /** True if every way of making the intermediate spends materials that could
