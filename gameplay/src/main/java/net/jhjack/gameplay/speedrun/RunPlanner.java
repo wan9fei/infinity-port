@@ -61,15 +61,14 @@ public final class RunPlanner {
         public @Nullable Hint best() { return choices.isEmpty() ? null : choices.getFirst(); }
     }
     private record Demand(String key, int required, String target, int cost, int depth, boolean dyed,
-                          @Nullable Rule parent, int parentBatches, int quota) {
+                          @Nullable Rule parent, int parentBatches, @Nullable Target batch) {
         Demand(String key, int required, String target, int cost, int depth) {
-            this(key, required, target, cost, depth, false, null, 0, 0);
+            this(key, required, target, cost, depth, false, null, 0, null);
         }
 
-        // Only follow material conversions. A pick for exposed ore, bonemeal for
-        // a plant or equipment for a progress goal is useful before the full haul.
-        int through(@Nullable Rule recipe) {
-            return recipe != null && (recipe.action() == Action.CRAFT || recipe.action() == Action.CUT) ? quota : 0;
+        // Carry the entire batch across every crafting and cutting step.
+        @Nullable Target through(@Nullable Rule recipe) {
+            return recipe != null && (recipe.action() == Action.CRAFT || recipe.action() == Action.CUT) ? batch : null;
         }
     }
     private record Move(Action action, String subject, String product) {}
@@ -196,8 +195,7 @@ public final class RunPlanner {
         lastTarget = slot > 0 && goal.remaining() == 1;
         for (Target target : goal.targets()) {
             int count = Math.clamp(target.count(), 1, 65536);
-            boolean item = slot > 0 && !target.item().startsWith("^") && !target.item().startsWith("!");
-            enqueue(target.item(), count, target.item(), 0, 0, false, null, 0, item ? count : 0);
+            enqueue(target.item(), count, target.item(), 0, 0);
         }
         while (!queue.isEmpty() && visits < MAX_VISITS) {
             var next = queue.remove();
@@ -224,18 +222,23 @@ public final class RunPlanner {
     }
 
     private void enqueue(String key, int required, String target, int cost, int depth) {
-        enqueue(key, required, target, cost, depth, false, null, 0, 0);
+        enqueue(key, required, target, cost, depth, false, null, 0, null);
     }
 
     private void enqueue(String key, int required, String target, int cost, int depth, boolean dyed,
-                         @Nullable Rule parent, int parentBatches, int quota) {
+                         @Nullable Rule parent, int parentBatches, @Nullable Target batch) {
         if (key.isEmpty() || depth > MAX_DEPTH || queue.size() >= MAX_QUEUE
                 || view.count(key) >= required) return;
         var old = costs.get(key);
         // Equally short paths can have different quantities (dye six wool vs. dye stairs).
         // Prefer the path that credits the runner's other colours, regardless of recipe order.
         if (old != null && (old.cost < cost || old.cost == cost && old.required <= required)) return;
-        var next = new Demand(key, required, target, cost, depth, dyed, parent, parentBatches, quota);
+        // The HUD still points to the original tile. A separate preparation
+        // (tool, dynamic book, fertilizer, etc.) must be affordable in full
+        // before crafting its parts, even if the tile itself is mined or grown.
+        if (batch == null && slot > 0 && !key.startsWith("^") && !key.startsWith("!"))
+            batch = new Target(key, required);
+        var next = new Demand(key, required, target, cost, depth, dyed, parent, parentBatches, batch);
         costs.put(key, next);
         queue.add(next);
     }
@@ -792,13 +795,15 @@ public final class RunPlanner {
     }
 
     private boolean recommend(Demand d, Rule rule, int batches, String subject) {
-        if (d.through(rule) == 0) return true;
-        if (d.key.equals("stick") || d.key.endsWith("_planks") || subject.endsWith("_planks"))
+        Target batch = d.through(rule);
+        if (batch == null) return true;
+        if (batch.item().equals(d.target)
+                && (d.key.equals("stick") || d.key.endsWith("_planks") || subject.endsWith("_planks")))
             woodForCard = true;
         if (!fullCraft) return true;
-        if (d.key.equals(d.target) && batches * rule.yield() + view.count(d.target) >= d.quota
+        if (d.key.equals(batch.item()) && batches * rule.yield() + view.count(d.key) >= batch.count()
                 && (rule.action() == Action.CUT || distinctStock(rule, batches))) return true;
-        return new CraftStock(routes, view).covers(rule, batches, subject, d.target, d.quota);
+        return new CraftStock(routes, view).covers(rule, batches, subject, batch.item(), batch.count());
     }
 
     private void expand(Demand d, Rule rule, int missing) {
@@ -836,7 +841,7 @@ public final class RunPlanner {
             if (d.dyed) return;
             variants = finishedVariants(rule);
             if (variants != null && variants.options().stream().noneMatch(this::availableVariant)) return;
-            d = new Demand(d.key, d.required, d.target, d.cost, d.depth, true, d.parent, d.parentBatches, d.quota);
+            d = new Demand(d.key, d.required, d.target, d.cost, d.depth, true, d.parent, d.parentBatches, d.batch);
         }
         int canMake = batches;
         int largestCut = 0;

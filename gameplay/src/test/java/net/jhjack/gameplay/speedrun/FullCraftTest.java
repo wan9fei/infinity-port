@@ -41,6 +41,47 @@ class FullCraftTest {
         assertTrue(plan.choices().stream().noneMatch(h -> h.action() == CRAFT || h.action() == CUT), plan::toString);
     }
 
+    @Test void silkRecipeRequiresTheWholeBookBeforeMakingBlueDye() {
+        routes.requires("sculk", "$silk0");
+        routes.add(SILK_BOOK, 1, CRAFT, "crafting_table", 0, one("book"), one("cyan_bed"),
+                one("granite_wall"), one("oak_button"), one("golden_boots"));
+        routes.add("cyan_bed", 1, CRAFT, "", 0, one("cyan_dye"),
+                new Input(List.of("yellow_bed", "white_bed"), 1, false));
+        routes.add("cyan_dye", 2, CRAFT, "", 0, one("blue_dye"), one("green_dye"));
+        routes.add("blue_dye", 1, CRAFT, "", 0, one("lapis_lazuli"));
+        var sculk = goal("sculk", 43);
+        for (boolean collect : List.of(false, true)) {
+            bag.clear();
+            bag.putAll(Map.of("crafting_table", 1, "$pick0", 1, "lapis_lazuli", 15,
+                    "yellow_bed", 1, "oak_button", 1));
+            var partial = planner(collect, false).plan(sculk).best();
+            assertEquals("blue_dye", partial.product());
+            assertEquals(1, partial.count());
+            deferred(planner(collect, true).plan(sculk));
+            bag.putAll(Map.of("book", 1, "granite_wall", 1, "green_dye", 1));
+            deferred(planner(collect, true).plan(sculk));
+            bag.put("golden_boots", 1);
+            var ready = planner(collect, true).plan(sculk).best();
+            assertEquals("blue_dye", ready.product());
+            assertEquals("sculk", ready.target());
+            assertEquals(1, ready.count());
+        }
+    }
+
+    @Test void fullBatchAlsoAppliesToComponentsOfOtherDynamicRecipes() {
+        routes.requires("sculk", "$silk0");
+        routes.add("experience_bottle", 1, CRAFT, "crafting_table", 0, one("glass_bottle"),
+                one("jungle_door"), one("cod_bucket"), one("pufferfish_bucket"));
+        routes.add("jungle_door", 3, CRAFT, "crafting_table", 0, of("jungle_planks", 6));
+        bag.putAll(Map.of("$pick0", 1, SILK_BOOK, 1, "$silkFee0", 4, "anvil", 1,
+                "crafting_table", 1, "jungle_planks", 6));
+        var sculk = goal("sculk", 43);
+        deferred(planner(false, true).plan(sculk));
+        assertEquals("jungle_door", planner(false, false).plan(sculk).best().product());
+        bag.putAll(Map.of("glass_bottle", 1, "cod_bucket", 1, "pufferfish_bucket", 1));
+        assertEquals("jungle_door", planner(false, true).plan(sculk).best().product());
+    }
+
     @Test void threeLogsWaitOrMakeTwelveThenTwentyFourPerPlayer() {
         for (boolean collect : List.of(false, true)) {
             bag.clear();
