@@ -22,6 +22,7 @@ final class UsefulMaterials {
     private final Routes routes;
     private final View view;
     private final SharedDyes dyes;
+    final SharedRecipes board;
     private final Map<String, Choice> choices = new HashMap<>();
     private final Map<Rule, Choice> explored = new IdentityHashMap<>();
     private final Set<String> pooled = new HashSet<>();
@@ -42,6 +43,7 @@ final class UsefulMaterials {
         this.routes = routes;
         this.view = view;
         this.dyes = new SharedDyes(routes, view);
+        this.board = new SharedRecipes(routes, view, dyes);
     }
 
     void begin() {
@@ -103,6 +105,10 @@ final class UsefulMaterials {
 
     void finish(Goal goal, List<Hint> hints, Map<Hint, Rule> parents) {
         if (!hints.isEmpty()) prefer(hints.getFirst(), parents.get(hints.getFirst()));
+        if (goal.slot() > 0 && goal.remaining() >= goal.targets().size()) {
+            for (Target target : goal.targets()) board.goal(goal.slot(), target);
+            for (var choice : choices.values()) board.selected(choice.rule, choice.score);
+        }
         for (Target target : goal.targets()) {
             String key = target.item();
             if (key.startsWith("^")) {
@@ -315,6 +321,11 @@ final class UsefulMaterials {
     // At 1 white + 4 blue of 6 wool, the white threshold is 2 and blue is 5.
     // Pool the requirements first, so a second tile cannot spend that same wool.
     private void creditAlternatives(Map<String, Integer> result, List<String> keys, int missing) {
+        var settled = board.settled(keys, missing);
+        if (!settled.isEmpty()) {
+            settled.forEach((key, count) -> add(result, key, count, false));
+            return;
+        }
         var held = IngredientChoice.ordered(keys, view, result);
         if (!held.isEmpty() && IngredientChoice.available(view, result, held.getFirst()) < missing) {
             int total = 0;

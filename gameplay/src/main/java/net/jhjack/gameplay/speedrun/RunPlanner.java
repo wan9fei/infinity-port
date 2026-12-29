@@ -128,6 +128,7 @@ public final class RunPlanner {
 
     /** Add any missed cross-tile collection step once the whole board is known. */
     Map<String, Integer> finishBoard(Map<Integer, List<Hint>> actions) {
+        materials.board.prepare();
         var needs = materials.totals(extra -> {
             List<Hint> previous = actions.get(extra.slot());
             if (previous == null || !previous.isEmpty() && previous.getFirst().action() == Action.TAKE) return;
@@ -137,7 +138,7 @@ public final class RunPlanner {
             actions.put(extra.slot(), more.stream().limit(MAX_PER_TILE).toList());
         });
         actions.replaceAll((slot, row) -> materials.preferMarkedDyes(row, needs));
-        return needs;
+        return materials.board.finish(actions, needs, order);
     }
 
     public Plan plan(Goal goal) {
