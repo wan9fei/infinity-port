@@ -372,7 +372,7 @@ public final class RunPlanner {
                 p.action != Action.REFUEL && p.action != Action.SMELTING && p.action != Action.HUNT && view.has(p.tool)))
             return missing;
         int amount = Math.min(missing, most);
-        materials.recipe(best, amount, true, true, false, d.depth);
+        materials.recipe(best, amount, true, true, false);
         int output = Math.ceilDiv(amount, best.yield()) * best.yield();
         if (!canUseExchange(d, output, total) || !recommend(d, best, output / best.yield(),
                 best.inputs().getFirst().options().getFirst())) return 0;
@@ -652,7 +652,7 @@ public final class RunPlanner {
             int batches = Math.ceilDiv(missing, rule.yield());
             if (!distinctStock(rule, batches)) continue;
             String subject = IngredientChoice.first(routes, rule, rule.inputs().getFirst(), view);
-            materials.recipe(rule, missing, true, true, false, 0);
+            materials.recipe(rule, missing, true, true, false);
             suggest(d, Action.CRAFT, subject, d.key, batches * rule.yield(), rule.station(),
                     view.stationPos(rule.station()), -100 + rule.penalty());
             return true;
@@ -1118,7 +1118,7 @@ public final class RunPlanner {
             if (firstShort.isEmpty()) firstShort = station;
             ready = false;
         }
-        materials.recipe(rule, missing, ready, anyMaterial, local, d.depth);
+        materials.recipe(rule, missing, ready, anyMaterial, local);
         if (ready) {
             if (!recommend(d, rule, canMake, subject)) return;
             BlockPos poi = source != null ? source : view.stationPos(station);

@@ -17,7 +17,7 @@ import java.util.Set;
  * detour (an iron nugget must not light up every piece of smeltable equipment).
  */
 final class UsefulMaterials {
-    private static final int MAX_KEYS = 384, MAX_DEPTH = 7, MAX_TRACE = 48;
+    private static final int MAX_KEYS = 384, MAX_TRACE = 48;
     private record Choice(Rule rule, int missing, int score) {}
     private final Routes routes;
     private final View view;
@@ -36,6 +36,9 @@ final class UsefulMaterials {
     private final Map<String, Integer> shared = new HashMap<>();
     private boolean needsFuel;
     private boolean silkRequired;
+    // Several targets can share one enchanted pick. Remember the products
+    // charged to its book across tiles, but not across inventory snapshots.
+    private final Set<String> silkProducts = new HashSet<>();
     private final Set<String> reusable = new HashSet<>();
     private final Set<String> gardenSupplies = new HashSet<>();
 
@@ -64,8 +67,9 @@ final class UsefulMaterials {
         gardenSupplies.add(key);
     }
 
-    void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local, int depth) {
-        if (depth >= MAX_DEPTH) return;
+    // RunPlanner already bounds the search. Keep every visited recipe eligible,
+    // including a ready craft at the last depth after the final pickup.
+    void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local) {
         int score = (ready ? 256 : 0) + (material ? 128 : 0) + (local ? 64 : 0)
                 + (view.station(rule.station()) ? 16 : 0) - rule.penalty();
         // A full batch from a single accessible ingredient beats a partial
@@ -144,7 +148,7 @@ final class UsefulMaterials {
         }
         if (silkRequired) {
             tool(SILK_BOOK);
-            if (!view.has(SILK_BOOK)) trace(SILK_BOOK, 1, 0);
+            if (!view.has(SILK_BOOK) && !silkProducts.contains(SILK_BOOK)) trace(SILK_BOOK, 1, 0);
         }
         // The menu includes mutually exclusive actions. Only the next action
         // may supplement the chosen tree (e.g. building a missing stonecutter).
@@ -152,7 +156,8 @@ final class UsefulMaterials {
             Hint hint = hints.getFirst();
             if (!hint.station().isEmpty() && !view.blocks().containsKey(hint.station()))
                 tool(hint.station());
-            if (!pooled.contains(hint.product()) && (hint.action() == Action.CRAFT
+            if (!pooled.contains(hint.product()) && !(silkRequired && silkProducts.contains(hint.product()))
+                    && (hint.action() == Action.CRAFT
                     || hint.action() == Action.COOK || hint.action() == Action.CUT))
                 trace(hint.product(), view.count(hint.product()) + hint.count(), 0);
         }
@@ -268,7 +273,7 @@ final class UsefulMaterials {
     }
 
     private void trace(String key, int wanted, int depth) {
-        if (depth >= MAX_DEPTH || traced.size() >= MAX_TRACE || !traced.add(key)) return;
+        if (depth > RunPlanner.MAX_DEPTH || traced.size() >= MAX_TRACE || !traced.add(key)) return;
         Choice next = choices.get(key);
         if (view.count(key) < wanted) {
             String mine = routes.harvestTool(key);
@@ -300,6 +305,7 @@ final class UsefulMaterials {
         if (!view.blocks().containsKey(rule.station())) tool(rule.station());
         if (rule.action() == Action.COOK && !rule.station().equals("campfire")
                 && rule.inputs().getFirst().options().stream().anyMatch(view::has)) tool("$fuel");
+        if (key.equals(SILK_BOOK) || path.contains(SILK_BOOK)) silkProducts.add(key);
         path.add(key);
         dyes.trace(rule, batches);
         for (Input in : rule.inputs()) {

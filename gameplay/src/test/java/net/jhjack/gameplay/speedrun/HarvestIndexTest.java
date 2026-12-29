@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.Map;
+import net.jhjack.gameplay.VanillaTestItems;
+import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
 
 class HarvestIndexTest {
@@ -39,6 +41,27 @@ class HarvestIndexTest {
         assertEquals(2, drops.size());
         assertEquals(Routes.SILK, drops.getFirst().tool());
         assertEquals("$shear_or_silk", drops.getLast().tool());
+    }
+
+    @Test void anEquivalentHandDropDoesNotRequirePreparingSilkTouch() {
+        VanillaTestItems.bootstrap();
+        var drops = parse("""
+                {"pools":[{"entries":[{"type":"minecraft:alternatives","children":[
+                  {"type":"minecraft:item","condition":"minecraft:tool/can_silk_touch","name":"minecraft:gravel"},
+                  {"type":"minecraft:alternatives","children":[
+                    {"type":"minecraft:item","condition":{"type":"minecraft:table_bonus"},"name":"minecraft:flint"},
+                    {"type":"minecraft:item","name":"minecraft:gravel"}]}
+                ]}]}]}
+                """);
+        var index = new HarvestIndex(Map.of("minecraft:blocks/gravel", drops));
+        var routes = new Routes();
+        index.install(routes);
+        assertEquals(1, index.drops(Blocks.GRAVEL).size());
+        assertEquals("", index.drops(Blocks.GRAVEL).getFirst().tool());
+        assertEquals("", routes.toolFor("gravel"));
+        var silkOnly = new HarvestIndex(Map.of("minecraft:blocks/gravel", List.of(drops.getFirst())));
+        silkOnly.install(routes);
+        assertEquals(Routes.SILK, routes.toolFor("gravel"));
     }
 
     @Test void stateFiltersAndStackCountsAreNotUnconditional() {

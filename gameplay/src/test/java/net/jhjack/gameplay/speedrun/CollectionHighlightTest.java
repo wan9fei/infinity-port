@@ -128,6 +128,56 @@ class CollectionHighlightTest {
         assertFalse(p.useful().containsKey("red"));
     }
 
+    @Test void silkBookKeepsBothInputsWhenLastGravelPickupSwitchesToCrafting() {
+        wallRecipes();
+        routes.requires("dead_brain_coral", "$silk0");
+        routes.requires("gold_ore", "$silk2");
+        routes.add(SILK_BOOK, 1, CRAFT, "crafting_table", 0, one("book"), one("item_frame"),
+                one("stick"), one("mud_brick_slab"), one("polished_deepslate"));
+        routes.add("mud_brick_slab", 6, CRAFT, "crafting_table", 0, of("mud_bricks", 3));
+        nearby("gravel", 3);
+        bag.putAll(Map.of("dirt", 2, "crafting_table", 1, "$pick0", 1, "$pick2", 1));
+        for (int held = 0; held <= 3; held++) {
+            bag.put("gravel", held);
+            var p = planner();
+            var rows = new HashMap<Integer, List<Hint>>();
+            for (int slot : List.of(12, 25)) {
+                String item = slot == 12 ? "dead_brain_coral" : "gold_ore";
+                var plan = p.plan(new Goal(slot, "", "", List.of(new Target(item, 1)), 1));
+                var best = plan.best();
+                assertNotNull(best);
+                assertEquals(held < 2 ? COLLECT : CRAFT, best.action());
+                assertEquals(held < 2 ? "gravel" : "coarse_dirt", best.product());
+                assertEquals(held < 2 ? 2 - held : 4, best.count());
+                rows.put(slot, plan.choices());
+            }
+            var needs = p.finishBoard(rows);
+            assertEquals(2, needs.get("gravel"), () -> "bag=" + bag + ", needs=" + needs);
+            assertEquals(2, needs.get("dirt"));
+            assertEquals(1, needs.get("book"));
+            assertEquals(1, needs.get("mud_brick_slab"));
+            assertEquals(1, needs.get("item_frame"));
+        }
+        bag.put("coarse_dirt", 4);
+        var p = planner();
+        p.plan(new Goal(12, "", "", List.of(new Target("dead_brain_coral", 1)), 1));
+        assertFalse(p.useful().containsKey("gravel"));
+        assertFalse(p.useful().containsKey("dirt"));
+    }
+
+    @Test void readyRecipeAtLastSearchDepthStillMarksItsIngredients() {
+        for (int i = 0; i < MAX_DEPTH; i++)
+            routes.add("step" + i, 1, CRAFT, "", 0, one("step" + (i + 1)));
+        routes.add("step" + MAX_DEPTH, 1, CRAFT, "", 0, of("a", 2), of("b", 3));
+        bag.putAll(Map.of("a", 2, "b", 3));
+        var p = planner();
+        var first = p.plan(new Goal(1, "", "", List.of(new Target("step0", 1)), 1)).best();
+        assertNotNull(first);
+        assertEquals(MAX_DEPTH, first.depth());
+        assertEquals(2, p.useful().get("a"));
+        assertEquals(3, p.useful().get("b"));
+    }
+
     @Test void onlyTheSelectedDropSupplementsTheStockMap() {
         bag.put("raw_iron", 2);
         var p = planner();

@@ -171,6 +171,13 @@ public final class HarvestIndex {
             boolean pick = state.requiresCorrectToolForDrops();
             List<Drop> entries = new ArrayList<>();
             for (var drop : drops) {
+                // Gravel can drop itself both with Silk Touch and by hand.
+                // Keep one source so the optional enchantment never requests
+                // another batch of the very material we are gathering.
+                if (!pick && drop.tool.equals(SILK) && drops.stream().anyMatch(other ->
+                        (other.tool.isEmpty() || other.tool.equals("$plain"))
+                                && other.item.equals(drop.item) && other.properties.equals(drop.properties)
+                                && other.amounts.equals(drop.amounts))) continue;
                 String need = switch (drop.tool) {
                     case "$plain" -> pick ? "$plain" + tier : "";
                     case SILK -> pick ? "$silk" + tier : SILK;
