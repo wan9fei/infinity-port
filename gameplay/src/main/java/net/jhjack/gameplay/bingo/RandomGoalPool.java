@@ -27,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * 复合目标则不该有固定成员，而是：
  *
  * <ol>
- *   <li>从 {@code infinity_all_items} 的 <b>1304 个生存可获得物品</b>里随机抽<b>第一个</b>物品；</li>
+ *   <li>从 {@code item_families.json} 的 <b>1304 个生存可获得物品</b>里随机抽<b>第一个</b>物品；</li>
  *   <li>后续物品<b>优先</b>从“与第一个物品 tag 类似”的<b>家族</b>里抽（例如第一个抽到缠根泥土，
  *       接下来更可能是泥土/砂土/草方块/菌丝/灰化土这一族）。</li>
  * </ol>

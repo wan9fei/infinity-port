@@ -87,6 +87,7 @@ public final class RunItems {
             int n = stack.getCount();
             items.merge(id, n, Integer::sum);
             if (!specific.equals(id)) items.merge(specific, n, Integer::sum);
+            ProgressTools.each(stack, ability -> items.put(ability, 1));
             if (stack.is(ItemTags.LOGS)) items.merge("$log", n, Integer::sum);
             if (stack.is(ItemTags.PLANKS)) items.merge("$planks", n, Integer::sum);
             if (specific.equals(Routes.SILK_BOOK)) {

@@ -168,7 +168,7 @@ class RandomGoalPoolTest {
         RandomGoalPool pool = RandomGoalPool.get();
         assertNotNull(pool, "infinity/item_families.json + infinity/random_goals.json 应能加载");
         assertEquals(1304, pool.poolSize(),
-                "池 = infinity_all_items 的 1304 个物品（已扣 8 类 one_of 分类/铜系列/黑名单/审计移除；"
+                "池 = item_families 的 1304 个物品（已扣 8 类 one_of 分类/铜系列/黑名单/审计移除；"
                         + "0.9.18 起 9 张探险家地图 + 22 张唱片移出、5 件鹦鹉螺铠移回；"
                         + "0.9.30 起 6 个生物头颅移出改 one_of_mob_head）");
         assertEquals(9, pool.randomGoalCount(), "0.7.0 有 9 个随机池目标");

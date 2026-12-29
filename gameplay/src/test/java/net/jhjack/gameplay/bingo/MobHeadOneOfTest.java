@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>{@code one_of_mob_head.json}：{@code type=one_of}、成员正好是 6 个头、且没有 min/max
  *       （Bingo 的 {@code ObjectiveData.OneOf} 默认 min=1 / max=Integer.MAX_VALUE，任意 1 个即完成）；</li>
- *   <li>{@code infinity_all_items.tierlist.json}：D 档 1304 项且不含任何头颅（卡面 D 随机池不再出单品头颅）；</li>
+ *   <li>{@code infinity_all_items.tierlist.json}：D 档 1303 项且不含任何头颅（卡面 D 随机池不再出单品头颅）；</li>
  *   <li>{@code infinity_extra_goals.tierlist.json}：B 档 13 项且含 {@code infinity_bingo:one_of_mob_head}；</li>
  *   <li>{@code infinity_all_blocks.tierlist.json}：历史快照，故意保持 719 项（含头颅），不被当前 filter 使用；</li>
  *   <li>{@code infinity/singleton_items.json}：头颅掉出「强制数量 1」列表（16 到 10 项）；</li>
@@ -110,7 +110,7 @@ class MobHeadOneOfTest {
         JsonObject allItems = readObject(TIERLIST_DIR + "infinity_all_items.tierlist.json");
         List<String> d = strings(allItems.getAsJsonArray("D"));
 
-        assertEquals(1304, d.size(), "infinity_all_items D 档 = 1310 - 6 个生物头颅 = 1304");
+        assertEquals(1303, d.size(), "infinity_all_items D 档 = 1310 - 6 个生物头颅 - 铜火把");
         for (String head : MOB_HEADS) {
             assertFalse(d.contains(head), "D 随机池里不应再有头颅：" + head);
         }
@@ -160,10 +160,10 @@ class MobHeadOneOfTest {
 
     @Test
     void runtimeRandomGoalPoolHasNoMobHeadsAndFixedOneOfIsNotRewritten() throws IOException {
-        // 运行时 RandomGoalPool 读的是 infinity/item_families.json 的 pool（= infinity_all_items items）。
+        // 运行时 RandomGoalPool 读的是 infinity/item_families.json 的 pool，允许复合目标含铜火把。
         JsonObject families = readObject("infinity/item_families.json");
         List<String> familyPool = strings(families.getAsJsonArray("pool"));
-        assertEquals(1304, familyPool.size(), "item_families.json 的池应与 infinity_all_items 一致（1304）");
+        assertEquals(1304, familyPool.size(), "item_families.json 复合目标池保留铜火把");
         for (String head : MOB_HEADS) {
             assertFalse(familyPool.contains(head), "rand_* 随机池里不应再有头颅：" + head);
         }

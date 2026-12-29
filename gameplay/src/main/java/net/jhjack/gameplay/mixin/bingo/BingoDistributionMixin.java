@@ -1,12 +1,15 @@
 package net.jhjack.gameplay.mixin.bingo;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 import me.jfenn.bingo.common.card.CardService;
 import me.jfenn.bingo.common.card.filter.ObjectiveFilterList;
+import me.jfenn.bingo.common.card.tierlist.TierListConfig;
 import me.jfenn.bingo.common.options.BingoCardOptions;
 import net.jhjack.gameplay.GameplayConfig;
 import net.jhjack.gameplay.GameplayManager;
@@ -18,6 +21,21 @@ import me.jfenn.bingo.common.card.BingoCard;
 
 @Mixin(value = CardService.class, remap = false)
 public abstract class BingoDistributionMixin {
+    // YAMB may merge an older, user-edited config/tierlists copy into a brand new world.
+    // Filter the final D candidates only. Global exclusions also invalidate S objectives
+    // whose children include the same copper blocks.
+    @ModifyReturnValue(method = "assembleTierList", at = @At("RETURN"), require = 1)
+    private TierListConfig gameplay$filterSingleItems(TierListConfig pool) {
+        var config = GameplayManager.get().config().bingo;
+        if (config == null || !BingoDistribution.managed(config)) return pool;
+        var items = new LinkedHashSet<>(pool.getD());
+        if (!items.removeIf(entry -> !BingoDistribution.allowedSingleItem(entry.getItem()))) return pool;
+        var filtered = new TierListConfig(pool.getReplace(), pool.getValues(), pool.getS(), pool.getA(),
+                pool.getB(), pool.getC(), items, pool.getGroups());
+        filtered.setShouldValidate(pool.getShouldValidate());
+        return filtered;
+    }
+
     /** Keep the generator's normal weights. Its own groups would penalize high-degree pairs. */
     @WrapOperation(method = "generateObjectives$addToExcluded", at = @At(value = "INVOKE",
             target = "Ljava/util/Set;add(Ljava/lang/Object;)Z"), require = 1)

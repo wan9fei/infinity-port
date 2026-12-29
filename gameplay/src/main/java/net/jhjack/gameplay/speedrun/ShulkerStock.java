@@ -51,6 +51,7 @@ final class ShulkerStock {
         counts.merge(item, stack.getCount(), Integer::sum);
         String base = RunItems.id(stack.getItem());
         if (!base.equals(item)) alias(base, item);
+        ProgressTools.each(stack, key -> alias(key, item));
         if (stack.is(ItemTags.LOGS)) alias("$log", item);
         if (stack.is(ItemTags.PLANKS)) alias("$planks", item);
         if (stack.is(ItemTags.AXES)) alias("$axe", item);

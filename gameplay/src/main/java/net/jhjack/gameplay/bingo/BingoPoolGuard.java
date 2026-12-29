@@ -10,8 +10,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Bingo 卡池守卫：保证 Bingo 的卡面只从 {@code infinity-bingo} 数据包的
- * {@code infinity_all_items}（1304 个「生存可获得」的物品，含全部方块；已扣除 8 类 one_of 分类与世界生成黑名单）+ {@code infinity_extra_goals}
- * （自定义复合目标）里抽取，并把卡面难度分布固定为 {@code [0,0,0,0,25]}。
+ * {@code infinity_all_items}（1303 个单项物品，排除铜方块）以及当前进度池中抽取，
+ * 并按配置的七类目标数量或概率生成卡面。
  *
  * <p>0.9.30：6 个生物头颅从随机池移出、改为 {@code one_of_mob_head}（6 选 1，任意 1 个头即完成），
  * 因此随机池 1310 → 1304、稀缺物品固定数量 1 的 singleton 16 → 10、自定义目标 143 → 144（B 档 12 → 13）。
@@ -110,7 +110,7 @@ public final class BingoPoolGuard {
             // 0.9.21: 退役物品目标自检（22 张唱片 + 9 张结构地图已在 0.9.18 移出随机池，只应出现在
             // one_of 里）。bingo.db 恢复的旧卡 / 服务端旧 jar / 存档旧数据包都可能让单品目标复现；
             // 这里在 PREGAME 检测到就重掷一次卡面（每张卡最多 2 次）。
-            RetiredGoalGuard.tick(server);
+            RetiredGoalGuard.tick(server, BingoDistribution.managed(config.bingo));
         } else {
             // 离开 pregame：下一局回到 pregame 时需要重新套用（Bingo 可能被外部改过 filter/distribution）。
             appliedForPregame = false;

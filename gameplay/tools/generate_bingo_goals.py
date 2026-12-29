@@ -15,8 +15,8 @@ ns='infinity_bingo:'
 def load(f):
     return json.loads((res/f).read_text('utf8'))
 
-def write(file,data):
-    content=json.dumps(data,ensure_ascii=False,indent=4)+'\n'
+def write(file,data,indent=4):
+    content=json.dumps(data,ensure_ascii=False,indent=indent)+'\n'
     for folder in (res,pack):
         (folder/file).write_text(content,encoding='utf8',newline='\n')
 
@@ -30,6 +30,12 @@ def objective(key,data):
 def group(key,text,items):
     return objective(key,{'type':'all_of','display':{'item':items[0],'name':{'text':text},
         'lore':[{'text':f'集齐列出的 {len(items)} 种物品'}]},'objectives':items})
+
+# The 1,304-item family catalogue already omits copper blocks except the torch.
+# Keep that item for composite objectives, but never draw it as a standalone D.
+single_items=[item for item in load('infinity/item_families.json')['pool'] if item!='minecraft:copper_torch']
+write(tier/'infinity_all_items.tierlist.json',
+      {'replace':False,'values':[],'S':[],'A':[],'B':[],'C':[],'D':single_items,'groups':[]},indent=2)
 
 base=load(tier/'infinity_extra_goals.tierlist.json')
 catalogue=load('infinity/bingo_bac_goals.json')

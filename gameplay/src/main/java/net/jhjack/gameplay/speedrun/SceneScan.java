@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.jhjack.gameplay.bingo.BingoDistribution;
+import net.jhjack.gameplay.mixin.bingo.VillagerOffersAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,17 +18,27 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.monster.cubemob.SulfurCube;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -51,6 +62,7 @@ final class SceneScan {
     private final BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
     private final Map<BlockState, BlockPos> placed = new IdentityHashMap<>();
     private final FarmSites farms = new FarmSites();
+    private @Nullable BlockPos occupiedNest;
     private final List<BlockPos> shulkers = new ArrayList<>();
     private record ScannedBox(BlockPos pos, ShulkerBoxBlockEntity box, ShulkerStock stock, int tick) {}
     private final List<ScannedBox> scannedBoxes = new ArrayList<>();
@@ -111,6 +123,10 @@ final class SceneScan {
             var state = chunk.getBlockState(cursor);
             if (state.isAir()) continue;
             farms.observe(level, chunk, cursor, state);
+            // Vanilla asks for exactly three bees inside a natural nest. Honey level
+            // and block state alone cannot establish occupancy.
+            if (occupiedNest == null && state.is(Blocks.BEE_NEST) && occupied(chunk, cursor))
+                occupiedNest = cursor.immutable();
             // Same-colour boxes with identical facings can have entirely different
             // contents. Do this before both state deduplication and placed-block filtering.
             if (state.getBlock() instanceof ShulkerBoxBlock && shulkers.size() < 32
@@ -161,6 +177,12 @@ final class SceneScan {
         blocks.merge(key, pos, (a, b) -> now.distSqr(a) <= now.distSqr(b) ? a : b);
     }
 
+    private boolean occupied(LevelChunk chunk, BlockPos pos) {
+        return level.getWorldBorder().isWithinBounds(pos)
+                && chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK) instanceof BeehiveBlockEntity nest
+                && nest.getOccupantCount() == 3 && exposed(level, pos, neighbour);
+    }
+
     RunPlanner.View finish(ServerPlayer player, Map<String, Integer> bag, boolean needsStructures) {
         return finish(player, bag, needsStructures, null);
     }
@@ -172,6 +194,11 @@ final class SceneScan {
         prune(placed);
         if (survey != null) survey.merge(now, closest);
         indexShulkers();
+        if (occupiedNest != null) {
+            var chunk = loaded(level, occupiedNest);
+            if (chunk != null && chunk.getBlockState(occupiedNest).is(Blocks.BEE_NEST) && occupied(chunk, occupiedNest))
+                remember(ActivityContext.NEST, occupiedNest);
+        }
         // Know whether a crop is mature before a closer wild seedling can
         // displace it in the one-collection-point-per-item map.
         indexFarms(placed);
@@ -240,6 +267,12 @@ final class SceneScan {
                 continue;
             }
             remember(block, pos);
+            if (state.is(Blocks.CONDUIT)) {
+                var chunk = loaded(level, pos);
+                if (chunk != null && chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK)
+                        instanceof net.minecraft.world.level.block.entity.ConduitBlockEntity core && core.isActive())
+                    remember("$active_conduit", pos);
+            }
             if (state.is(BlockTags.ANVIL)) remember("anvil", pos);
             if (state.hasProperty(BlockStateProperties.LEVEL_HONEY)
                     && state.getValue(BlockStateProperties.LEVEL_HONEY) == 5) remember("bee_nest#full", pos);
@@ -266,12 +299,16 @@ final class SceneScan {
             var pos = item.blockPosition();
             entityIds.put(pos, item.getId());
             point(id, pos, id, Action.PICK_UP, "", item.getItem().getCount());
+            if (id.startsWith("tipped_arrow#"))
+                point("tipped_arrow", pos, id, Action.PICK_UP, "", item.getItem().getCount(), id);
+            ProgressTools.each(item.getItem(), key -> point(key, pos, id, Action.PICK_UP, "", 1, id));
             if (item.getItem().is(net.minecraft.tags.ItemTags.LOGS))
                 point("$log", pos, id, Action.PICK_UP, "", item.getItem().getCount());
             if (item.getItem().is(net.minecraft.tags.ItemTags.PLANKS))
                 point("$planks", pos, id, Action.PICK_UP, "", item.getItem().getCount());
         }
         Set<String> adults = new java.util.HashSet<>();
+        AbstractVillager trader = null;
         boolean mobDrops = level.getGameRules().get(GameRules.MOB_DROPS);
         for (var entity : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(32))) {
             if (!entity.isAlive() || entity instanceof ServerPlayer) continue;
@@ -280,11 +317,33 @@ final class SceneScan {
             entityIds.put(pos, entity.getId());
             point(mob, pos, mob, Action.KILL, "", 1);
             remember(mob, pos);
+            if (entity instanceof AbstractVillager candidate && tradable(candidate, player)
+                    && (trader == null || now.distSqr(pos) < now.distSqr(trader.blockPosition())))
+                trader = candidate;
+            if (mob.equals("!enderman") && entity.hasCustomName() && entity.getName().getString().equals("Slenderman"))
+                remember("$named_enderman", pos);
+            if (mob.equals("!piglin") && !entity.isBaby()) remember("$adult_piglin", pos);
+            if (mob.equals("!strider") && !entity.isBaby() && (!entity.isVehicle() || player.getVehicle() == entity))
+                remember(entity.getItemBySlot(EquipmentSlot.SADDLE).isEmpty() ? "$mountable_strider" : "$saddled_strider", pos);
+            if (entity instanceof Allay helper) {
+                if (!helper.hasItemInHand()) remember("$free_allay", pos);
+                else if (helper.getBrain().getMemory(MemoryModuleType.LIKED_PLAYER).filter(player.getUUID()::equals).isPresent()
+                        && helper.getBrain().getMemory(MemoryModuleType.LIKED_NOTEBLOCK_POSITION).isEmpty()) {
+                    remember(ActivityContext.OUR_ALLAY, pos);
+                    String held = helper.getInventory().isEmpty() ? RunItems.key(helper.getMainHandItem()) : "";
+                    point(ActivityContext.OUR_ALLAY, pos, mob, Action.PROGRESS, "", 1, held);
+                }
+            }
+            if (entity instanceof SulfurCube cube && !cube.isBaby() && !cube.hasBodyItem() && !cube.isPrimed())
+                remember("$adult_sulfur_cube", pos);
+            if (mob.equals("!phantom") && !adults.add(mob)) remember("$pair_phantom", blocks.get(mob));
             if (entity instanceof Zombie zombie && zombie.isBaby()) remember("$baby_zombie", pos);
             if (entity instanceof Animal animal) {
                 if (animal.isBaby()) remember("$baby_animal", pos);
-                if (animal.getAge() == 0 && animal.canFallInLove()
-                        && (!(animal instanceof AbstractHorse horse) || horse.isTamed())) {
+                boolean wild = animal instanceof AbstractHorse horse && !horse.isTamed()
+                        || animal instanceof TamableAnimal tame && !tame.isTame();
+                if (wild && !animal.isBaby()) remember("$tame_" + mob.substring(1), pos);
+                if (!wild && animal.getAge() == 0 && animal.canFallInLove()) {
                     String pair = "$pair_" + mob.substring(1);
                     if (adults.add(mob)) remember("$adult_" + mob.substring(1), pos);
                     else {
@@ -293,15 +352,9 @@ final class SceneScan {
                     }
                 }
             }
-            if ((mob.equals("!spider") || mob.equals("!cave_spider"))
-                    && entity.getPassengers().stream().anyMatch(e -> e instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton))
+            if (mob.equals("!spider")
+                    && entity.getPassengers().stream().anyMatch(e -> e.getType().builtInRegistryHolder().is(EntityTypeTags.SKELETONS)))
                 remember("$jockey", pos);
-            String head = switch (mob) {
-                case "!zombie", "!creeper", "!piglin" -> mob.substring(1) + "_head";
-                case "!skeleton", "!wither_skeleton" -> mob.substring(1) + "_skull";
-                default -> "";
-            };
-            if (!head.isEmpty() && bag.containsKey(head)) remember("$disguise", pos);
             if (mobDrops && !entity.isBaby() && !entity.hasCustomName() && !entity.isInvulnerable())
                 potentialDrops(mob, pos);
             if (entity instanceof Sheep sheep && sheep.readyForShearing()) {
@@ -309,8 +362,33 @@ final class SceneScan {
                 point(wool, pos, mob, Action.SHEAR, "shears", 1);
             }
         }
+        if (trader != null) {
+            String type = RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(trader.getType()));
+            remember("$merchant_" + type, trader.blockPosition());
+            if (trader instanceof VillagerOffersAccess access) {
+                var offers = access.infinityGameplay$existingOffers();
+                if (offers != null && !offers.isEmpty())
+                    points.put(ActivityContext.QUOTE, ActivityContext.quote(trader.blockPosition(), "!" + type, offers, bag));
+            }
+        }
         if (needsStructures) structures();
         return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot), mobDrops);
+    }
+
+    private static boolean tradable(AbstractVillager trader, ServerPlayer player) {
+        if (trader.isBaby() || trader.isSleeping() || trader.isTrading() && trader.getTradingPlayer() != player) return false;
+        if (trader instanceof Villager v) {
+            var job = v.getVillagerData().profession();
+            if (job.is(VillagerProfession.NONE) || job.is(VillagerProfession.NITWIT)) return false;
+        }
+        if (trader instanceof VillagerOffersAccess access) {
+            var offers = access.infinityGameplay$existingOffers();
+            if (offers != null) {
+                for (int i = 0; i < Math.min(32, offers.size()); i++) if (!offers.get(i).isOutOfStock()) return true;
+                return false;
+            }
+        }
+        return true;
     }
 
     // Common vanilla loot is a chance, never an inventory credit. Avoid exotic rare drops,

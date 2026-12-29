@@ -30,6 +30,20 @@ final class PackedSteps {
         };
     }
 
+    static Hint before(Hint step, Bag bag, Routes routes, RunPlanner.View view) {
+        if (!bag.packed().isEmpty() && step.target().startsWith("^")
+                && (step.action() == Action.PROGRESS || step.action() == Action.ENCHANT
+                || step.action() == Action.FIND && (step.subject().startsWith("!")
+                        || step.subject().startsWith("$pair_")))) {
+            var task = routes.activity(step.target(), view);
+            if (task != null) for (var input : task.items()) {
+                var take = unpack(bag, step.slot(), step.target(), input.options(), input.count());
+                if (take != null) return take;
+            }
+        }
+        return before(step, bag, routes);
+    }
+
     static Hint before(Hint step, Bag bag, Routes routes) {
         if (bag.packed().isEmpty() || step.action() == Action.TAKE) return step;
         if (step.action() == Action.GROW && step.pos() == null) {

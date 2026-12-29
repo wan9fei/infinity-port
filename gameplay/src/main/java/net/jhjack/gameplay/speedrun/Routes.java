@@ -40,8 +40,22 @@ public final class Routes {
         public Activity { encounters = List.copyOf(encounters); items = List.copyOf(items); }
     }
     private final Map<String, Activity> activities = new HashMap<>();
-    void activity(String task, Activity activity) { activities.put("^infinity_bingo:bac/" + task, activity); }
+    void activity(String task, Activity activity) {
+        if (task.startsWith("minecraft:")) {
+            activities.put("^" + task, activity);
+            return;
+        }
+        activities.put("^infinity_bingo:bac/" + task, activity);
+        if (task.startsWith("vanilla/"))
+            activities.put("^minecraft:" + task.substring("vanilla/".length()), activity);
+    }
     Activity activity(String task) { return activities.get(task); }
+    Activity activity(String task, RunPlanner.View view) {
+        var base = activity(task);
+        if (base == null) return null;
+        var specific = ActivityContext.resolve(task, base, view, this);
+        return ProgressRoutes.resolve(task, specific, view);
+    }
     int activityCount() { return activities.size(); }
 
     private final Map<String, List<Rule>> byProduct = new HashMap<>();
@@ -217,6 +231,9 @@ public final class Routes {
             case "$enchantable" -> "wooden_pickaxe";
             case "$damageable" -> "wooden_pickaxe";
             case "$silk" -> SILK_BOOK;
+            case "$named_tag" -> "name_tag";
+            case "$piercing", "$charged_piercing", "$charged_arrow", "$charged_poison", "$plain_crossbow" -> "crossbow";
+            case "$piercing_book" -> "enchanted_book";
             default -> key;
         };
     }

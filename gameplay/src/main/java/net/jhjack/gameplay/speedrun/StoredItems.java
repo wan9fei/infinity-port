@@ -61,6 +61,8 @@ public final class StoredItems {
                     && !Routes.STATIONS.contains(RunItems.id(stack.getItem()));
             case "$silk" -> RunItems.silk(stack.getEnchantments());
             case "$shear_or_silk" -> stack.is(Items.SHEARS) || RunItems.silk(stack.getEnchantments());
+            case "$charged_arrow", "$charged_poison", "$charged_piercing", "$named_tag", "$piercing",
+                    "$plain_crossbow", "$piercing_book" -> ProgressTools.matches(stack, key);
             default -> {
                 if (!stack.is(ItemTags.PICKAXES)) yield false;
                 int end = key.length() - 1, required = key.charAt(end) - '0';

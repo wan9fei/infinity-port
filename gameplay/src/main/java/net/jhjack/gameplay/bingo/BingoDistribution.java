@@ -135,7 +135,8 @@ public final class BingoDistribution {
         static final Map<String, Identifier> STRUCTURES = new HashMap<>();
         static final List<Identifier> REQUIRED = readRequired();
         static final Map<String, Set<String>> CONFLICTS = readPairs();
-        static final List<String> PROGRESS = readPool("infinity_relay_goals");
+        static final List<String> PROGRESS = readPool("infinity_relay_goals", "C");
+        static final Set<String> SINGLE_ITEMS = Set.copyOf(readPool("infinity_all_items", "D"));
         static final int MAIN = PROGRESS.size();
 
         private static Map<String, Set<String>> readPairs() {
@@ -154,15 +155,15 @@ public final class BingoDistribution {
                 throw new IllegalStateException("Invalid Bingo progress exclusions", ex);
             }
         }
-        static final int FALLBACK = readPool("infinity_base_goals").size();
+        static final int FALLBACK = readPool("infinity_base_goals", "C").size();
 
-        private static List<String> readPool(String name) {
+        private static List<String> readPool(String name, String tier) {
             String resource = "/data/infinity_bingo/yet-another-minecraft-bingo/tierlists/" + name + ".tierlist.json";
             try (var stream = BingoDistribution.class.getResourceAsStream(resource)) {
                 if (stream == null) return List.of();
                 var root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
                 List<String> ids = new ArrayList<>();
-                for (var item : root.getAsJsonObject().getAsJsonArray("C")) ids.add(item.getAsString());
+                for (var item : root.getAsJsonObject().getAsJsonArray(tier)) ids.add(item.getAsString());
                 return List.copyOf(ids);
             } catch (IOException | RuntimeException ex) {
                 org.slf4j.LoggerFactory.getLogger("gameplay").error("Cannot read goal catalogue " + name, ex);
@@ -219,8 +220,21 @@ public final class BingoDistribution {
         return full ? Bac.MAIN : Bac.FALLBACK;
     }
 
+    /** Intersect the default vanilla D pool with this version's catalogue.
+     * Do not resurrect manually removed items or discard third-party objectives. */
+    public static boolean allowedSingleItem(String id) {
+        if (!id.startsWith("minecraft:") || Bac.SINGLE_ITEMS.isEmpty()) {
+            return !RetiredGoalGuard.isRetiredObjective(id);
+        }
+        return Bac.SINGLE_ITEMS.contains(id);
+    }
+
     static boolean includesGoal(Identifier id) {
         return Bac.REQUIRED.contains(id);
+    }
+
+    static List<Identifier> requiredAdvancements() {
+        return Bac.REQUIRED;
     }
 
     public static boolean hasPack(MinecraftServer server) {

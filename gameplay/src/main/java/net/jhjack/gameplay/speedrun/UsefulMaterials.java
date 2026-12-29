@@ -21,6 +21,7 @@ final class UsefulMaterials {
     private record Choice(Rule rule, int missing, int score) {}
     private final Routes routes;
     private final View view;
+    private final SharedDyes dyes;
     private final Map<String, Choice> choices = new HashMap<>();
     private final Map<Rule, Choice> explored = new IdentityHashMap<>();
     private final Set<String> pooled = new HashSet<>();
@@ -40,6 +41,7 @@ final class UsefulMaterials {
     UsefulMaterials(Routes routes, View view) {
         this.routes = routes;
         this.view = view;
+        this.dyes = new SharedDyes(routes, view);
     }
 
     void begin() {
@@ -104,14 +106,30 @@ final class UsefulMaterials {
         for (Target target : goal.targets()) {
             String key = target.item();
             if (key.startsWith("^")) {
-                Activity task = routes.activity(key);
+                Activity task = routes.activity(key, view);
                 if (task != null) {
-                    for (Input input : task.items()) input(input, 1, 0);
-                    if (!task.brew().isEmpty()) trace(task.brew(), 1, 0);
+                    for (Input input : task.items()) {
+                        // A multi-option slot may already have committed to
+                        // a specific recipe (e.g. 4 arrows, flint + stick + feather).
+                        // Trace its materials instead of marking all alternatives.
+                        if (input.options().size() > 1 && input.options().stream().noneMatch(view::has)
+                                && !hints.isEmpty() && hints.getFirst().action() == Action.CRAFT
+                                && input.options().contains(hints.getFirst().product()))
+                            input(Input.one(hints.getFirst().product()), 1, 0);
+                        else input(input, 1, 0);
+                    }
+                    if (!task.brew().isEmpty()) {
+                        // The event requires brewing again even if an identical
+                        // finished potion is already in the runner's inventory.
+                        trace(task.brew(), view.count(task.brew()) + 1, 0);
+                        if (task.brew().equals("potion#strength")) add(tile, "blaze_powder", 2, true);
+                    }
                 }
             } else if (!key.startsWith("!")) {
                 add(direct, key, target.count(), false);
+                dyes.start(goal, target);
                 trace(key, target.count(), 0);
+                dyes.end();
             }
         }
         if (silkRequired) {
@@ -132,6 +150,24 @@ final class UsefulMaterials {
     }
 
     Map<String, Integer> totals() {
+        return totals(ignored -> {});
+    }
+
+    // When one rose bush covers both cards, keep the already validated
+    // rose-bush recipe ahead of any competing single-poppy action.
+    List<Hint> preferMarkedDyes(List<Hint> row, Map<String, Integer> needs) {
+        if (row.size() < 2) return row;
+        for (var hint : row) {
+            if (hint.action() != Action.CRAFT || needs.containsKey(hint.subject())
+                    || !dyes.handles(hint.product())) continue;
+            if (row.stream().anyMatch(other -> other.action() == Action.CRAFT && other.target().equals(hint.target())
+                    && other.product().equals(hint.product()) && needs.containsKey(other.subject())))
+                row = row.stream().filter(other -> other != hint).toList();
+        }
+        return row;
+    }
+
+    Map<String, Integer> totals(java.util.function.Consumer<Hint> supplement) {
         var result = new LinkedHashMap<>(direct);
         supplies.forEach((key, n) -> add(result, key, n, reusable.contains(key)));
         for (String key : gardenSupplies) add(result, key, 1, true);
@@ -140,9 +176,11 @@ final class UsefulMaterials {
         var pending = new LinkedHashMap<>(alternatives);
         for (var entry : shared.entrySet()) {
             String key = entry.getKey();
+            if (dyes.handles(key)) continue;
             int total = Math.max(0, result.getOrDefault(key, 0) - view.count(key));
             if (total > entry.getValue()) allocateShared(result, pending, key, total, entry.getValue());
         }
+        dyes.resolve(result, supplement);
         // If an alternative is itself a named demand (oak planks for
         // doors), reserve its ingredients before the flexible planks slot.
         // The relative sizes of the two tags do not imply dependency order.
@@ -253,6 +291,7 @@ final class UsefulMaterials {
         if (rule.action() == Action.COOK && !rule.station().equals("campfire")
                 && rule.inputs().getFirst().options().stream().anyMatch(view::has)) tool("$fuel");
         path.add(key);
+        dyes.trace(rule, batches);
         for (Input in : rule.inputs()) input(in, batches, depth);
         path.remove(key);
     }

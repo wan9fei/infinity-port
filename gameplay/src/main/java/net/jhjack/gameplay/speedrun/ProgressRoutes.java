@@ -5,6 +5,8 @@ import static net.jhjack.gameplay.speedrun.Routes.Input.*;
 
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -18,6 +20,9 @@ final class ProgressRoutes {
     static final Input POISON_ARROWS = new Input(List.of(POISON_ARROW,
             "tipped_arrow#long_poison", "tipped_arrow#strong_poison"), 1, false);
     static final Input LAUNCHER = new Input(List.of("bow", "crossbow"), 1, true);
+    static final Input ARROWS = new Input(List.of("arrow", "spectral_arrow", "tipped_arrow"), 1, false);
+    static final String TWO_BIRDS = "^minecraft:adventure/two_birds_one_arrow";
+    static final String PILLAGER = "^minecraft:adventure/whos_the_pillager_now";
 
     static void install(Routes r) {
         breed(r, "feeding_the_chickens", "chicken", food(ItemTags.CHICKEN_FOOD));
@@ -35,7 +40,7 @@ final class ProgressRoutes {
         guide(r, "animal/are_we_there_yet", "!donkey");
 
         guide(r, "monsters/blast_shield", "!creeper", tool("shield"));
-        guide(r, "monsters/controlled_detonation", "!creeper", tool("flint_and_steel"));
+        guide(r, "monsters/controlled_detonation", "!creeper", tag(ItemTags.CREEPER_IGNITERS, 1));
         guide(r, "monsters/ooh_baby", "$baby_zombie");
         guide(r, "monsters/ricochet_swoop", "!phantom", tool("shield"));
         guide(r, "monsters/tele_morph", "", one("ender_pearl"));
@@ -47,7 +52,8 @@ final class ProgressRoutes {
         guide(r, "adventure/i_am_ravager_hear_me_roar", "!ravager", tool("shield"));
         guide(r, "adventure/riot_shield", "!pillager", tool("shield"));
         guide(r, "adventure/the_shielding", "!vindicator", tool("shield"));
-        guide(r, "adventure/from_under_your_feet", "", one("wind_charge"), tag(ItemTags.WOODEN_TRAPDOORS, 1));
+        guide(r, "adventure/from_under_your_feet", "", one("wind_charge"),
+                tag(TagKey.create(Registries.ITEM, Identifier.withDefaultNamespace("trapdoors")), 1));
         guide(r, "adventure/slenderman", "!enderman", one("name_tag"));
         guide(r, "adventure/allayance", "!allay");
         guide(r, "adventure/rekt", "!iron_golem");
@@ -57,7 +63,7 @@ final class ProgressRoutes {
         guide(r, "weaponry/shield_luck", "", tool("shield"));
         guide(r, "mining/aww_it_broke", "", tool("$damageable"));
         guide(r, "mining/dripstone_drop", "pointed_dripstone");
-        guide(r, "mining/punching_bag", "!sulfur_cube");
+        guide(r, "mining/punching_bag", "$adult_sulfur_cube", tag(ItemTags.SULFUR_CUBE_SWALLOWABLE, 1));
         guide(r, "mining/shriek_forever_after", "sculk_shrieker");
         guide(r, "biomes/moskstraumen", "water", one("conduit"));
         guide(r, "biomes/welcome_to_neverland", "$baby_animal", one("golden_dandelion"));
@@ -73,16 +79,80 @@ final class ProgressRoutes {
         brew(r, "super_strength", "strength");
 
         guide(r, "vanilla/adventure/avoid_vibration", "sculk_sensor|calibrated_sculk_sensor");
-        guide(r, "vanilla/adventure/shoot_arrow", "", LAUNCHER,
-                new Input(List.of("arrow","spectral_arrow","tipped_arrow"), 1, false));
+        shooting(r);
         guide(r, "vanilla/adventure/trade", "!villager|!wandering_trader");
         guide(r, "vanilla/adventure/who_needs_rockets", "", one("wind_charge"));
         guide(r, "vanilla/husbandry/allay_deliver_item_to_player", "!allay");
         guide(r, "vanilla/husbandry/fishy_business", "water", tool("fishing_rod"));
-        guide(r, "vanilla/husbandry/ride_a_boat_with_a_goat", "!goat", tag(ItemTags.BOATS, 1));
-        guide(r, "vanilla/nether/distract_piglin", "!piglin", one("gold_ingot"));
+        var boats = tag(ItemTags.BOATS, 1).options().stream()
+                .filter(key -> !key.endsWith("_chest_boat") && !key.endsWith("_chest_raft")).toList();
+        guide(r, "vanilla/husbandry/ride_a_boat_with_a_goat", "!goat", new Input(boats, 1, false));
+        guide(r, "vanilla/nether/distract_piglin", "$adult_piglin", tag(ItemTags.PIGLIN_LOVED, 1));
         guide(r, "vanilla/nether/ride_strider", "!strider", tool("warped_fungus_on_a_stick"), one("saddle"));
         guide(r, "vanilla/story/enchant_item", "enchanting_table", tool("$enchantable"), one("lapis_lazuli"), tool("$xp"));
+
+        // Other entries of infinity_base_goals use the vanilla advancement ID.
+        guide(r, "minecraft:story/deflect_arrow", "", tool("shield"));
+        guide(r, "minecraft:adventure/kill_a_mob", "!zombie");
+        guide(r, "minecraft:husbandry/breed_an_animal", "$pair_cow", of("wheat", 2));
+        guide(r, "minecraft:husbandry/tame_an_animal", "$tame_wolf", one("bone"));
+        guide(r, "minecraft:husbandry/silk_touch_nest", "$occupied_nest", tool(SILK));
+        r.activity("minecraft:nether/brew_potion", new Activity(List.of(), List.of(), "potion#awkward"));
+    }
+
+    static void shooting(Routes r) {
+        guide(r, "vanilla/adventure/shoot_arrow", "", ARROWS, LAUNCHER);
+        guide(r, "minecraft:adventure/two_birds_one_arrow", "$pair_phantom", ARROWS, tool("$piercing"));
+        guide(r, "minecraft:adventure/whos_the_pillager_now", "!pillager", ARROWS, tool("crossbow"));
+    }
+
+    static Activity resolve(String goal, Activity base, RunPlanner.View view) {
+        var at = base.encounters();
+        if (base.items().contains(ARROWS)) {
+            boolean piercing = goal.equals(TWO_BIRDS);
+            String loaded = piercing ? "$charged_piercing" : "$charged_arrow";
+            if (view.has(loaded)) return new Activity(at, List.of(tool(loaded)), "");
+            if (piercing && !view.has("$piercing") && view.sources("$piercing").isEmpty()) {
+                if (view.has("$plain_crossbow") || !view.has("crossbow")) {
+                    var items = new java.util.ArrayList<Input>();
+                    items.add(ARROWS);
+                    items.add(tool(view.has("$plain_crossbow") ? "$plain_crossbow" : "crossbow"));
+                    if (view.has("$plain_crossbow") || view.has("$piercing_book")) {
+                        items.add(one("$piercing_book"));
+                        if (view.has("$piercing_book") && !view.blocks().containsKey("anvil")) items.add(tool("anvil"));
+                        if (view.has("$piercing_book") && !view.has("$xp")) items.add(tool("$xp"));
+                    }
+                    return new Activity(at, items, "");
+                }
+            }
+        }
+        if (base.items().contains(POISON_ARROWS) && view.has("$charged_poison"))
+            return new Activity(at, List.of(tool("$charged_poison")), "");
+        if (goal.endsWith("/enchant_item") && !view.blocks().containsKey("enchanting_table")) {
+            var items = new java.util.ArrayList<>(base.items());
+            items.add(tool("enchanting_table"));
+            return new Activity(at, items, "");
+        }
+        if (goal.endsWith("/trampoline") || goal.endsWith("/dripstone_drop")) {
+            String block = at.getFirst();
+            if (!view.blocks().containsKey(block)) return new Activity(List.of(), List.of(one(block)), "");
+        }
+        if (goal.endsWith("/moskstraumen")) {
+            if (view.blocks().containsKey("$active_conduit"))
+                return new Activity(List.of("$active_conduit"), List.of(), "");
+            var items = new java.util.ArrayList<Input>();
+            if (!view.blocks().containsKey("conduit")) items.add(one("conduit"));
+            items.add(new Input(List.of("prismarine", "prismarine_bricks", "dark_prismarine", "sea_lantern"), 16, false));
+            return new Activity(at, items, "");
+        }
+        if (goal.equals("^minecraft:nether/brew_potion")) {
+            // Any potion counts. Prefer a reagent already on the player.
+            String brew = view.has("fermented_spider_eye") ? "weakness"
+                    : view.has("potion#awkward") && view.has("sugar") ? "swiftness"
+                    : view.has("potion#awkward") && view.has("blaze_powder") ? "strength" : "awkward";
+            return new Activity(at, List.of(), "potion#" + brew);
+        }
+        return base;
     }
 
     static void poisonDart(Routes r) {
@@ -105,6 +175,14 @@ final class ProgressRoutes {
 
     static boolean readyToCraft(RunPlanner.View view, String arrow) {
         return view.station("crafting_table") && view.count("arrow") >= 8 && view.has(lingering(arrow));
+    }
+
+    static String example(Input input) {
+        if (input.options().size() > 1)
+            for (String key : List.of("arrow", "gold_ingot", "flint_and_steel", "oak_trapdoor", "oak_boat",
+                    "wheat_seeds", "carrot", "dandelion", "golden_carrot", "cobblestone", "stone"))
+                if (input.options().contains(key)) return key;
+        return input.options().getFirst();
     }
 
     private static void guide(Routes r, String id, String encounters, Input... items) {

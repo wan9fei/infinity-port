@@ -126,6 +126,20 @@ public final class RunPlanner {
     /** Total useful counts for this snapshot, accumulated across the goals passed to plan. */
     public Map<String, Integer> useful() { return materials.totals(); }
 
+    /** Add any missed cross-tile collection step once the whole board is known. */
+    Map<String, Integer> finishBoard(Map<Integer, List<Hint>> actions) {
+        var needs = materials.totals(extra -> {
+            List<Hint> previous = actions.get(extra.slot());
+            if (previous == null || !previous.isEmpty() && previous.getFirst().action() == Action.TAKE) return;
+            var more = new java.util.ArrayList<>(previous);
+            more.add(extra);
+            more.sort(order);
+            actions.put(extra.slot(), more.stream().limit(MAX_PER_TILE).toList());
+        });
+        actions.replaceAll((slot, row) -> materials.preferMarkedDyes(row, needs));
+        return needs;
+    }
+
     public Plan plan(Goal goal) {
         materials.begin();
         hints.clear();
@@ -354,7 +368,7 @@ public final class RunPlanner {
                 suggest(d, Action.FIND, "bone_meal", d.key, 1, "", null, 95);
         }
         if (d.key.startsWith("^")) {
-            var activity = routes.activity(d.key);
+            var activity = routes.activity(d.key, view);
             if (activity != null) progress(d, activity);
             return;
         }
@@ -592,8 +606,26 @@ public final class RunPlanner {
         if (!task.brew().isEmpty()) {
             // A looted potion does not satisfy a brewing event. Require actually brewing it.
             var potion = new Demand(task.brew(), 1, d.target, d.cost, d.depth);
-            for (var rule : routes.forItem(task.brew()))
-                if (rule.action() == Action.BREW) expand(potion, rule, 1);
+            Rule best = null;
+            int fewest = Integer.MAX_VALUE;
+            for (var rule : routes.forItem(task.brew())) {
+                if (rule.action() != Action.BREW) continue;
+                int missing = 0;
+                for (var input : rule.inputs()) if (needed(input) > 0) ++missing;
+                if (missing < fewest) {
+                    fewest = missing;
+                    best = rule;
+                }
+            }
+            if (best != null) {
+                expand(potion, best, 1);
+                if (!view.station(best.station()))
+                    suggest(d, Action.FIND, best.station(), d.key, 1, "", null, 340);
+                for (var input : best.inputs()) {
+                    int n = needed(input);
+                    if (n > 0) suggest(d, Action.FIND, input.options().getFirst(), d.key, n, "", null, 350);
+                }
+            }
             return;
         }
         String encounter = "";
@@ -606,28 +638,54 @@ public final class RunPlanner {
             }
         }
         boolean ready = true;
+        boolean missingAmmo = task.items().contains(ProgressRoutes.ARROWS) && needed(ProgressRoutes.ARROWS) > 0;
         for (var input : task.items()) {
-            int needed = input.count();
-            for (String option : input.options()) needed -= view.count(option);
+            int needed = needed(input);
             if (needed <= 0) continue;
             ready = false;
-            expandInput(d, input, needed, nearest == null ? 32 : 10, null, 0);
-            if (nearest != null && input.options().size() == 1 && !input.options().getFirst().startsWith("$"))
-                suggest(d, Action.FIND, input.options().getFirst(), d.key, needed, "", null, 330);
+            // Do not divert an arrow search into a chain of workstations
+            // and components for a different piece of equipment.
+            if (!missingAmmo || input.equals(ProgressRoutes.ARROWS)
+                    || input.options().stream().anyMatch(key -> !view.sources(key).isEmpty()))
+                expandInput(d, input, needed, nearest == null ? 32 : 10, null, 0);
+            // A tag can have no known local source. Still say what is missing
+            // instead of silently falling back to the opening pickaxe route.
+            if (input.equals(ProgressRoutes.POISON_ARROWS)) continue;
+            String example = ProgressRoutes.example(input);
+            if (!example.equals("$unavailable"))
+                suggest(d, Action.FIND, example, d.key, needed, "", null,
+                        input.equals(ProgressRoutes.ARROWS) ? 285 : input.equals(ProgressRoutes.LAUNCHER) ? 380
+                        : example.equals("crossbow") ? 320 : example.equals("anvil") ? 350 : 330);
         }
-        if (nearest != null) {
-            suggest(d, Action.PROGRESS, encounter, d.key, 1, "", nearest, ready ? 6 : 390);
-        } else if (ready && !task.items().isEmpty() && !task.encounters().isEmpty()) {
-            String target = task.encounters().getFirst();
-            if (!target.startsWith("$") || target.startsWith("$pair_"))
-                suggest(d, Action.FIND, target, d.key, 1, "", null, 420);
-        } else if (ready && !task.items().isEmpty()) {
+        if (!ready) return;
+        if (d.key.equals(ProgressRoutes.TWO_BIRDS) && !view.has("$piercing") && !view.has("$charged_piercing")) {
+            suggest(d, Action.ENCHANT, "$piercing_book", "$piercing", 1, "anvil", view.blocks.get("anvil"), 5);
+        } else if (nearest != null) {
+            String subject = encounter.equals("$pair_phantom") ? "!phantom" : ActivityContext.subject(encounter);
+            suggest(d, Action.PROGRESS, subject, d.key, 1, "", nearest, 6);
+        } else if (!task.encounters().isEmpty()) {
+            String target = ActivityContext.subject(task.encounters().getFirst());
+            // If the workstation is already carried, the player can place it here.
+            if (STATIONS.contains(target) && view.has(target))
+                suggest(d, Action.PROGRESS, target, d.key, 1, target, null, 300);
+            else suggest(d, Action.FIND, target, d.key, 1, "", null, 420);
+        } else {
             suggest(d, Action.PROGRESS, d.key, d.key, 1, "", null, 315);
         }
     }
 
+    private int needed(Input input) {
+        int count = input.count();
+        for (String key : input.options()) count -= view.count(key);
+        return count;
+    }
+
     private void prepare(Demand d, String key, int cost) {
         if (view.has(key)) return;
+        if (key.equals("$piercing") || key.equals("$piercing_book") || key.equals("$named_tag")) {
+            enqueue(key, 1, d.target, d.cost + cost, d.depth + 1);
+            return;
+        }
         // A usable tool already in a box may be better than the minimum
         // tier we would otherwise craft, e.g. diamond instead of iron.
         if (key.startsWith("$") && view.sources(key).stream().anyMatch(p -> p.action == Action.TAKE)) {
@@ -659,7 +717,10 @@ public final class RunPlanner {
         if (key.equals("$xp")) {
             if (view.has("experience_bottle"))
                 suggest(d, Action.USE, "experience_bottle", "$xp", 1, "", null, 8);
-            else enqueue("experience_bottle", 1, d.target, d.cost + cost, d.depth + 1);
+            // An advancement can gain XP normally. Do not melt its only
+            // enchantable tool just to fund a random bottle recipe.
+            else if (!d.key.startsWith("^") || !view.sources("experience_bottle").isEmpty())
+                enqueue("experience_bottle", 1, d.target, d.cost + cost, d.depth + 1);
             return;
         }
         String item = key.equals(SILK) ? key : toolItem(key);
@@ -839,6 +900,17 @@ public final class RunPlanner {
 
     private void expandInput(Demand d, Input input, int missing, int edge, @Nullable Rule parent, int batches) {
         List<String> options = input.options();
+        if (parent == null && input.equals(ProgressRoutes.ARROWS)) {
+            // A normal arrow can be made directly or dropped by a skeleton.
+            // Use special ammunition when available, never brew it unnecessarily.
+            boolean local = options.stream().anyMatch(key -> !view.sources(key).isEmpty());
+            for (String arrow : options)
+                if (!view.sources(arrow).isEmpty() || !local && arrow.equals("arrow")
+                        && (view.has("feather") || !view.sources("feather").isEmpty())
+                        && (view.has("flint") || !view.sources("flint").isEmpty()))
+                    enqueue(arrow, 1, d.target, d.cost + edge, d.depth + 1);
+            return;
+        }
         if (input.equals(ProgressRoutes.POISON_ARROWS)) {
             // A real drop is always preferable. Don't expand a multi-step potion chain
             // when a nearby player kill can already supply the exact projectile.
@@ -867,8 +939,6 @@ public final class RunPlanner {
             enqueue(variant, 1, d.target, d.cost + edge, d.depth + 1);
             return;
         }
-        if (input.equals(ProgressRoutes.LAUNCHER))
-            suggest(d, Action.FIND, "bow", d.key, 1, "", null, 380);
         if (options.size() == 1) {
             String key = options.getFirst();
             if (key.startsWith("$")) prepare(d, key, edge);

@@ -318,7 +318,10 @@ public final class Speedrun {
             var fresh = RunItems.inspect(player);
             if (!fresh.all().equals(bag) || !fresh.loose().equals(carried.loose())) { forget(); return; }
             carried = fresh;
-            useful = options.restricted() ? Map.of() : planner.useful();
+            // A manual focus must still be able to finish a single card with the
+            // supplies on hand. Only automatic mode gathers for other tiles.
+            var needs = focus.slot() == 0 ? planner.finishBoard(actions) : planner.useful();
+            useful = options.restricted() ? Map.of() : needs;
             upgrade = null;
             if (prefersUpgrades(player) && focus.slot() == 0) {
                 var leading = actions.values().stream().filter(list -> !list.isEmpty()).map(List::getFirst)
@@ -391,7 +394,7 @@ public final class Speedrun {
                 if (best.product().equals("wooden_pickaxe")) starter.merge("stick", 2, Math::max);
                 marked = Map.copyOf(starter);
             }
-            if (best != null) best = PackedSteps.before(best, carried, recipes.book());
+            if (best != null) best = PackedSteps.before(best, carried, recipes.book(), scene);
             if (!options.restricted() && best != null && best.action() == Routes.Action.TAKE
                     && best.pos() != null && best.subject().endsWith("shulker_box")) {
                 // A recipe tag can name planks while the chosen nearby source

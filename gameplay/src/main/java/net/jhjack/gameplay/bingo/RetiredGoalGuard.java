@@ -7,6 +7,8 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +24,8 @@ import org.slf4j.LoggerFactory;
  * <b>单张唱片 / 单张地图 / 单个头颅</b>的物品目标，原因是卡面并非每次都按当前数据包重掷：
  *
  * <ul>
- *   <li>Bingo 会把<b>上一局的活动卡持久化在 {@code bingo.db}</b> 里，服务器启动时先恢复旧卡；</li>
+ *   <li>加载存档时，Bingo 会恢复持久化的旧卡；</li>
+ *   <li>新世界也可能沿用配置目录内旧的 {@code infinity_all_items.tierlist.json}，混入单项铜方块；</li>
  *   <li>服务端仍装着旧版 gameplay jar（{@code infinity_all_items} 里还有唱片/地图）时，
  *       无论怎么重掷都会出现单品目标；</li>
  *   <li>存档里残留旧版 {@code datapacks/infinity-bingo.zip}（0.4.0 时代的打平版）时，tierlist 可能与 jar 不一致。</li>
@@ -31,7 +34,7 @@ import org.slf4j.LoggerFactory;
  * <p>本类只做两件事：
  *
  * <ol>
- *   <li><b>检测</b>：读当前活动卡，找出「退役物品」的单品目标格（唱片 22 种、结构地图 9 种、生物头颅 6 种）；</li>
+ *   <li><b>检测</b>：读当前活动卡，找出单项唱片、结构地图、生物头颅及铜方块；</li>
  *   <li><b>自愈</b>：处于 <b>PREGAME</b> 且该卡还没重掷过时，执行 {@code /bingo card seed <随机 long>} 重掷一次卡面，
  *       让旧持久化卡被当前（干净的）tierlist 取代。每张卡最多重掷 {@link #MAX_REROLLS_PER_CARD} 次；
  *       重掷后仍然出现（= 服务端数据包/版本问题）则只 WARN，不再反复重掷。</li>
@@ -106,14 +109,22 @@ public final class RetiredGoalGuard {
 
     // ------------------------------------------------------------------ 纯函数（单测直接调）
 
-    /** 该 objective id 是否是「已退役的单品目标」（22 唱片 + 9 结构地图 + 6 生物头颅）。 */
+    /** Test the actual block registry, keeping copper equipment, ingots, nuggets and raw copper. */
+    static boolean copperBlock(String id) {
+        if (!id.contains("copper") && !id.endsWith("lightning_rod")) return false;
+        Identifier key = Identifier.tryParse(id);
+        return key != null && key.getNamespace().equals("minecraft") && BuiltInRegistries.BLOCK.containsKey(key);
+    }
+
+    /** 单项目标的退役名单。复合目标的子项不经此检查。 */
     public static boolean isRetiredObjective(String objectiveId) {
         if (objectiveId == null || objectiveId.isBlank()) {
             return false;
         }
         return RETIRED_MUSIC_DISCS.contains(objectiveId)
                 || RETIRED_EXPLORER_MAPS.contains(objectiveId)
-                || RETIRED_MOB_HEADS.contains(objectiveId);
+                || RETIRED_MOB_HEADS.contains(objectiveId)
+                || copperBlock(objectiveId);
     }
 
     /** 卡片上所有退役单品目标的 objective id（按格顺序，可能重复；空列表 = 干净）。 */
@@ -148,13 +159,14 @@ public final class RetiredGoalGuard {
      *
      * @return 本次是否执行了重掷
      */
-    public static boolean tick(MinecraftServer server) {
+    public static boolean tick(MinecraftServer server, boolean managed) {
         BingoCardProbe.CardView card = BingoCardProbe.readActiveCard();
         if (card == null) {
             lastResult = "读不到活动卡（Bingo 未安装/未建卡），跳过";
             return false;
         }
         List<String> retired = findRetired(card);
+        if (!managed) retired.removeIf(RetiredGoalGuard::copperBlock);
         if (retired.isEmpty()) {
             lastResult = "干净（卡面 " + card.cardId() + " 无退役单品目标）";
             return false;
@@ -211,7 +223,7 @@ public final class RetiredGoalGuard {
 
     /** {@code /gameplay bingo status} 的一行。 */
     public static String status() {
-        return "退役目标自检（唱片/结构地图/生物头颅）：" + lastResult;
+        return "退役目标自检（唱片/结构地图/生物头颅/铜方块）：" + lastResult;
     }
 
     /** 单测/重载用：清空「已处理卡」记录。 */

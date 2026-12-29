@@ -26,6 +26,7 @@
     ]
   },
   "mixins": [
+    {"config": "infinity-gameplay.respawn.mixins.json", "environment": "*"},
     {"config": "infinity-gameplay.tutorial.mixins.json", "environment": "*"},
     {"config": "infinity-gameplay.storage.mixins.json", "environment": "client"},
     {"config": "infinity-gameplay.guide.mixins.json", "environment": "client"},

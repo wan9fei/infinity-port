@@ -132,6 +132,43 @@ class BingoDistributionTest {
         }
     }
 
+    @Test void staleVanillaDListCannotReintroduceCopperBlocksOrSeparateCompositeMembers() throws Exception {
+        net.jhjack.gameplay.VanillaTestItems.bootstrap();
+        var base = "/data/infinity_bingo/yet-another-minecraft-bingo/";
+        var pool = new java.util.HashSet<String>();
+        resource(base + "tierlists/infinity_all_items.tierlist.json").getAsJsonArray("D")
+                .forEach(item -> pool.add(item.getAsString()));
+        int copperBlocks = 0, copperMaterials = 0;
+        for (var key : net.minecraft.core.registries.BuiltInRegistries.ITEM.keySet()) {
+            String id = key.toString();
+            if (!id.contains("copper") && !id.endsWith("lightning_rod")) continue;
+            if (id.equals("minecraft:copper_golem_spawn_egg")) {
+                assertFalse(pool.contains(id), "Creative-only items stay outside the survival pool");
+                assertFalse(BingoDistribution.allowedSingleItem(id));
+                continue;
+            }
+            boolean block = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElseThrow()
+                    instanceof net.minecraft.world.item.BlockItem;
+            if (block) copperBlocks++;
+            else copperMaterials++;
+            assertEquals(!block, pool.contains(id), id);
+            assertEquals(!block, BingoDistribution.allowedSingleItem(id), id);
+            assertEquals(block, RetiredGoalGuard.isRetiredObjective(id), id);
+        }
+        assertEquals(124, copperBlocks); // 15×8 + ore, deepslate ore, raw copper block, torch
+        assertEquals(15, copperMaterials); // equipment and crafting materials
+        assertTrue(pool.stream().allMatch(BingoDistribution::allowedSingleItem));
+        for (String old : java.util.List.of("minecraft:waxed_weathered_copper", "minecraft:exposed_copper_chest",
+                "minecraft:dragon_egg", "minecraft:dragon_breath", "minecraft:heavy_core", "minecraft:mace",
+                "minecraft:music_disc_cat", "minecraft:zombie_head", "minecraft:woodland_mansion_map"))
+            assertFalse(BingoDistribution.allowedSingleItem(old), old);
+        assertTrue(BingoDistribution.allowedSingleItem("custom:copper_trophy"));
+        assertTrue(BingoDistribution.allowedSingleItem("infinity_bingo:copper_set_copper_chain"));
+        assertEquals(8, resource(base + "objectives/copper_set_copper_chain.json").getAsJsonArray("objectives").size());
+        assertTrue(resource(base + "objectives/copper_pair_4_0.json").getAsJsonArray("objectives")
+                .toString().contains("minecraft:copper_torch"));
+    }
+
     @Test void independentDrawsAreStableAndNotRoundedQuotas() {
         int[] weights = {4,20,0,4,4,8,60};
         int[] sums = new int[7];

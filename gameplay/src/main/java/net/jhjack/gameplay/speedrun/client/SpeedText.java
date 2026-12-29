@@ -40,6 +40,7 @@ public final class SpeedText {
     public static String name(String key) {
         if (key.isBlank()) return "";
         if (key.startsWith("^")) return "进度目标";
+        if (key.equals("$pair_phantom")) return "两只幻翼";
         if (key.startsWith("$pair_")) return "两只成年" + name("!" + key.substring(6));
         if (key.startsWith("!")) {
             var id = Identifier.tryParse(key.substring(1));
@@ -47,7 +48,7 @@ public final class SpeedText {
             return BuiltInRegistries.ENTITY_TYPE.getOptional(id)
                     .map(type -> type.getDescription().getString()).orElse("生物");
         }
-        if (key.startsWith("$plain") && key.length() > 6)
+        if (key.startsWith("$plain") && key.length() == 7)
             return "非精准采集" + name("$pick" + key.charAt(6));
         if (key.startsWith("$silk") && key.length() > 5)
             return "精准采集" + name("$pick" + key.charAt(5));
@@ -69,6 +70,14 @@ public final class SpeedText {
             case "$disguise" -> "对应头颅的生物";
             case "$enchantable" -> "可附魔物品";
             case "$damageable" -> "有耐久的物品";
+            case "$named_tag" -> "命名为 Slenderman 的命名牌";
+            case "$piercing" -> "穿透弩";
+            case "$plain_crossbow" -> "可附魔穿透的弩";
+            case "$piercing_book" -> "穿透附魔书";
+            case "$charged_arrow" -> "装好箭的弩";
+            case "$charged_poison" -> "装有剧毒之箭的弩";
+            case "$charged_piercing" -> "装好箭的穿透弩";
+            case "$active_conduit" -> "激活的潮涌核心";
             case "tipped_arrow#poison" -> "剧毒之箭";
             case Routes.SILK_BOOK -> "精准采集附魔书";
             case "bee_nest#full" -> "满蜜蜂巢";
@@ -135,21 +144,39 @@ public final class SpeedText {
                     : s.subject().equals("experience_bottle") ? "使用附魔之瓶补充经验"
                     : s.product().equals("flint") ? "反复挖掘沙砾获取燧石"
                     : s.product().equals("dirt") ? "用锄翻动" + source : "用水瓶浇" + source;
-            case ENCHANT -> s.station().equals("anvil") ? "铁砧附魔精准采集 · " + s.count() + " 级" : "尝试附魔精准采集";
+            case ENCHANT -> s.product().equals("$piercing") ? "用铁砧给弩附魔穿透"
+                    : s.station().equals("anvil") ? "铁砧附魔精准采集 · " + s.count() + " 级" : "尝试附魔精准采集";
             case KILL -> "击杀" + source + n;
             case HUNT -> "击杀" + source + "可能掉落" + product;
-            case PROGRESS -> title.isBlank() ? "尝试完成进度目标" : title;
+            case PROGRESS -> progress(s, title);
             case VISIT -> "前往" + source.replaceFirst("^找到", "");
             case PREPARE -> s.subject().equals("$xp") ? "准备 " + s.count() + " 级经验"
                     : s.station().equals("$fresh") ? "准备未附魔的" + source
                     : s.station().equals("$plain") ? "准备不带精准采集的镐"
                     : s.station().equals("furnace") || s.station().equals("blast_furnace") || s.station().equals("smoker")
                     ? "准备烧炼" + source + " → " + product : "备好" + source + " → " + product;
-            case FIND -> s.subject().equals("!bogged") && s.product().equals("tipped_arrow#poison")
+            case FIND -> s.subject().equals("$xp") ? "获取经验等级"
+                    : s.subject().equals("$piercing_book") ? "寻找穿透附魔书或穿透弩"
+                    : s.subject().equals("!bogged") && s.product().equals("tipped_arrow#poison")
                     ? "寻找" + source + "，击杀可能掉落" + product
                     : s.subject().startsWith("^") ? source : "寻找" + source + n;
             case EXPLORE -> "留意" + source + n;
         };
+    }
+
+    private static String progress(Step s, String title) {
+        if (s.target().endsWith("/shoot_arrow")) return "用弓或弩射中生物";
+        if (s.target().endsWith("/two_birds_one_arrow")) return "用穿透弩一箭射杀两只幻翼";
+        if (s.target().endsWith("/whos_the_pillager_now")) return "用弩射杀掠夺者";
+        if (s.target().endsWith("/slenderman")) return s.subject().equals("anvil")
+                ? "用铁砧将命名牌改为 Slenderman" : "击杀名为 Slenderman 的末影人";
+        if (s.target().endsWith("/trade")) return "查看报价并完成交易";
+        if (s.target().endsWith("/distract_piglin")) return "脱下金甲再给成年猪灵金制品";
+        if (s.target().endsWith("/silk_touch_nest")) return "用精准采集挖下住有 3 只蜜蜂的蜂巢";
+        if (s.target().endsWith("/enchant_item")) return "用附魔台附魔一件物品";
+        if (s.target().endsWith("/moskstraumen")) return s.subject().equals("$active_conduit")
+                ? "在潮涌核心附近入水" : "在水中用至少 16 块框架方块激活潮涌核心";
+        return title.isBlank() ? "尝试完成进度目标" : title;
     }
 
     public static String distance(Step s) {
