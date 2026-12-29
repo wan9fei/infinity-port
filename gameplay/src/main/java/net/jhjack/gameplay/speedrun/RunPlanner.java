@@ -174,6 +174,21 @@ public final class RunPlanner {
     /** Total useful counts for this snapshot, accumulated across the goals passed to plan. */
     public Map<String, Integer> useful() { return materials.totals(); }
 
+    /** A board merge or a manually selected step may differ from the
+     * per-tile winner. Fill only missing keys, keeping exact batch quotas
+     * and the distinction between a source block and its actual drop. */
+    Map<String, Integer> markCollection(Hint step, Map<String, Integer> needs) {
+        if (step.slot <= 0 || step.action != Action.COLLECT && step.action != Action.MINE
+                && step.action != Action.PICK_UP) return needs;
+        String item = material(step);
+        if (item.isEmpty() || needs.containsKey(item)) return needs;
+        // Mining hints count operations. Without a recipe quota, use the
+        // guaranteed minimum (one per operation), never a Fortune estimate.
+        var marked = new HashMap<>(needs);
+        marked.put(item, Math.min(65536, view.count(item) + step.count));
+        return Map.copyOf(marked);
+    }
+
     static int slotBit(int slot) { return slot > 0 && slot <= 25 ? 1 << (slot - 1) : 0; }
 
     /** The HUD describes one operation, not necessarily a single Bingo objective.
@@ -265,7 +280,20 @@ public final class RunPlanner {
             }
             sorted = List.copyOf(keep);
         }
-        materials.finish(goal, sorted, parents);
+        if (!sorted.isEmpty()) {
+            Hint first = sorted.getFirst();
+            Rule via = parents.get(first);
+            // A gathering hint may be several steps below the choice of
+            // route. Pin that chain before computing stock for this tile.
+            // Never cross a cheaper visit from another composite child.
+            for (int depth = first.depth; depth > 0 && via != null; depth--) {
+                materials.prefer(via);
+                Demand output = costs.get(via.result());
+                if (output == null || output.depth != depth - 1 || !output.target.equals(first.target)) break;
+                via = output.parent;
+            }
+        }
+        materials.finish(goal, sorted);
         return new Plan(sorted, visits);
     }
 
@@ -936,6 +964,12 @@ public final class RunPlanner {
         // the very block we wanted to uncover. The same loop occurs in
         // reverse, and waxing can be either a recipe or a world interaction.
         Rule parent = d.parent;
+        // Both soils can be watered directly. Tilling an intermediate
+        // back into dirt would re-enter the very recipe that needs it.
+        if (parent != null && rule.action() == Action.USE && rule.result().equals("dirt")
+                && (MudSoil.applies(parent) || MudSoil.standardRecipe(parent))) return;
+        if (parent != null && parent.action() == Action.USE && parent.result().equals("dirt")
+                && MudSoil.standardRecipe(rule) && view.count("dirt") < 2) return;
         if (parent != null && (parent.action() == Action.SCRAPE || parent.action() == Action.WAX)
                 && parent.inputs().getFirst().options().contains(d.key)) {
             for (Input in : rule.inputs())
@@ -987,6 +1021,13 @@ public final class RunPlanner {
         String subject = process || base.options().size() == 1 ? sourceKey
                 : IngredientChoice.first(routes, rule, base, view);
         BlockPos source = process ? view.blocks.get(subject) : null;
+        int substrate = batches;
+        if (MudSoil.applies(rule)) {
+            var soil = MudSoil.plan(routes, view, batches);
+            substrate = subject.equals("dirt") ? soil.dirt() : soil.coarse();
+            if (substrate == 0 && source == null) return;
+            canMake = Math.min(canMake, Math.max(1, substrate));
+        }
         // A pair of shears can be affordable even when there is nothing
         // to shear. Check before queuing its iron or marking it as useful.
         if (rule.action() == Action.SHEAR) {
@@ -1011,7 +1052,8 @@ public final class RunPlanner {
         String firstShort = "";
         for (int i = 0; i < rule.inputs().size(); i++) {
             Input input = rule.inputs().get(i);
-            int wanted = Math.min(65536, input.count() * (input.reusable() ? 1 : batches));
+            int portions = i == 0 ? Math.max(1, substrate) : batches;
+            int wanted = Math.min(65536, input.count() * (input.reusable() ? 1 : portions));
             int owned = 0;
             for (String option : input.options()) {
                 int have = exchange ? spare(d, option) : view.count(option);

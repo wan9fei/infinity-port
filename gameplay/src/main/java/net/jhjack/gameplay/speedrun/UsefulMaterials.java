@@ -90,7 +90,12 @@ final class UsefulMaterials {
     // The first actionable step resolves ties in the same direction as the HUD.
     // Follow only the recipe which asked for that step, not all ways to make
     // the same dye, plank or other intermediate.
-    private void prefer(Hint hint, Rule parent) {
+    void prefer(Rule rule) {
+        var selected = explored.get(rule);
+        if (selected != null) choices.put(rule.result(), selected);
+    }
+
+    private void prefer(Hint hint) {
         for (var rule : routes.forItem(hint.product())) {
             if (rule.action() != hint.action() || !rule.station().equals(hint.station())
                     || !rule.inputs().getFirst().options().contains(hint.subject())) continue;
@@ -100,11 +105,10 @@ final class UsefulMaterials {
                 break;
             }
         }
-        if (parent != null && explored.containsKey(parent)) choices.put(parent.result(), explored.get(parent));
     }
 
-    void finish(Goal goal, List<Hint> hints, Map<Hint, Rule> parents) {
-        if (!hints.isEmpty()) prefer(hints.getFirst(), parents.get(hints.getFirst()));
+    void finish(Goal goal, List<Hint> hints) {
+        if (!hints.isEmpty()) prefer(hints.getFirst());
         if (goal.slot() > 0 && goal.remaining() >= goal.targets().size()) {
             for (Target target : goal.targets()) board.goal(goal.slot(), target);
             for (var choice : choices.values()) board.selected(choice.rule, choice.score);
@@ -298,7 +302,15 @@ final class UsefulMaterials {
                 && rule.inputs().getFirst().options().stream().anyMatch(view::has)) tool("$fuel");
         path.add(key);
         dyes.trace(rule, batches);
-        for (Input in : rule.inputs()) input(in, batches, depth);
+        for (Input in : rule.inputs()) {
+            if (in == rule.inputs().getFirst() && MudSoil.applies(rule)) {
+                // Keep the chosen allocation after the last gravel pickup,
+                // when this tile no longer supplies the current HUD hint.
+                var soil = MudSoil.plan(routes, view, batches);
+                if (soil.coarse() > 0) input(Input.one("coarse_dirt"), soil.coarse(), depth);
+                if (soil.dirt() > 0) input(Input.one("dirt"), soil.dirt(), depth);
+            } else input(in, batches, depth);
+        }
         path.remove(key);
     }
 

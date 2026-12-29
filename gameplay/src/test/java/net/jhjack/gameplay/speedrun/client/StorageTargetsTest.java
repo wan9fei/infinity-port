@@ -32,6 +32,26 @@ class StorageTargetsTest {
         return box;
     }
 
+    @Test void gravelAlreadyOwnedStaysYellowWhileExternalSourcesStopAtQuota() {
+        var gravel = new ItemStack(Items.GRAVEL, 2);
+        var loot = new ItemStack(Items.GRAVEL);
+        var bag = new SimpleContainer(new ItemStack(Items.BUNDLE), gravel, new ItemStack(Items.WOOL.black()));
+        var soil = Map.of("dirt", 4, "gravel", 4);
+        var targets = new StorageTargets(bag, ItemStack.EMPTY, soil);
+        assertTrue(targets.highlights(gravel, true));
+        assertTrue(targets.highlights(loot, false));
+        assertFalse(targets.highlights(bag.getItem(2), true));
+        var box = box(gravel.copy());
+        bag.setItem(0, box);
+        targets = new StorageTargets(bag, ItemStack.EMPTY, soil);
+        assertTrue(targets.highlights(gravel, true));
+        assertTrue(targets.highlights(box, true));
+        assertFalse(targets.highlights(loot, false));
+        targets = new StorageTargets(bag, ItemStack.EMPTY, Map.of("dirt", 8));
+        assertFalse(targets.highlights(gravel, true));
+        assertFalse(targets.highlights(box, true));
+    }
+
     @Test void countsNestedMaterialsBeforeSuggestingLoot() {
         var wool = new ItemStack(Items.WOOL.white(), 2);
         var shulker = box(bundle(3));

@@ -395,6 +395,7 @@ public final class Speedrun {
                 marked = Map.copyOf(starter);
             }
             if (best != null) best = PackedSteps.before(best, carried, recipes.book(), scene);
+            if (!options.restricted() && best != null) marked = planner.markCollection(best, marked);
             if (!options.restricted() && best != null && best.action() == Routes.Action.TAKE
                     && best.pos() != null && best.subject().endsWith("shulker_box")) {
                 // A recipe tag can name planks while the chosen nearby source
