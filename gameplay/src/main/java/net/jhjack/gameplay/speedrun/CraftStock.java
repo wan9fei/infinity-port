@@ -28,6 +28,15 @@ final class CraftStock {
         this.view = view;
     }
 
+    // Test the rest of the batch with the available substrates. This simulation
+    // never credits a harvest to the inventory or the shared board.
+    boolean afterShearing(Rule shear, int batches, int sites, RunPlanner.Target batch) {
+        Input source = shear.inputs().getFirst();
+        if (batches > sites && !source.reusable()) consume(source.options().getFirst(), batches - sites);
+        change(shear.result(), batches * shear.yield());
+        return supply(List.of(batch.item()), batch.count(), 0);
+    }
+
     boolean covers(Rule first, int batches, String subject, String target, int quota) {
         if (first.action() == Action.CUT) {
             int used = batches * first.inputs().getFirst().count();

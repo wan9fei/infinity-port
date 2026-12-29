@@ -202,7 +202,9 @@ public final class Routes {
         List<Rule> producers = forItem(input.options().getFirst());
         if (producers.isEmpty()) return false;
         for (Rule make : producers) {
-            if (make.action() != Action.CRAFT || !hasShortcut(via, make)) return false;
+            // Waxing a copper block before unpacking it yields exactly the
+            // same ingots as unpacking the raw block, at the cost of honeycomb.
+            if (make.action() != Action.CRAFT && make.action() != Action.WAX || !hasShortcut(via, make)) return false;
         }
         return true;
     }

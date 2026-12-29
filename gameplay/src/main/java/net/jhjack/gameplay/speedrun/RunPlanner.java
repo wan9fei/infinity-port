@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 public final class RunPlanner {
     public static final int MAX_DEPTH = 10, MAX_VISITS = 160, MAX_QUEUE = 360;
     public static final int MAX_PER_TILE = 6;
+    static final int SAMPLE_LIMIT = 8;
     private static final int FURNACE_PRIORITY = 700, SEARCH_PRIORITY = 1300;
     public record Target(String item, int count) {}
     public record Goal(int slot, String title, String icon, List<Target> targets, int remaining) {
@@ -33,7 +34,11 @@ public final class RunPlanner {
             return this;
         }
     }
-    public record Point(BlockPos pos, String source, Action action, String tool, int yield, String contents) {
+    // Visible supply is an estimate for ranking only. Zero means unmeasured.
+    public record Point(BlockPos pos, String source, Action action, String tool, int yield, String contents, int visible) {
+        public Point(BlockPos pos, String source, Action action, String tool, int yield, String contents) {
+            this(pos, source, action, tool, yield, contents, 0);
+        }
         public Point(BlockPos pos, String source, Action action, String tool, int yield) {
             this(pos, source, action, tool, yield, "");
         }
@@ -42,7 +47,11 @@ public final class RunPlanner {
     public record Material(String source, String tool) {}
     public record View(Map<String, Integer> bag, Map<String, List<Point>> nearby,
                        Map<String, BlockPos> blocks, BlockPos origin, Map<String, List<Material>> terrain,
-                       boolean mobDrops, Vec3 position) {
+                       boolean mobDrops, Vec3 position, Map<String, Integer> shearSites) {
+        public View(Map<String, Integer> bag, Map<String, List<Point>> nearby, Map<String, BlockPos> blocks,
+                    BlockPos origin, Map<String, List<Material>> terrain, boolean mobDrops, Vec3 position) {
+            this(bag, nearby, blocks, origin, terrain, mobDrops, position, Map.of());
+        }
         public View(Map<String, Integer> bag, Map<String, List<Point>> nearby, Map<String, BlockPos> blocks,
                     BlockPos origin, Map<String, List<Material>> terrain, boolean mobDrops) {
             this(bag, nearby, blocks, origin, terrain, mobDrops,
@@ -59,6 +68,7 @@ public final class RunPlanner {
         boolean has(String key) { return key.isEmpty() || count(key) > 0; }
         boolean station(String key) { return has(key) || blocks.containsKey(key); }
         @Nullable BlockPos stationPos(String key) { return has(key) ? null : blocks.get(key); }
+        int shearable(String key) { return blocks.containsKey(key) ? shearSites.getOrDefault(key, 1) : 0; }
         List<Point> sources(String item) { return nearby.getOrDefault(item, List.of()); }
         double distance(BlockPos pos) {
             return pos == null ? 0 : position.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
@@ -142,7 +152,22 @@ public final class RunPlanner {
             default -> 0;
         };
         int detour = Math.clamp(2 * (hint.depth() - 2), 0, 8);
-        return cost + adjustment + detour + Math.sqrt(view.distance(hint.pos()));
+        return cost + adjustment + detour + Math.sqrt(view.distance(hint.pos())) + scarcity(hint);
+    }
+
+    // Re-evaluate against the final quantity: shared deficits may replace the
+    // original hint. An isolated find remains useful if nothing else is near.
+    private double scarcity(Hint hint) {
+        if (hint.count <= 2 || hint.slot <= 0 || hint.action != Action.MINE && hint.action != Action.COLLECT)
+            return 0;
+        for (Point point : view.sources(hint.product)) {
+            if (point.action != hint.action || !point.tool.equals(hint.station) || !point.pos.equals(hint.pos)) continue;
+            double available = (double) point.visible / Math.max(1, point.yield);
+            if (available < 1 || available >= SAMPLE_LIMIT || hint.count <= 2 * available) return 0;
+            double shortfall = 1 - 2 * available / hint.count;
+            return 24 * shortfall * shortfall * Math.exp(-.5 * (available - 1));
+        }
+        return 0;
     }
 
     public Comparator<Hint> order() { return order; }
@@ -907,6 +932,16 @@ public final class RunPlanner {
         if (rule.action() == Action.GROW || redundantInput(d, rule)) return;
         Input base = rule.inputs().getFirst();
         String sourceKey = base.options().getFirst();
+        // A waxed block may be taken as-is, but do not make it by waxing
+        // the very block we wanted to uncover. The same loop occurs in
+        // reverse, and waxing can be either a recipe or a world interaction.
+        Rule parent = d.parent;
+        if (parent != null && (parent.action() == Action.SCRAPE || parent.action() == Action.WAX)
+                && parent.inputs().getFirst().options().contains(d.key)) {
+            for (Input in : rule.inputs())
+                if (!in.reusable() && in.count() >= rule.yield()
+                        && in.options().size() == 1 && in.options().getFirst().equals(parent.result())) return;
+        }
         // Stone -> cobblestone -> stone cannot increase either stock. Do not
         // start crafting a furnace/cutter just to unlock the return trip.
         if (d.parent != null && (rule.action() == Action.COOK || rule.action() == Action.CUT)
@@ -952,6 +987,27 @@ public final class RunPlanner {
         String subject = process || base.options().size() == 1 ? sourceKey
                 : IngredientChoice.first(routes, rule, base, view);
         BlockPos source = process ? view.blocks.get(subject) : null;
+        // A pair of shears can be affordable even when there is nothing
+        // to shear. Check before queuing its iron or marking it as useful.
+        if (rule.action() == Action.SHEAR) {
+            int sites = view.shearable(subject);
+            int available = sites + (base.reusable() ? 0 : view.count(subject));
+            if (fullCraft && (available == 0 || !view.has("shears"))) {
+                if (available < batches) {
+                    if (!base.reusable()) expandInput(d, base, batches - available, 14 + penalty, rule, batches);
+                    return;
+                }
+                if (d.batch != null && !d.key.equals(d.batch.item())
+                        && !new CraftStock(routes, view).afterShearing(rule, batches, sites, d.batch)) return;
+                if (parent != null && parent.action() == Action.WAX) {
+                    String waxable = parent.inputs().getFirst().options().getFirst();
+                    if (view.count(waxable) + (view.blocks.containsKey(waxable) ? 1 : 0) < d.parentBatches) return;
+                }
+            }
+            // A full hive is not an infinite supply. With the tool in hand
+            // we can still collect a partial batch and recheck after harvest.
+            canMake = Math.min(canMake, available);
+        }
         String firstShort = "";
         for (int i = 0; i < rule.inputs().size(); i++) {
             Input input = rule.inputs().get(i);

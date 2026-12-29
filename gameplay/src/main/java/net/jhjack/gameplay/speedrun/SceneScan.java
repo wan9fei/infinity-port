@@ -58,6 +58,19 @@ final class SceneScan {
     final Map<BlockPos, Integer> entityIds = new IdentityHashMap<>();
     private final Map<String, BlockPos> blocks = new HashMap<>();
     private final Map<BlockState, BlockPos> closest = new IdentityHashMap<>();
+    // Only inspect duplicates of a known, exposed source. Give up rather than
+    // label a common buried state scarce when either probe budget runs out.
+    private static final class Sample {
+        int visible = 1;
+        int probes;
+        final String shearKey;
+
+        Sample(String shearKey) { this.shearKey = shearKey; }
+    }
+    private final Map<BlockState, Sample> samples = new IdentityHashMap<>();
+    private int extraProbes = 768;
+    private final Map<String, Integer> shearSites = new HashMap<>();
+
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
     private final Map<BlockState, BlockPos> placed = new IdentityHashMap<>();
@@ -111,6 +124,13 @@ final class SceneScan {
         return false;
     }
 
+    private static String shearKey(BlockState state) {
+        if (state.is(Blocks.PUMPKIN)) return "pumpkin";
+        if (state.hasProperty(BlockStateProperties.LEVEL_HONEY)
+                && state.getValue(BlockStateProperties.LEVEL_HONEY) == 5) return "bee_nest#full";
+        return "";
+    }
+
     /** Bound CPU time as well as volume, especially on a server with several teams. */
     boolean step(long deadline) {
         int end = Math.min(index + 2600, OFFSETS.size());
@@ -134,13 +154,37 @@ final class SceneScan {
                     && chunk.getBlockEntity(cursor, LevelChunk.EntityCreationType.CHECK) instanceof ShulkerBoxBlockEntity box
                     && ShulkerStock.readable(box) && !box.isEmpty() && exposed(level, cursor, neighbour))
                 shulkers.add(cursor.immutable());
-            if (closest.containsKey(state) || state.getDestroySpeed(level, cursor) < 0
+            Sample sample = samples.get(state);
+            if (sample != null) {
+                // A harvest may need more than the eight sources used for
+                // ranking. Keep counting real shear sites up to one stack.
+                boolean shear = !sample.shearKey.isEmpty();
+                if (sample.visible == 0 || sample.visible >= (shear ? 64 : RunPlanner.SAMPLE_LIMIT)) continue;
+                if (extraProbes == 0 || sample.probes == (shear ? 96 : 32)) {
+                    sample.visible = 0;
+                    continue;
+                }
+                extraProbes--;
+                sample.probes++;
+                if (level.getWorldBorder().isWithinBounds(cursor) && exposed(level, cursor, neighbour)) {
+                    if (shear) shearSites.merge(sample.shearKey, 1, Integer::sum);
+                    if (!builds.contains(cursor, state.getBlock())) sample.visible++;
+                }
+                continue;
+            }
+            if (state.getDestroySpeed(level, cursor) < 0
                     || !level.getWorldBorder().isWithinBounds(cursor)) continue;
             if (!exposed(level, cursor, neighbour)) continue;
+            // Placed pumpkins and hives can be sheared as well as wild ones.
+            String shearKey = shearKey(state);
+            if (!shearKey.isEmpty()) shearSites.merge(shearKey, 1, Integer::sum);
             // Keep looking past a nearer placed copy for a genuine source of the same block.
             if (builds.contains(cursor, state.getBlock())) {
                 if (!placed.containsKey(state)) placed.put(state, cursor.immutable());
-            } else closest.put(state, cursor.immutable());
+            } else {
+                closest.put(state, cursor.immutable());
+                samples.put(state, new Sample(shearKey));
+            }
         }
         if (index < OFFSETS.size()) return false;
         // Component and nested-bundle checks can be expensive in a storage
@@ -162,15 +206,24 @@ final class SceneScan {
     }
 
     private void point(String key, BlockPos pos, String subject, Action action, String tool, int yield, String item) {
+        point(key, pos, subject, action, tool, yield, item, 0);
+    }
+
+    private void point(String key, BlockPos pos, String subject, Action action, String tool, int yield, String item, int supply) {
         var list = points.computeIfAbsent(key, ignored -> new ArrayList<>());
         for (int i = 0; i < list.size(); i++) {
             var old = list.get(i);
             if (!old.tool().equals(tool) || old.action() != action) continue;
+            // Same product and harvest capability, but potentially a different
+            // block state or yield. Do not count two loot pools at one position twice.
+            int total = old.pos().equals(pos) ? Math.max(old.visible(), supply) : old.visible() + supply;
             if (now.distSqr(pos) < now.distSqr(old.pos()))
-                list.set(i, new RunPlanner.Point(pos, subject, action, tool, yield, item));
+                list.set(i, new RunPlanner.Point(pos, subject, action, tool, yield, item, total));
+            else if (total != old.visible())
+                list.set(i, new RunPlanner.Point(old.pos(), old.source(), action, tool, old.yield(), old.contents(), total));
             return;
         }
-        list.add(new RunPlanner.Point(pos, subject, action, tool, yield, item));
+        list.add(new RunPlanner.Point(pos, subject, action, tool, yield, item, supply));
     }
 
     private void remember(String key, BlockPos pos) {
@@ -281,10 +334,13 @@ final class SceneScan {
             if (state.is(BlockTags.PLANKS)) point("$planks", pos, block, Action.COLLECT, "", 1);
             if (state.is(BlockTags.LOGS)) point("$log", pos, block, Action.COLLECT, "", 1);
             var drops = loot.drops(state.getBlock());
+            var sample = built ? null : samples.get(state);
+            int count = sample == null ? 0 : sample.visible;
             for (var drop : drops) {
                 if (!drop.applies(state)) continue;
+                int amount = FarmSites.minimum(state, drop, drops);
                 point(drop.item(), pos, block, state.requiresCorrectToolForDrops() ? Action.MINE : Action.COLLECT,
-                        drop.tool(), FarmSites.minimum(state, drop, drops));
+                        drop.tool(), amount, "", count * amount);
             }
         }
     }
@@ -373,7 +429,7 @@ final class SceneScan {
         }
         if (needsStructures) structures();
         return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot),
-                mobDrops, player.position());
+                mobDrops, player.position(), shearSites);
     }
 
     private static boolean tradable(AbstractVillager trader, ServerPlayer player) {

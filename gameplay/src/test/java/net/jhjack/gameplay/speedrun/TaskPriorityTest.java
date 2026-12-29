@@ -136,4 +136,50 @@ final class TaskPriorityTest {
         bag.put("crafting_table", 1);
         assertEquals(3, score(planner(true), "chest", 1), EPS);
     }
+
+    @Test void sparseSupplyChangesRankingButNeverQuantityOrEligibility() {
+        points.put("andesite", List.of(new Point(BlockPos.ZERO.east(3), "andesite", MINE, "", 1)));
+        for (int visible : List.of(0, 1, 2, 4, 8, 64)) {
+            points.put("wool", List.of(new Point(BlockPos.ZERO.east(), "wool", COLLECT, "", 1, "", visible)));
+            for (boolean collect : List.of(false, true)) {
+                var p = planner(collect);
+                var wool = p.plan(goal("wool", 13)).best();
+                assertEquals(13, wool.count());
+                assertEquals(BlockPos.ZERO.east(), wool.pos());
+                var other = p.plan(goal("andesite", 1)).best();
+                assertEquals(visible == 1 || visible == 2, p.order().compare(wool, other) > 0);
+                if (visible == 0 || visible >= 8) assertEquals(-1, p.priority(wool), EPS);
+                assertEquals(-1, score(p, "wool", 2), EPS);
+                assertTrue(bag.isEmpty());
+            }
+        }
+    }
+
+    @Test void remainingDemandAndGuaranteedYieldSetScarcity() {
+        bag.put("$pick0", 1);
+        double last = 25;
+        for (int count = 1; count <= 8; count++) {
+            points.put("slab", List.of(new Point(BlockPos.ZERO.east(2), "slab", MINE, "$pick0", 2, "", count * 2)));
+            double cost = score(planner(true), "slab", 64);
+            assertTrue(cost < last && cost >= 0);
+            last = cost;
+            assertEquals(0, score(planner(true), "slab", 4 * count), EPS);
+            bag.put("slab", 60);
+            assertEquals(0, score(planner(true), "slab", 64), EPS);
+            bag.remove("slab");
+        }
+        assertEquals(0, last, EPS);
+    }
+
+    @Test void sparseBlocksCannotDevalueContainersOrLooseDrops() {
+        for (Action action : List.of(PICK_UP, TAKE)) {
+            points.put("copper", List.of(new Point(BlockPos.ZERO.east(), "ore", MINE, "", 1, "", 1),
+                    new Point(BlockPos.ZERO.east(3), "copper", action, "", 6)));
+            var p = planner(true);
+            var best = p.plan(goal("copper", 32)).best();
+            assertEquals(action, best.action());
+            assertEquals(6, best.count());
+            assertEquals(1, p.priority(best), EPS);
+        }
+    }
 }
