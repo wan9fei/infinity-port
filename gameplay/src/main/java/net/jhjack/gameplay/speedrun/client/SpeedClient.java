@@ -26,12 +26,16 @@ public final class SpeedClient implements ClientModInitializer {
     private static Frame state = Frame.EMPTY;
     private static int revision;
     private static boolean openSettings;
+    private static SpeedPanel standalonePanel;
+    private static net.minecraft.client.gui.Font standaloneFont;
 
     public static Frame frame() { return state; }
+    public static boolean highlightsSlot(int slot) { return state.highlightsSlot(slot); }
     public static int revision() { return revision; }
     static void accept(Frame frame) {
         GuideSounds.changed(state, frame);
         state = frame;
+        standalonePanel = null;
         revision++;
     }
 
@@ -110,14 +114,18 @@ public final class SpeedClient implements ClientModInitializer {
         var mc = Minecraft.getInstance();
         var step = state.current();
         if (step == null || mc.player == null) return;
-        int x = g.guiWidth() - 177;
-        g.fill(x, 5, x + 172, 47, 0xDA101823);
-        g.fill(x, 5, x + 172, 6, 0xFF78E3DD);
         var font = mc.font;
+        if (standalonePanel == null || standaloneFont != font) {
+            standalonePanel = new SpeedPanel(state, font);
+            standaloneFont = font;
+        }
+        int x = g.guiWidth() - 173;
+        int accent = state.focus() == 0 ? 0xFF78E3DD : 0xFFFFD46B;
+        g.fill(x, 5, x + 168, 26 + SpeedPanel.LINE * standalonePanel.lines(), 0xDA101823);
+        g.fill(x, 5, x + 168, 6, accent);
         var distance = SpeedText.distance(step);
-        g.text(font, SpeedText.heading(state), x + 5, 11, 0xFF78E3DD, true);
-        g.text(font, distance, x + 167 - font.width(distance), 11, 0xFF84E7AD, true);
-        g.text(font, font.plainSubstrByWidth(SpeedText.describe(step, state.title()), 162), x + 5, 22, 0xFFF1F6FF, true);
-        g.text(font, font.plainSubstrByWidth(SpeedText.detail(step), 162), x + 5, 33, 0xFFB8C8DA, true);
+        g.text(font, SpeedText.heading(state), x + 5, 10, accent, true);
+        g.text(font, distance, x + 163 - font.width(distance), 10, 0xFF84E7AD, true);
+        standalonePanel.draw(g, font, x + 5, 21);
     }
 }

@@ -83,6 +83,7 @@ public final class RunPlanner {
     private final PriorityQueue<Demand> queue = new PriorityQueue<>(Comparator.comparingInt(Demand::cost)
             .thenComparingInt(Demand::depth).thenComparing(Demand::key));
     private final Map<String, Demand> costs = new HashMap<>();
+    private final Map<String, Integer> packedActivities = new HashMap<>();
     private final boolean collectFirst;
     private final boolean fullCraft;
     private boolean woodForCard;
@@ -125,6 +126,49 @@ public final class RunPlanner {
     public Comparator<Hint> order() { return order; }
     /** Total useful counts for this snapshot, accumulated across the goals passed to plan. */
     public Map<String, Integer> useful() { return materials.totals(); }
+
+    static int slotBit(int slot) { return slot > 0 && slot <= 25 ? 1 << (slot - 1) : 0; }
+
+    /** The HUD describes one operation, not necessarily a single Bingo objective.
+     * Match its result (a drop, a requested item, a recipe output), never just
+     * the clicked block, container, tool or workstation. */
+    public int relatedSlots(@Nullable Hint current, Map<Integer, List<Hint>> actions) {
+        if (current == null || slotBit(current.slot) == 0 || !actions.containsKey(current.slot)) return 0;
+        int slots = slotBit(current.slot);
+        String key = material(current);
+        if (!key.isEmpty()) {
+            slots |= materials.board.relatedSlots(key);
+            if (current.action == Action.TAKE && current.pos == null)
+                slots |= packedActivities.getOrDefault(key, 0);
+        }
+        int active = 0;
+        for (var row : actions.entrySet()) {
+            int bit = slotBit(row.getKey());
+            active |= bit;
+            if ((slots & bit) != 0) continue;
+            for (Hint hint : row.getValue()) {
+                if (!key.isEmpty() && key.equals(material(hint))
+                        || current.action == hint.action && current.product.equals(hint.product)
+                        && current.subject.equals(hint.subject)
+                        || (current.action == Action.HUNT || current.action == Action.KILL)
+                        && (hint.action == Action.HUNT || hint.action == Action.KILL)
+                        && current.subject.equals(hint.subject)) {
+                    slots |= bit;
+                    break;
+                }
+            }
+        }
+        return slots & active;
+    }
+
+    private static String material(Hint h) {
+        String key = switch (h.action) {
+            case PROGRESS, VISIT, KILL, ENCHANT -> "";
+            case PREPARE, FIND -> h.subject;
+            default -> h.product;
+        };
+        return key.startsWith("^") || key.startsWith("!") || key.startsWith("$") ? "" : key;
+    }
 
     /** Add any missed cross-tile collection step once the whole board is known. */
     Map<String, Integer> finishBoard(Map<Integer, List<Hint>> actions) {
@@ -642,7 +686,13 @@ public final class RunPlanner {
         boolean missingAmmo = task.items().contains(ProgressRoutes.ARROWS) && needed(ProgressRoutes.ARROWS) > 0;
         for (var input : task.items()) {
             int needed = needed(input);
-            if (needed <= 0) continue;
+            if (needed <= 0) {
+                // An advancement may show the encounter while PackedSteps
+                // still needs the player to take the arrow out of a bundle.
+                for (String key : input.options()) if (view.has(key))
+                    packedActivities.merge(key, slotBit(slot), (a, b) -> a | b);
+                continue;
+            }
             ready = false;
             // Do not divert an arrow search into a chain of workstations
             // and components for a different piece of equipment.

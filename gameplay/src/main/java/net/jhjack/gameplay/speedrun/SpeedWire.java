@@ -43,10 +43,22 @@ public final class SpeedWire {
     public record Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs) {}
     public record Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
                         Map<String, Integer> useful, int disabled, boolean restricted, int completed,
-                        boolean reuseUseful, int version) {
+                        boolean reuseUseful, int version, int relatedSlots, String icon) {
+        private static final int ALL_SLOTS = (1 << 25) - 1;
         public Frame {
             useful = useful == null || restricted ? Map.of() : Map.copyOf(useful);
             if (restricted) { tiles = List.of(); disabled = 0; }
+            icon = icon == null || current == null || restricted ? "" : icon;
+            // Old summaries only identify the owner. Never inherit the previous
+            // hint's associations when the inventory itself can be reused.
+            relatedSlots = restricted || current == null || current.slot() < 1 || current.slot() > 25
+                    ? 0 : (relatedSlots | 1 << (current.slot() - 1)) & ALL_SLOTS & ~disabled;
+        }
+        public Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
+                     Map<String, Integer> useful, int disabled, boolean restricted, int completed,
+                     boolean reuseUseful, int version) {
+            this(revision, focus, current, title, tiles, useful, disabled, restricted, completed,
+                    reuseUseful, version, 0, "");
         }
         public Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles) {
             this(revision, focus, current, title, tiles, Map.of(), 0, false, 0, false, 1);
@@ -54,19 +66,22 @@ public final class SpeedWire {
         public static final Frame EMPTY = new Frame(0, 0, null, "", List.of());
         public boolean enhanced() { return version >= 2 && !restricted; }
         public boolean disabled(int slot) { return slot > 0 && slot <= 25 && (disabled & (1 << (slot - 1))) != 0; }
+        public boolean highlightsSlot(int slot) {
+            return slot > 0 && slot <= 25 && (relatedSlots & (1 << (slot - 1))) != 0;
+        }
 
         Frame summary(boolean reuse) {
             return new Frame(revision, focus, current, title, List.of(), reuse ? Map.of() : useful, disabled,
-                    restricted, completed, reuse, version);
+                    restricted, completed, reuse, version, relatedSlots, icon);
         }
         public Frame restored(Frame previous) {
             return !reuseUseful ? this : new Frame(revision, focus, current, title, tiles, previous.useful,
-                    disabled, restricted, completed, false, version);
+                    disabled, restricted, completed, false, version, relatedSlots, icon);
         }
         Frame legacy() {
             // The 0.1.25 client highlights any located block and has no restricted-mode switch.
             var step = restricted && current != null ? current.unlocated() : current;
-            return new Frame(revision, focus, step, title, tiles);
+            return new Frame(revision, focus, step, title, tiles, Map.of(), 0, restricted, 0, false, 1, 0, icon);
         }
     }
 

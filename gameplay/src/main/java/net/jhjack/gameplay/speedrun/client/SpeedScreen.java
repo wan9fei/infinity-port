@@ -210,6 +210,7 @@ public final class SpeedScreen extends Screen {
                 continue;
             }
             if (active || frame.focus() == slot) g.outline(x, y, cell - 2, cell - 2, active ? AQUA : GOLD);
+            if (SpeedClient.highlightsSlot(slot)) CardCorners.draw(g, x, y, cell - 2, cell - 2, false);
             icon(g, tile.icon(), x + (cell - 18) / 2, y + (cell - 18) / 2);
             if (muted) {
                 g.fill(x + 1, y + 1, x + cell - 3, y + cell - 3, 0xA31A1422);

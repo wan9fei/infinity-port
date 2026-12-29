@@ -20,6 +20,7 @@ final class SharedDyes {
     }
 
     private final Map<String, Demand> dyes = new LinkedHashMap<>();
+    private final Map<String, Integer> materials = new HashMap<>();
     private final Routes routes;
     private final View view;
     private @Nullable Goal goal;
@@ -37,6 +38,14 @@ final class SharedDyes {
     }
 
     void end() { goal = null; }
+
+    int relatedSlots(String key) { return materials.getOrDefault(key, 0); }
+
+    // Remember only the ingredients actually selected to cover this dye.
+    // A red tulip should not point at every tile that might use a red dye.
+    private void link(String key, int slots) {
+        materials.merge(key, slots, (a, b) -> a | b);
+    }
 
     private void require(String key, int n) {
         if (goal == null || !key.endsWith("_dye")) return;
@@ -82,19 +91,22 @@ final class SharedDyes {
     void resolve(Map<String, Integer> result, Consumer<Hint> accept) {
         dyes.forEach((key, dye) -> {
             if (!handles(key)) return;
-            int total = 0, largest = 0;
+            int total = 0, largest = 0, slots = 0;
             Claim owner = null;
             for (Claim claim : dye.claims.values()) {
+                slots |= RunPlanner.slotBit(claim.slot);
                 total += claim.count;
                 largest = Math.max(largest, claim.count);
                 if (owner == null || claim.slot > owner.slot) owner = claim;
             }
             // Reallocate just the inputs traced for this dye, leaving unrelated
             // needs for flowers intact. Credit batch yields and mixed stock.
+            link(key, slots);
             dye.charged.forEach((source, count) ->
                     result.computeIfPresent(source, (k, n) -> n > count ? n - count : null));
             int missing = total - view.count(key);
             for (var supply : IngredientChoice.conversions(routes, view, List.of(key), result, missing)) {
+                for (String source : supply.inputs().keySet()) link(source, slots);
                 supply.inputs().forEach((k, n) -> result.merge(k, n, Integer::sum));
                 missing -= supply.quantity();
             }
@@ -102,7 +114,10 @@ final class SharedDyes {
             Hint next = nearest(owner, key, 1, missing, null);
             for (var rule : routes.forItem(key))
                 next = nearest(owner, rule.inputs().getFirst().options().getFirst(), rule.yield(), missing, next);
-            if (next != null && !key.equals(next.product())) result.merge(next.product(), next.count(), Integer::sum);
+            if (next != null && !key.equals(next.product())) {
+                link(next.product(), slots);
+                result.merge(next.product(), next.count(), Integer::sum);
+            }
             // If a single tile was already short, its normal search still owns
             // the move (e.g. fertilising a rose bush or a planted beetroot).
             if (total - missing < largest) return;

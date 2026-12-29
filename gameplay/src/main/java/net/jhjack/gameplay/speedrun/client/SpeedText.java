@@ -96,27 +96,24 @@ public final class SpeedText {
 
     static String label(Tile tile) { return tile.title().isBlank() ? name(tile.icon()) : tile.title(); }
 
-    public static String label(Frame frame) {
-        if (frame.current() == null) return "";
-        if (frame.current().slot() == 0) return frame.title().isBlank() ? "开局工具" : frame.title();
-        return frame.title().isBlank() ? name(frame.current().target()) : frame.title();
-    }
-
     public static String heading(Frame frame) {
-        String slot = frame.current() == null || frame.current().slot() == 0 ? "" : " #" + frame.current().slot();
-        return (frame.focus() == 0 ? "速通 · 自动" : "速通 · 锁定") + slot;
+        return frame.focus() == 0 ? "速通 · 自动" : "速通 · 锁定";
     }
 
     public static String describe(Step s, String title) {
+        return describe(s, title, false, false);
+    }
+
+    static String describe(Step s, String title, boolean hud, boolean showCountOnIcon) {
         String source = s.subject().startsWith("^") ? title : name(s.subject());
         String product = name(s.product());
-        String n = s.count() > 1 ? " ×" + s.count() : "";
+        String n = !showCountOnIcon && s.count() > 1 ? " ×" + s.count() : "";
         return switch (s.action()) {
             case COLLECT -> switch (s.subject()) {
                 case "potatoes", "carrots", "wheat", "beetroots" -> "收获" + product;
                 default -> "收集" + source + n;
             };
-            case PICK_UP -> "拾取" + source + n + (s.target().equals(s.product()) || s.target().isEmpty()
+            case PICK_UP -> "拾取" + source + n + (hud || s.target().equals(s.product()) || s.target().isEmpty()
                     || s.target().startsWith("^") || s.target().startsWith("!") ? "" : " → " + name(s.target()));
             case MINE -> "挖掘" + source + n;
             case CRAFT -> "合成" + product + n;

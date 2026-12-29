@@ -8,7 +8,9 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import java.util.ArrayList;
 import java.util.List;
+import me.jfenn.bingo.client.common.hud.card.ClientCardBufferRenderer;
 import me.jfenn.bingo.client.common.hud.card.ClientCardRenderer;
+import me.jfenn.bingo.client.common.state.BingoHudState;
 import me.jfenn.bingo.client.common.state.ClientCard;
 import me.jfenn.bingo.client.mixin.DrawContextAccessor;
 import me.jfenn.bingo.client.platform.renderer.IDrawService;
@@ -16,15 +18,56 @@ import me.jfenn.bingo.common.map.CardTile;
 import net.jhjack.gameplay.bingo.CompositeCardLore;
 import net.jhjack.gameplay.bingo.CompositeTooltipPaginator;
 import net.jhjack.gameplay.bingo.client.CompositeTooltip;
+import net.jhjack.gameplay.speedrun.client.CardCorners;
+import net.jhjack.gameplay.speedrun.client.SpeedClient;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Vector2f;
 import org.joml.Vector2ic;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = ClientCardRenderer.class, remap = false)
 public class ClientCardRendererMixin {
+    @Shadow @Final private BingoHudState state;
+
+    // The first pop belongs to the optional winner banner. The second releases
+    // the card transform, before tooltips. Paint here on every frame so both
+    // cached and live cards follow a changed task without invalidating YAMB.
+    @Inject(method = "draw", at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lme/jfenn/bingo/client/platform/renderer/IMatrixStack;pop()V"), require = 1)
+    private void infinityGameplay$taskTiles(IDrawService draw, ClientCard card, float x, float y, int z,
+            float scale, int mouseX, int mouseY, boolean focused, boolean hovered, boolean winner,
+            boolean transition, CallbackInfo ci) {
+        if (transition || winner || SpeedClient.frame().current() == null) return;
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        boolean ownCard = false;
+        for (var member : card.getDisplay().getPlayers()) {
+            if (player.getUUID().equals(member.getUuid())) {
+                ownCard = true;
+                break;
+            }
+        }
+        if (!ownCard || state.getNow().isBefore(card.getShuffledAt()
+                .plus(ClientCardBufferRenderer.Companion.getSHUFFLE_DURATION()))) return;
+        // YAMB's getItem uses (11,21) and a 20px pitch on its 122x132 card.
+        var tiles = card.getTiles();
+        for (int i = 0; i < Math.min(25, tiles.size()); i++) {
+            if (!SpeedClient.highlightsSlot(i + 1)) continue;
+            var tile = tiles.get(i);
+            if (tile == null || tile.isHidden() || tile.isLocked() || tile.getImage().isAchieved()) continue;
+            var icon = tile.getImage().getItem();
+            CardCorners.draw(draw.getContext(), 11 + i % 5 * 20, 21 + i / 5 * 20,
+                    20, 20, !tile.getTeamKeys().isEmpty(), icon != null && icon.getStack().getCount() > 1);
+        }
+    }
+
     // Only replace the text drawer. YAMB still appends its own image grid with team colours
     // and completion overlays, including tile images which aren't represented by ItemStacks.
     @WrapOperation(method = "drawTooltip", at = @At(value = "INVOKE", target =

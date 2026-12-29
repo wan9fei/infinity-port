@@ -44,6 +44,7 @@ final class SharedRecipes {
     private final Map<List<String>, Group> tags = new LinkedHashMap<>();
     private final Map<List<String>, Map<String, Integer>> settled = new HashMap<>();
     private int budget = LIMIT;
+    private boolean prepared;
 
     SharedRecipes(Routes routes, View view, SharedDyes dyes) {
         this.routes = routes;
@@ -272,7 +273,8 @@ final class SharedRecipes {
     }
 
     void prepare() {
-        if (goals.isEmpty() || goals.size() > LIMIT) return;
+        if (prepared || goals.isEmpty() || goals.size() > LIMIT) return;
+        prepared = true;
         for (Root root : goals) expand(stock.get(root.key), 0);
         while (!tags.isEmpty() && --budget >= 0) {
             // Narrow groups (e.g. oak logs) have fewer substitutes than
@@ -282,6 +284,16 @@ final class SharedRecipes {
         }
         if (budget < 0) return;
         for (Root root : goals) mark(stock.get(root.key), root);
+    }
+
+    /** A pooled shortage can have a single emitted move and several consumers.
+     * Manual focus skips finish(), so only fill the graph, never change its moves. */
+    int relatedSlots(String key) {
+        prepare();
+        int slots = dyes.relatedSlots(key);
+        var node = stock.get(key);
+        if (node != null) for (Root root : node.owners) slots |= RunPlanner.slotBit(root.slot);
+        return slots;
     }
 
     // Don't highlight substitutes when a mandatory intermediate and the

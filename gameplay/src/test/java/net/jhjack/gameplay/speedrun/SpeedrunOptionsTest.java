@@ -59,6 +59,39 @@ class SpeedrunOptionsTest {
         assertTrue(restored.enhanced());
     }
 
+    @Test void sharedSlotsTravelWithTheHintEvenWhenUsefulItemsAreReused() {
+        var single = frame(false);
+        var shared = new Frame(33, 0, single.current(), "Beef", single.tiles(), single.useful(), 2,
+                false, 0, false, 2, 1 | 2 | 1 << 24, "beef");
+        var gson = new Gson();
+        var summary = gson.fromJson(gson.toJson(shared.summary(true)), Frame.class).restored(single);
+        assertTrue(summary.tiles().isEmpty());
+        assertEquals("beef", summary.icon());
+        for (int slot = 0; slot <= 26; slot++)
+            assertEquals(slot == 1 || slot == 3 || slot == 25, summary.highlightsSlot(slot));
+        var changed = single.summary(true).restored(summary);
+        assertEquals(1 << 2, changed.relatedSlots());
+        assertEquals("", changed.icon());
+        var restricted = new Frame(34, 0, shared.current(), "Beef", shared.tiles(), shared.useful(), 0,
+                true, 0, false, 2, -1, "beef");
+        assertEquals(0, restricted.relatedSlots());
+        assertEquals("", restricted.icon());
+        assertEquals(0, Frame.EMPTY.relatedSlots());
+    }
+
+    @Test void oldServerStillMarksOnlyTheOwnerAndStarterNeverMarksACard() {
+        var gson = new Gson();
+        var old = gson.toJsonTree(frame(false)).getAsJsonObject();
+        old.remove("relatedSlots");
+        old.remove("icon");
+        var frame = gson.fromJson(old, Frame.class);
+        assertEquals(1 << 2, frame.relatedSlots());
+        assertEquals("", frame.icon());
+        var starter = new Step(0, "wooden_pickaxe", Action.COLLECT, "oak_log", "oak_log", 3, "", true, 0, 1, 2);
+        var start = new Frame(34, 0, starter, "", List.of(), Map.of(), 0, false, 0, false, 2, -1, "");
+        assertEquals(0, start.relatedSlots());
+    }
+
     @Test void restrictedNeverSendsMenuMaterialsOrSoundAndSuppressesOldOutlines() {
         var f = frame(true).summary(true).restored(frame(false));
         assertTrue(f.restricted());

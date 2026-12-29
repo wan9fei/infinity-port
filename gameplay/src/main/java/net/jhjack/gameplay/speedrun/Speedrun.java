@@ -411,11 +411,15 @@ public final class Speedrun {
             Step top = best == null ? null : asStep(best);
             String label = owner != null ? owner.title() : best != null && upgrade != null ? "装备升级" : "";
             boolean sameItems = display != Frame.EMPTY && display.useful().equals(marked);
+            int related = best == null || best.slot() <= 0 || options.restricted() ? 0
+                    : planner.relatedSlots(best, actions);
+            var next = new Frame(++revision, focus.slot(), top, label, List.copyOf(rows), marked, disabled(),
+                    options.restricted(), 25 - board.goals().size(), false, 2, related, owner == null ? "" : owner.icon());
             boolean changed = !java.util.Objects.equals(top, display.current()) || focus.slot() != display.focus()
-                    || !label.equals(display.title()) || !sameItems || display.disabled() != disabled()
-                    || display.completed() != 25 - board.goals().size();
-            display = new Frame(++revision, focus.slot(), top, label, List.copyOf(rows), marked, disabled(),
-                    options.restricted(), 25 - board.goals().size(), false, 2);
+                    || !label.equals(display.title()) || !sameItems || display.disabled() != next.disabled()
+                    || display.completed() != next.completed() || display.restricted() != next.restricted()
+                    || display.relatedSlots() != next.relatedSlots() || !display.icon().equals(next.icon());
+            display = next;
             if (openSoon) open(player);
             else if (menu != Frame.EMPTY && level.getServer().getTickCount() >= menuTick
                     && (!menu.tiles().equals(display.tiles()) || menu.disabled() != display.disabled())) {

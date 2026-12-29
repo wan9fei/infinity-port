@@ -10,6 +10,7 @@
   ],
   "client": [
     "RelaySetupScreenMixin",
+    "GuideRowMixin",
     "GuidePanelMixin",
     "GuideHudMixin"
   ],
