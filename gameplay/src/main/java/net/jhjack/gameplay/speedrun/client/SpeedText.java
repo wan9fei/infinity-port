@@ -143,7 +143,7 @@ public final class SpeedText {
                     : s.product().equals("dirt") ? "用锄翻动" + source : "用水瓶浇" + source;
             case ENCHANT -> s.product().equals("$piercing") ? "用铁砧给弩附魔穿透"
                     : s.station().equals("anvil") ? "铁砧附魔精准采集 · " + s.count() + " 级" : "尝试附魔精准采集";
-            case KILL -> "击杀" + source + n;
+            case KILL -> "击杀" + source + (s.product().equals("$xp") ? "获取经验" : n);
             case HUNT -> "击杀" + source + "可能掉落" + product;
             case PROGRESS -> progress(s, title);
             case VISIT -> "前往" + source.replaceFirst("^找到", "");
@@ -152,7 +152,8 @@ public final class SpeedText {
                     : s.station().equals("$plain") ? "准备不带精准采集的镐"
                     : s.station().equals("furnace") || s.station().equals("blast_furnace") || s.station().equals("smoker")
                     ? "准备烧炼" + source + " → " + product : "备好" + source + " → " + product;
-            case FIND -> s.subject().equals("$xp") ? "获取经验等级"
+            case FIND -> s.station().equals("$noMobDrops") ? "生物掉落已关闭"
+                    : s.subject().equals("$xp") ? "寻找生物，击杀获取经验"
                     : s.subject().equals("$piercing_book") ? "寻找穿透附魔书或穿透弩"
                     : s.subject().equals("!bogged") && s.product().equals("tipped_arrow#poison")
                     ? "寻找" + source + "，击杀可能掉落" + product
@@ -186,6 +187,7 @@ public final class SpeedText {
     public static String position(Step s) { return s.x() + "  " + s.y() + "  " + s.z(); }
 
     public static String detail(Step s) {
+        if (s.station().equals("$noMobDrops")) return "击杀无法获得经验";
         // A placed box is already usable. A capability in station (e.g. the
         // minimum pick tier) describes the contents, not a tool for opening it.
         if (s.action() == Routes.Action.TAKE && s.subject().endsWith("shulker_box"))

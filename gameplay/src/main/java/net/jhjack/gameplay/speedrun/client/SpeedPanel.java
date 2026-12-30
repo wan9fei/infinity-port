@@ -50,7 +50,7 @@ public final class SpeedPanel {
         var stack = SpeedText.stack(switch (key) {
             case "$log" -> "oak_log";
             case "$planks" -> "oak_planks";
-            case "$xp" -> "experience_bottle";
+            case "$xp" -> "iron_sword";
             case "$shear_or_silk" -> "shears";
             case "$active_conduit" -> "conduit";
             case "$pair_phantom" -> "phantom_spawn_egg";
@@ -65,7 +65,7 @@ public final class SpeedPanel {
     }
 
     static boolean hasQuantity(Step step) {
-        if (step.count() <= 0 || step.subject().equals("$xp")) return false;
+        if (step.count() <= 0 || step.subject().equals("$xp") || step.product().equals("$xp")) return false;
         return switch (step.action()) {
             case MINE, COLLECT, PICK_UP, TAKE, KILL, CRAFT, CUT, SMITH, BREW, COOK, SMELTING, EXPLORE -> true;
             case FIND -> !step.subject().startsWith("^") && !step.subject().startsWith("!");

@@ -28,19 +28,28 @@ final class StorageTargets {
         this.needs = needs;
         groups = needs.keySet().stream().filter(k -> k.startsWith("$")).sorted().toList();
         var candidates = new HashMap<String, List<Candidate>>();
+        var parents = new IdentityHashMap<ItemStack, ItemStack>();
         for (String group : groups) candidates.put(group, new ArrayList<>());
         cursor = carried.copy();
         inventory = new ItemStack[bag.getContainerSize()];
         for (int i = 0; i < inventory.length; i++) {
             var root = bag.getItem(i);
             inventory[i] = root.copy();
-            count(root, inventory[i], candidates);
+            count(root, inventory[i], candidates, parents);
         }
-        count(carried, cursor, candidates);
+        count(carried, cursor, candidates, parents);
         // Satisfy the narrowest tool requirements first. A pick suitable for
         // diamond ore can also cover a request for any pick.
         groups.stream().sorted(Comparator.comparingInt(g -> candidates.get(g).size()))
                 .forEach(group -> select(group, candidates.get(group)));
+        // Mark the intermediate bundles of the winning stacks only. Resolve
+        // their paths here so drawing previews never has to scan them again.
+        if (!parents.isEmpty()) for (var choices : selected.values()) {
+            for (int i = 0; i < choices.size(); i++) {
+                var parent = parents.get(choices.get(i));
+                if (parent != null && !choices.contains(parent)) choices.add(parent);
+            }
+        }
     }
 
     boolean current(Container bag, ItemStack carried, Map<String, Integer> wanted) {
@@ -66,10 +75,12 @@ final class StorageTargets {
         return StoredItems.matches(item, group);
     }
 
-    private void count(ItemStack root, ItemStack sample, Map<String, List<Candidate>> candidates) {
+    private void count(ItemStack root, ItemStack sample, Map<String, List<Candidate>> candidates,
+                       Map<ItemStack, ItemStack> parents) {
         if (root.isEmpty()) return;
         if (!groups.isEmpty()) selected.put(root, new ArrayList<>());
-        StoredItems.each(sample, item -> {
+        StoredItems.eachWithParent(sample, (item, parent) -> {
+            if (!groups.isEmpty() && parent != null && parent != sample) parents.put(item, parent);
             String id = RunItems.id(item.getItem());
             String key = RunItems.key(item);
             if (needs.containsKey(id)) held.merge(id, item.getCount(), Integer::sum);

@@ -26,6 +26,7 @@ final class UsefulMaterials {
     final SharedRecipes board;
     private final Map<String, Choice> choices = new HashMap<>();
     private final Map<Rule, Choice> explored = new IdentityHashMap<>();
+    private final Map<Rule, String> preparedVariants = new IdentityHashMap<>();
     private final Set<String> pooled = new HashSet<>();
     private final Set<String> path = new HashSet<>();
     private final Set<String> traced = new HashSet<>();
@@ -37,6 +38,7 @@ final class UsefulMaterials {
     private final Map<String, Integer> shared = new HashMap<>();
     private boolean needsFuel;
     private boolean silkRequired;
+    private boolean brewingFuel;
     // Several targets can share one enchanted pick. Remember the products
     // charged to its book across tiles, but not across inventory snapshots.
     private final Set<String> silkProducts = new HashSet<>();
@@ -52,6 +54,7 @@ final class UsefulMaterials {
 
     void begin() {
         silkRequired = false;
+        preparedVariants.clear();
         choices.clear();
         explored.clear();
         pooled.clear();
@@ -73,6 +76,13 @@ final class UsefulMaterials {
     void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local) {
         int score = (ready ? 256 : 0) + (material ? 128 : 0) + (local ? 64 : 0)
                 + (view.station(rule.station()) ? 16 : 0) - rule.penalty();
+        if (!ready && rule.action() == Action.BREW && rule.inputs().size() >= 2) {
+            // A single blaze powder reserved for fuel cannot also be the
+            // reagent. Keep a matching potion ahead of starting a new base.
+            if (rule.inputs().getFirst().options().stream().anyMatch(view::has)) score += 32;
+            if (rule.inputs().get(1).options().contains("blaze_powder") && view.count("blaze_powder") == 1)
+                score -= 96;
+        }
         // A different ingredient may now be the next step of a nested
         // recipe. Prefer recolouring a complete set of finished items over
         // rebuilding them from scratch just because raw materials are nearby.
@@ -111,6 +121,14 @@ final class UsefulMaterials {
         if (selected != null) choices.put(rule.result(), selected);
     }
 
+    void prefer(Rule rule, @Nullable Rule child) {
+        prefer(rule);
+        // Flexible slots normally pool single-input conversions across
+        // targets. A selected multi-input craft needs its own recipe tree.
+        if (child != null && child.inputs().size() > 1)
+            preparedVariants.put(rule, child.result());
+    }
+
     void finish(Goal goal, @Nullable Hint hint) {
         if (goal.slot() > 0 && goal.remaining() >= goal.targets().size()) {
             for (Target target : goal.targets()) board.goal(goal.slot(), target);
@@ -135,7 +153,6 @@ final class UsefulMaterials {
                         // The event requires brewing again even if an identical
                         // finished potion is already in the runner's inventory.
                         trace(task.brew(), view.count(task.brew()) + 1, 0);
-                        if (task.brew().equals("potion#strength")) add(tile, "blaze_powder", 2, true);
                     }
                 }
             } else if (!key.startsWith("!")) {
@@ -183,6 +200,8 @@ final class UsefulMaterials {
     Map<String, Integer> totals(java.util.function.Consumer<Hint> supplement) {
         var result = new LinkedHashMap<>(direct);
         supplies.forEach((key, n) -> add(result, key, n, reusable.contains(key)));
+        // Share one stand charge, separately from powder spent as reagent.
+        if (brewingFuel) add(result, "blaze_powder", 1, false);
         for (String key : gardenSupplies) add(result, key, 1, true);
         // Cover named materials before flexible slots, e.g. reserve the
         // birch logs for birch doors before spending wood on sticks.
@@ -306,13 +325,25 @@ final class UsefulMaterials {
         if (key.equals(SILK_BOOK) || path.contains(SILK_BOOK)) silkProducts.add(key);
         path.add(key);
         dyes.trace(rule, batches);
+        String variant = preparedVariants.get(rule);
         for (Input in : rule.inputs()) {
-            if (in == rule.inputs().getFirst() && MudSoil.applies(rule)) {
+            if (rule.action() == Action.BREW && in.reusable() && in.options().contains("blaze_powder")) {
+                brewingFuel = true;
+            } else if (in == rule.inputs().getFirst() && MudSoil.applies(rule)) {
                 // Keep the chosen allocation after the last gravel pickup,
                 // when this tile no longer supplies the current HUD hint.
                 var soil = MudSoil.plan(routes, view, batches);
                 if (soil.coarse() > 0) input(Input.one("coarse_dirt"), soil.coarse(), depth);
                 if (soil.dirt() > 0) input(Input.one("dirt"), soil.dirt(), depth);
+            } else if (variant != null && in.options().size() > 1 && in.options().contains(variant)
+                    && !in.reusable()) {
+                int total = in.count() * batches, left = total;
+                for (String item : in.options()) left -= view.count(item);
+                if (left > 0) {
+                    add(tile, variant, left, false);
+                    trace(variant, view.count(variant) + left, depth + 1);
+                }
+                if (left < total) input(new Input(in.options(), 1, false), total - Math.max(0, left), depth);
             } else input(in, batches, depth);
         }
         path.remove(key);

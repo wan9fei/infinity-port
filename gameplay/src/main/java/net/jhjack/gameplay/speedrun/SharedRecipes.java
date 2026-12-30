@@ -98,7 +98,14 @@ final class SharedRecipes {
     }
 
     private boolean accessible(Input input) {
-        for (String key : input.options()) if (view.has(key) || nearest(key) != null) return true;
+        return accessible(input, 1);
+    }
+
+    private boolean accessible(Input input, int quantity) {
+        for (String key : input.options()) {
+            quantity -= view.count(key);
+            if (quantity <= 0 || nearest(key) != null) return true;
+        }
         return false;
     }
 
@@ -182,6 +189,30 @@ final class SharedRecipes {
         return false;
     }
 
+    // A planned batch is not inventory. If the oak objective is out of reach,
+    // spruce logs can still cover a chest, and the resulting boards must stay
+    // usable. Keep the pooled estimate when there is no local alternative.
+    private boolean deferMilestone(Stock item, List<String> keys, Group group) {
+        if (item.target <= view.count(item.key) || nearest(item.key) != null) return false;
+        Rule rule = item.recipe;
+        if (rule != null && view.station(rule.station())) {
+            int batches = Math.ceilDiv(item.target - view.count(item.key), rule.yield());
+            if (rule.inputs().stream().allMatch(in -> accessible(in, in.count() * (in.reusable() ? 1 : batches))))
+                return false;
+        }
+        for (String key : keys) {
+            if (key.equals(item.key) || loop(group, key)) continue;
+            Stock other = stock.get(key);
+            // Logs already reserved for a wood objective cannot also be
+            // offered here as an independent way to make planks.
+            if (view.count(key) > (other == null ? 0 : other.spent) || nearest(key) != null) return true;
+            Rule via = recipe(key);
+            if (via != null && view.station(via.station())
+                    && via.inputs().stream().allMatch(in -> accessible(in, in.count()))) return true;
+        }
+        return false;
+    }
+
     private void allocate(List<String> keys, Group group) {
         var available = new ArrayList<String>();
         boolean contested = group.consumers.size() > 1;
@@ -189,7 +220,7 @@ final class SharedRecipes {
         for (String key : keys) {
             var node = stock.get(key);
             if (node != null && node.spent > 0) contested = true;
-            if (free(key) <= 0 || loop(group, key)) continue;
+            if (free(key) <= 0 || loop(group, key) || node != null && deferMilestone(node, keys, group)) continue;
             available.add(key);
             if (node != null && node.target > 0) milestones += free(key);
         }

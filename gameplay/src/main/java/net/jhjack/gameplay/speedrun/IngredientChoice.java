@@ -14,6 +14,32 @@ import java.util.Map;
 final class IngredientChoice {
     private IngredientChoice() {}
 
+    // Bind interchangeable inputs once for both the bag prompt and the
+    // highlight. Prefer the displayed subject, then already allocated stock.
+    static Map<String, Integer> forStep(Rule rule, RunPlanner.Hint step, View view,
+                                        Map<String, Integer> needs) {
+        var used = new LinkedHashMap<String, Integer>();
+        for (Input input : rule.inputs()) {
+            boolean first = input == rule.inputs().getFirst();
+            if (first && step.pos() != null && rule.station().isEmpty() && rule.action() != Action.CRAFT)
+                continue;
+            int left = input.count() * (input.reusable() ? 1 : Math.ceilDiv(step.count(), rule.yield()));
+            List<String> keys = input.options();
+            if (keys.size() > 1) {
+                keys = ordered(keys, view, used);
+                keys.sort(Comparator.<String>comparingInt(k -> first && k.equals(step.subject()) ? 0
+                        : needs.containsKey(k) ? 1 : 2));
+            }
+            for (String key : keys) {
+                int count = Math.min(left, available(view, used, key));
+                if (count <= 0) continue;
+                used.merge(key, count, Integer::sum);
+                if ((left -= count) == 0) break;
+            }
+        }
+        return used;
+    }
+
     static String first(Routes routes, Rule rule, Input input, View view) {
         String best = input.options().getFirst();
         int largest = 0;

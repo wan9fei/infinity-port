@@ -99,7 +99,10 @@ public final class RecipeRoutes {
         } else if (recipe instanceof SmithingTransformRecipe) {
             action = Action.SMITH;
             station = "smithing_table";
-        } else return;
+        } else {
+            SpecialCrafts.index(book, recipe, context);
+            return;
+        }
         var displays = recipe.display();
         if (displays.isEmpty() || recipe.placementInfo().isImpossibleToPlace()) return;
         var output = displays.getFirst().result().resolveForFirstStack(context);

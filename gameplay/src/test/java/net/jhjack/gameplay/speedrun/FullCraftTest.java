@@ -192,11 +192,20 @@ class FullCraftTest {
         routes.add("jungle_door", 3, CRAFT, "crafting_table", 0, of("jungle_planks", 6));
         bag.putAll(Map.of("$pick0", 1, SILK_BOOK, 1, "$silkFee0", 4, "anvil", 1,
                 "crafting_table", 1, "jungle_planks", 6));
-        var sculk = goal("sculk", 43);
-        deferred(planner(false, true).plan(sculk));
-        assertEquals("jungle_door", planner(false, false).plan(sculk).best().product());
+        var bottle = goal("experience_bottle", 1);
+        deferred(planner(false, true).plan(bottle));
+        assertEquals("jungle_door", planner(false, false).plan(bottle).best().product());
         bag.putAll(Map.of("glass_bottle", 1, "cod_bucket", 1, "pufferfish_bucket", 1));
-        assertEquals("jungle_door", planner(false, true).plan(sculk).best().product());
+        assertEquals("jungle_door", planner(false, true).plan(bottle).best().product());
+        var sculk = goal("sculk", 43);
+        for (boolean full : List.of(false, true)) {
+            var p = planner(false, full);
+            var hint = p.plan(sculk).best();
+            assertEquals(FIND, hint.action());
+            assertEquals("$xp", hint.subject());
+            assertFalse(p.useful().containsKey("experience_bottle"));
+            assertFalse(p.useful().containsKey("glass_bottle"));
+        }
     }
 
     @Test void threeLogsWaitOrMakeTwelveThenTwentyFourPerPlayer() {

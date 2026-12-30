@@ -5,7 +5,7 @@
 
 ## 版本
 
-**0.9.70** · Infinity 0.1.17+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
+**0.9.71** · Infinity 0.1.17+ · Minecraft 26.3 · Fabric Loader 0.20.1+ · Java 25
 
 单人同维死亡重生时，集成服务器会复用客户端确认仍持有的相同区块。重生点周围 3×3、缺失和待发送区块继续刷新。跨维重生、远程连接和无法确认客户端状态时沿用原版发送流程。
 
@@ -107,7 +107,7 @@ cd gameplay
 ./gradlew build -Prelay_jar_path=<relay jar 路径>
 ```
 
-构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.70.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
+构建产物为 `gameplay/build/libs/infinity-gameplay-0.9.71.jar`。完整环境说明见 [docs/BUILD.md](../docs/BUILD.md)。
 
 请先构建主模组与同级 Relay 工程，并将 Bingo 2.15.1 放入 `gameplay/run/mods/`。Gradle 从该 jar 读取嵌套的 Kotlin 标准库用于编译和测试。运行时由 Bingo 自带的依赖提供 Kotlin。
 

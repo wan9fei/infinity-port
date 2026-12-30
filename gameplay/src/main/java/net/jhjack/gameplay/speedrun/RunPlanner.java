@@ -110,6 +110,9 @@ public final class RunPlanner {
     private final UsefulMaterials materials;
     private final Comparator<Hint> order;
     private final Map<Move, Candidate> hints = new LinkedHashMap<>();
+    // The search map is reused for every tile. Keep the emitted recipes
+    // until board reconciliation and manual selection have picked a step.
+    private final Map<Hint, Rule> emitted = new java.util.IdentityHashMap<>();
     private final PriorityQueue<Demand> queue = new PriorityQueue<>(Comparator.comparingInt(Demand::cost)
             .thenComparingInt(Demand::depth).thenComparing(Demand::key));
     private final Map<String, Demand> costs = new HashMap<>();
@@ -177,21 +180,55 @@ public final class RunPlanner {
     /** Total useful counts for this snapshot, accumulated across the goals passed to plan. */
     public Map<String, Integer> useful() { return materials.totals(); }
 
+    Map<String, Integer> inputsFor(Hint step, Map<String, Integer> needs) {
+        Rule rule = emitted.get(step);
+        if (rule == null || rule.action() != step.action()) return Map.of();
+        return IngredientChoice.forStep(rule, step, view, needs);
+    }
+
+    Map<String, Integer> markAction(Hint step, Map<String, Integer> needs) {
+        return markAction(step, needs, inputsFor(step, needs));
+    }
+
+    // Cross-tile allocations can replace a route after its ingredients
+    // were traced. The selected action must still be executable from the
+    // highlighted stacks. Never charge the same batch twice.
+    Map<String, Integer> markAction(Hint step, Map<String, Integer> needs, Map<String, Integer> inputs) {
+        var result = markCollection(step, needs);
+        boolean take = step.action == Action.TAKE && step.pos == null && !step.product.startsWith("$")
+                && result.getOrDefault(step.product, 0) < step.count;
+        boolean station = !step.station.isEmpty() && view.has(step.station) && !view.blocks.containsKey(step.station)
+                && !step.station.equals("$fresh") && !step.station.equals("$plain") && !result.containsKey(step.station);
+        var marked = take || station ? new HashMap<>(result) : null;
+        if (take) marked.put(step.product, step.count);
+        if (station) marked.put(step.station, 1);
+        for (var entry : inputs.entrySet()) {
+            if (result.getOrDefault(entry.getKey(), 0) >= entry.getValue()) continue;
+            if (marked == null) marked = new HashMap<>(result);
+            marked.merge(entry.getKey(), entry.getValue(), Math::max);
+        }
+        return marked == null ? result : Map.copyOf(marked);
+    }
+
+    private static Map<String, Integer> atLeast(Map<String, Integer> needs, String key, int required) {
+        if (needs.getOrDefault(key, 0) >= required) return needs;
+        var marked = new HashMap<>(needs);
+        marked.put(key, required);
+        return Map.copyOf(marked);
+    }
+
     /** A board merge or a manually selected step may differ from the
      * per-tile winner. Cover at least the requested pickup, keeping larger quotas
      * and the distinction between a source block and its actual drop. */
     Map<String, Integer> markCollection(Hint step, Map<String, Integer> needs) {
-        if (step.slot <= 0 || step.action != Action.COLLECT && step.action != Action.MINE
+        if (step.action != Action.COLLECT && step.action != Action.MINE
                 && step.action != Action.PICK_UP) return needs;
         String item = material(step);
         if (item.isEmpty()) return needs;
         // Mining hints count operations. Without a recipe quota, use the
         // guaranteed minimum (one per operation), never a Fortune estimate.
         int required = Math.min(65536, view.count(item) + step.count);
-        if (needs.getOrDefault(item, 0) >= required) return needs;
-        var marked = new HashMap<>(needs);
-        marked.put(item, required);
-        return Map.copyOf(marked);
+        return atLeast(needs, item, required);
     }
 
     static int slotBit(int slot) { return slot > 0 && slot <= 25 ? 1 << (slot - 1) : 0; }
@@ -288,17 +325,24 @@ public final class RunPlanner {
             }
             sorted = List.copyOf(keep);
         }
+        for (var hint : sorted) {
+            var candidate = hints.get(new Move(hint));
+            if (candidate.recipe != null && candidate.recipe.action() == hint.action())
+                emitted.put(hint, candidate.recipe);
+        }
         Hint first = sorted.isEmpty() ? null : sorted.getFirst();
         if (preferred != null)
             for (var hint : sorted) if (preferred.test(hint)) { first = hint; break; }
         if (first != null) {
             var selected = hints.get(new Move(first));
             Rule via = selected.parent;
+            Rule child = selected.recipe;
             // A gathering hint may be several steps below the choice of
             // route. Pin that chain before computing stock for this tile.
             // Never cross a cheaper visit from another composite child.
             for (int depth = first.depth; depth > 0 && via != null; depth--) {
-                materials.prefer(via);
+                materials.prefer(via, child);
+                child = via;
                 Demand output = costs.get(via.result());
                 if (output == null || output.depth != depth - 1 || !output.target.equals(first.target)) break;
                 via = output.parent;
@@ -604,8 +648,15 @@ public final class RunPlanner {
         // unrelated way of making the same product. Especially important for
         // smelting: a ready furnace must not trigger re-gathering the same dye.
         boolean supplied = false, immediate = false;
+        java.util.Set<Input> suppliedBases = null;
         if (options.size() > 1) {
             for (var rule : options) {
+                // A missing water bottle must not send us after sugar if we
+                // already hold stone for the very same mundane potion.
+                if (rule.action() == Action.BREW && hasReagent(rule, missing)) {
+                    if (suppliedBases == null) suppliedBases = new java.util.HashSet<>();
+                    suppliedBases.add(rule.inputs().getFirst());
+                }
                 if (!routes.exchange(rule) && canFinish(d, rule, missing)) {
                     expand(d, rule, missing);
                     supplied = true;
@@ -642,8 +693,19 @@ public final class RunPlanner {
             // An unavailable 1:1 shortcut must not erase the real workbench
             // deficit (6 blocks per 4 stairs) in the shortest path table.
             if (rule.action() == Action.CUT && !view.station(rule.station()) && routes.alternativeToCut(rule)) continue;
+            if (suppliedBases != null && rule.action() == Action.BREW
+                    && suppliedBases.contains(rule.inputs().getFirst()) && !hasReagent(rule, missing)) continue;
             expand(d, rule, missing);
         }
+    }
+
+    private boolean hasReagent(Rule rule, int missing) {
+        if (rule.inputs().size() < 2) return false;
+        var reagent = rule.inputs().get(1);
+        int need = reagent.count() * Math.ceilDiv(missing, rule.yield());
+        for (String key : reagent.options())
+            need -= Math.max(0, view.count(key) - (key.equals("blaze_powder") ? 1 : 0));
+        return need <= 0;
     }
 
     private boolean readyRecipe(Demand d, int missing) {
@@ -812,13 +874,21 @@ public final class RunPlanner {
             enqueue("anvil", 1, d, 12);
             suggest(d, Action.PREPARE, "anvil", SILK, 1, "", null, 90);
         } else if (view.count("$xp") < cost) {
-            if (view.has("experience_bottle"))
-                suggest(d, Action.USE, "experience_bottle", "$xp", 1, "", null, 5);
-            else enqueue("experience_bottle", 1, d, 14);
-            suggest(d, Action.PREPARE, "$xp", SILK, cost, "anvil", null, 95);
+            experience(d);
         } else {
             suggest(d, Action.ENCHANT, SILK_BOOK, SILK, cost, "anvil", view.blocks.get("anvil"), 3);
         }
+    }
+
+    private void experience(Demand d) {
+        Point nearest = null;
+        if (view.mobDrops) for (Point point : view.sources("$xp")) {
+            if (point.action != Action.KILL || !point.source.startsWith("!")) continue;
+            if (nearest == null || view.distance(point.pos) < view.distance(nearest.pos)) nearest = point;
+        }
+        // One target at a time. XP drops vary and a level is not a kill.
+        if (nearest != null) suggest(d, Action.KILL, nearest.source, "$xp", 1, "", nearest.pos, 18);
+        else suggest(d, Action.FIND, "$xp", "$xp", 1, view.mobDrops ? "" : "$noMobDrops", null, 95);
     }
 
     private void progress(Demand d, Activity task) {
@@ -868,6 +938,10 @@ public final class RunPlanner {
                 continue;
             }
             ready = false;
+            if (input.options().equals(List.of("$xp"))) {
+                experience(d);
+                continue;
+            }
             // Do not divert an arrow search into a chain of workstations
             // and components for a different piece of equipment.
             if (!missingAmmo || input.equals(ProgressRoutes.ARROWS)
@@ -940,12 +1014,7 @@ public final class RunPlanner {
         }
         if (key.equals("$shear_or_silk")) key = "shears";
         if (key.equals("$xp")) {
-            if (view.has("experience_bottle"))
-                suggest(d, Action.USE, "experience_bottle", "$xp", 1, "", null, 8);
-            // An advancement can gain XP normally. Do not melt its only
-            // enchantable tool just to fund a random bottle recipe.
-            else if (!d.key.startsWith("^") || !view.sources("experience_bottle").isEmpty())
-                enqueue("experience_bottle", 1, d, cost);
+            experience(d);
             return;
         }
         String item = key.equals(SILK) ? key : toolItem(key);
@@ -1053,6 +1122,15 @@ public final class RunPlanner {
         // to shear. Check before queuing its iron or marking it as useful.
         if (rule.action() == Action.SHEAR) {
             int sites = view.shearable(subject);
+            // Without a placed substrate, a one-slot recipe with the same
+            // yield needs no shears. Keep carving when a pumpkin is in reach.
+            if (sites == 0 && !base.reusable()) {
+                for (Rule alternate : routes.forItem(rule.result())) {
+                    if (alternate.action() == Action.CRAFT && alternate.station().isEmpty()
+                            && alternate.inputs().size() == 1 && alternate.inputs().getFirst().equals(base)
+                            && alternate.yield() >= rule.yield()) return;
+                }
+            }
             int available = sites + (base.reusable() ? 0 : view.count(subject));
             if (fullCraft && (available == 0 || !view.has("shears"))) {
                 if (available < batches) {
@@ -1117,11 +1195,14 @@ public final class RunPlanner {
         boolean ready = canMake > 0 && !noNetGain(d, rule, canMake)
                 && (canMake == batches || !partialUnpack(rule, missing));
         if (rule.action() == Action.BREW && rule.inputs().size() >= 2
-                && rule.inputs().get(1).options().contains("blaze_powder") && view.count("blaze_powder") < 2) {
+                && rule.inputs().get(1).options().equals(List.of("blaze_powder"))) {
             // One powder is the reagent and a different one powers an empty stand.
-            enqueue("blaze_powder", 2, d, 12);
-            if (ready) preparation(d, rule, "blaze_powder", 2, 65);
-            ready = false;
+            int need = batches + 1;
+            int powder = view.count("blaze_powder");
+            if (powder < need) enqueue("blaze_powder", need, d, 12);
+            if (ready && powder < 2) preparation(d, rule, "blaze_powder", 2, 65);
+            canMake = Math.min(canMake, Math.max(0, powder - 1));
+            ready &= canMake > 0;
         }
         if (rule.action() == Action.COOK && !station.equals("campfire")
                 && view.count("$fuel") <= Math.min(canMake, view.count("$fuel/" + subject))) {

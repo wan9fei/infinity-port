@@ -1,6 +1,7 @@
 package net.jhjack.gameplay.speedrun;
 
 import java.util.List;
+import java.util.Map;
 import net.jhjack.gameplay.speedrun.Routes.Action;
 import net.jhjack.gameplay.speedrun.RunItems.Bag;
 import net.jhjack.gameplay.speedrun.RunPlanner.Goal;
@@ -30,7 +31,7 @@ final class PackedSteps {
         };
     }
 
-    static Hint before(Hint step, Bag bag, Routes routes, RunPlanner.View view) {
+    static Hint before(Hint step, Bag bag, Routes routes, RunPlanner.View view, Map<String, Integer> inputs) {
         if (!bag.packed().isEmpty() && step.target().startsWith("^")
                 && (step.action() == Action.PROGRESS || step.action() == Action.ENCHANT
                 || step.action() == Action.FIND && (step.subject().startsWith("!")
@@ -41,10 +42,14 @@ final class PackedSteps {
                 if (take != null) return take;
             }
         }
-        return before(step, bag, routes);
+        return before(step, bag, routes, inputs);
     }
 
     static Hint before(Hint step, Bag bag, Routes routes) {
+        return before(step, bag, routes, Map.of());
+    }
+
+    private static Hint before(Hint step, Bag bag, Routes routes, Map<String, Integer> inputs) {
         if (bag.packed().isEmpty() || step.action() == Action.TAKE) return step;
         if (step.action() == Action.GROW && step.pos() == null) {
             var substrate = unpack(bag, step.slot(), step.target(), List.of(step.subject()), 1);
@@ -71,6 +76,13 @@ final class PackedSteps {
         if (step.action() == Action.REFUEL || step.action() == Action.COOK && !step.station().equals("campfire")) {
             var fuel = unpack(bag, step.slot(), step.target(), List.of("$fuel"), 1);
             if (fuel != null) return fuel;
+        }
+        if (!inputs.isEmpty()) {
+            for (var entry : inputs.entrySet()) {
+                var take = unpack(bag, step.slot(), step.target(), List.of(entry.getKey()), entry.getValue());
+                if (take != null) return take;
+            }
+            return step;
         }
         for (var rule : routes.forItem(step.product())) {
             if (rule.action() != step.action() || !rule.station().equals(step.station())

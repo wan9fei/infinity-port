@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import net.jhjack.gameplay.VanillaTestItems;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
@@ -30,6 +31,13 @@ class StorageTargetsTest {
         var box = new ItemStack(Items.SHULKER_BOX);
         box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(items)));
         return box;
+    }
+
+    private static ItemStack bundle(ItemStack item) {
+        var bag = new ItemStack(Items.BUNDLE);
+        bag.set(DataComponents.BUNDLE_CONTENTS,
+                new BundleContents(List.of(ItemStackTemplate.fromNonEmptyStack(item))));
+        return bag;
     }
 
     @Test void gravelAlreadyOwnedStaysYellowWhileExternalSourcesStopAtQuota() {
@@ -149,5 +157,38 @@ class StorageTargetsTest {
         var carried = new StorageTargets(boxes, shears, need);
         assertFalse(carried.highlights(boxes.getItem(0), true));
         assertFalse(carried.highlights(shears.copy(), false));
+    }
+
+    @Test void onlyTheBundleOnTheChosenToolsPathLightsUpInTheBoxPreview() {
+        var shears = new ItemStack(Items.SHEARS);
+        var first = bundle(shears);
+        var spare = first.copy();
+        spare.set(DataComponents.CUSTOM_NAME, Component.literal("Spare"));
+        var bag = new SimpleContainer(box(first, spare), box(first));
+        var need = Map.of("$shear_or_silk", 1);
+        var targets = new StorageTargets(bag, ItemStack.EMPTY, need);
+        var chosen = bag.getItem(0);
+        assertTrue(targets.highlights(chosen, true));
+        assertTrue(targets.highlights(first.copy(), true, chosen));
+        assertTrue(targets.highlights(shears.copy(), true, chosen));
+        assertFalse(targets.highlights(spare.copy(), true, chosen));
+        assertFalse(targets.highlights(first.copy(), true, bag.getItem(1)));
+        assertFalse(targets.highlights(first.copy(), false, chosen));
+        var loose = new StorageTargets(bag, shears, need);
+        assertFalse(loose.highlights(chosen, true));
+        assertFalse(loose.highlights(first.copy(), true, chosen));
+    }
+
+    @Test void selectedMaterialMarksEveryIntermediateBundleOnTheCursor() {
+        var coal = new ItemStack(Items.COAL, 2);
+        var inner = bundle(coal);
+        var outer = bundle(inner);
+        var cursor = box(outer);
+        var targets = new StorageTargets(new SimpleContainer(1), cursor, Map.of("$fuel", 2));
+        assertTrue(targets.highlights(cursor, true));
+        assertTrue(targets.highlights(outer.copy(), true, cursor));
+        assertTrue(targets.highlights(inner.copy(), true, cursor));
+        assertTrue(targets.highlights(coal.copy(), true, cursor));
+        assertFalse(targets.highlights(coal.copy(), false));
     }
 }

@@ -1,39 +1,47 @@
 package net.jhjack.gameplay.speedrun;
 
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import org.jspecify.annotations.Nullable;
 
 /** Read only the contents attached to the item. Never open or roll a loot table. */
 public final class StoredItems {
     private StoredItems() {}
 
     public static void each(ItemStack stack, Consumer<ItemStack> visitor) {
-        visit(stack, visitor, 0, 512);
+        each(stack, visitor, 512);
+    }
+
+    /** The root has no parent. Each child refers to the same container instance visited earlier. */
+    public static void eachWithParent(ItemStack stack, BiConsumer<ItemStack, @Nullable ItemStack> visitor) {
+        visit(stack, null, visitor, 0, 512);
     }
 
     // A scan through many container slots shares a single recursion budget.
     static int each(ItemStack stack, Consumer<ItemStack> visitor, int remaining) {
-        return visit(stack, visitor, 0, remaining);
+        return visit(stack, null, (item, parent) -> visitor.accept(item), 0, remaining);
     }
 
-    private static int visit(ItemStack stack, Consumer<ItemStack> visitor, int depth, int remaining) {
+    private static int visit(ItemStack stack, @Nullable ItemStack parent,
+                             BiConsumer<ItemStack, @Nullable ItemStack> visitor, int depth, int remaining) {
         if (stack.isEmpty() || remaining <= 0) return remaining;
-        visitor.accept(stack);
+        visitor.accept(stack, parent);
         --remaining;
         if (depth >= 8) return remaining;
         var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
         if (bundle != null) for (var entry : bundle.items()) {
             if (remaining == 0) break;
-            remaining = visit(entry.create(), visitor, depth + 1, remaining);
+            remaining = visit(entry.create(), stack, visitor, depth + 1, remaining);
         }
         var contents = stack.get(DataComponents.CONTAINER);
         if (contents != null) for (var entry : contents.nonEmptyItems()) {
             if (remaining == 0) break;
-            remaining = visit(entry.create(), visitor, depth + 1, remaining);
+            remaining = visit(entry.create(), stack, visitor, depth + 1, remaining);
         }
         return remaining;
     }

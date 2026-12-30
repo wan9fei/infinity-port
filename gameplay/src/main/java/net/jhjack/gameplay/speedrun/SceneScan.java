@@ -23,10 +23,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.animal.AgeableWaterCreature;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.fish.WaterAnimal;
 import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.creaking.Creaking;
 import net.minecraft.world.entity.monster.cubemob.SulfurCube;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
@@ -365,6 +369,8 @@ final class SceneScan {
         }
         Set<String> adults = new java.util.HashSet<>();
         AbstractVillager trader = null;
+        RunPlanner.Point xpTarget = null;
+        double xpDistance = Double.POSITIVE_INFINITY;
         boolean mobDrops = level.getGameRules().get(GameRules.MOB_DROPS);
         for (var entity : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(32))) {
             if (!entity.isAlive() || entity instanceof ServerPlayer) continue;
@@ -372,6 +378,10 @@ final class SceneScan {
             var pos = entity.blockPosition();
             entityIds.put(pos, entity.getId());
             point(mob, pos, mob, Action.KILL, "", 1);
+            if (mobDrops && player.distanceToSqr(entity) < xpDistance && experienceTarget(entity, player)) {
+                xpDistance = player.distanceToSqr(entity);
+                xpTarget = new RunPlanner.Point(pos, mob, Action.KILL, "", 1);
+            }
             remember(mob, pos);
             if (entity instanceof AbstractVillager candidate && tradable(candidate, player)
                     && (trader == null || now.distSqr(pos) < now.distSqr(trader.blockPosition())))
@@ -418,6 +428,7 @@ final class SceneScan {
                 point(wool, pos, mob, Action.SHEAR, "shears", 1);
             }
         }
+        if (xpTarget != null) points.put("$xp", List.of(xpTarget));
         if (trader != null) {
             String type = RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(trader.getType()));
             remember("$merchant_" + type, trader.blockPosition());
@@ -446,6 +457,19 @@ final class SceneScan {
             }
         }
         return true;
+    }
+
+    // getExperienceReward rolls the entity's RNG. Filter candidates without
+    // sampling a kill or consuming randomness in the live world.
+    static boolean experienceTarget(LivingEntity entity, ServerPlayer player) {
+        return (entity instanceof Enemy || entity instanceof Animal || entity instanceof WaterAnimal
+                || entity instanceof AgeableWaterCreature)
+                && !(entity instanceof Creaking)
+                && entity.isAlive() && entity.shouldDropExperience() && !entity.wasExperienceConsumed()
+                && !entity.isInvulnerable() && !entity.hasCustomName() && !entity.isAlliedTo(player)
+                && entity != player.getVehicle() && !entity.isVehicle()
+                && !(entity instanceof TamableAnimal pet && pet.isTame())
+                && !(entity instanceof AbstractHorse horse && horse.isTamed());
     }
 
     // Common vanilla loot is a chance, never an inventory credit. Avoid exotic rare drops,

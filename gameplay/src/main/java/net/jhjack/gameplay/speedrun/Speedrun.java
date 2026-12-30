@@ -395,8 +395,11 @@ public final class Speedrun {
                 if (best.product().equals("wooden_pickaxe")) starter.merge("stick", 2, Math::max);
                 marked = Map.copyOf(starter);
             }
-            if (best != null) best = PackedSteps.before(best, carried, recipes.book(), scene);
-            if (!options.restricted() && best != null) marked = planner.markCollection(best, marked);
+            if (best != null) {
+                var inputs = planner.inputsFor(best, marked);
+                best = PackedSteps.before(best, carried, recipes.book(), scene, inputs);
+                if (!options.restricted()) marked = planner.markAction(best, marked, inputs);
+            }
             if (!options.restricted() && best != null && best.action() == Routes.Action.TAKE
                     && best.pos() != null && best.subject().endsWith("shulker_box")) {
                 // A recipe tag can name planks while the chosen nearby source
