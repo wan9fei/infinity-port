@@ -22,9 +22,25 @@ final class ClientPreferences {
     private static Values values = DEFAULTS;
     private static boolean pendingUpgrade = true, pendingCollect = true, pendingFullCraft = true;
 
-    record Values(boolean sounds, boolean upgrades, boolean collectFirst, boolean fullCraft) {
+    record Values(boolean sounds, boolean upgrades, boolean collectFirst, boolean fullCraft,
+                  int nearbyLimit, int arrowSize, int dotSize, int outlineWidth) {
+        Values {
+            nearbyLimit = Math.clamp(nearbyLimit, 0, 3);
+            arrowSize = Math.clamp(arrowSize, 50, 200);
+            dotSize = Math.clamp(dotSize, 50, 200);
+            outlineWidth = Math.clamp(outlineWidth, 50, 200);
+        }
         Values(boolean sounds, boolean upgrades) { this(sounds, upgrades, true); }
         Values(boolean sounds, boolean upgrades, boolean collectFirst) { this(sounds, upgrades, collectFirst, true); }
+        Values(boolean sounds, boolean upgrades, boolean collectFirst, boolean fullCraft) {
+            this(sounds, upgrades, collectFirst, fullCraft, 3, 100, 100, 100);
+        }
+        Values tasks(boolean sounds, boolean upgrades, boolean collectFirst, boolean fullCraft) {
+            return new Values(sounds, upgrades, collectFirst, fullCraft, nearbyLimit, arrowSize, dotSize, outlineWidth);
+        }
+        Values highlights(int nearby, int arrow, int dot, int outline) {
+            return new Values(sounds, upgrades, collectFirst, fullCraft, nearby, arrow, dot, outline);
+        }
     }
     private ClientPreferences() {}
 
@@ -36,11 +52,12 @@ final class ClientPreferences {
         if (Files.notExists(file)) return DEFAULTS;
         var json = JSON.fromJson(Files.readString(file), JsonObject.class);
         if (json == null) return DEFAULTS;
-        // Missing booleans normally deserialize to false, but both route controls default to on.
-        if (!json.has("collectFirst") || json.get("collectFirst").isJsonNull())
-            json.addProperty("collectFirst", true);
-        if (!json.has("fullCraft") || json.get("fullCraft").isJsonNull())
-            json.addProperty("fullCraft", true);
+        // Gson supplies zero/false for missing fields. An explicit zero disables
+        // nearby highlights, but older clients have no such setting at all.
+        JSON.toJsonTree(DEFAULTS).getAsJsonObject().entrySet().forEach(entry -> {
+            var old = json.get(entry.getKey());
+            if (old == null || old.isJsonNull()) json.add(entry.getKey(), entry.getValue());
+        });
         return JSON.fromJson(json, Values.class);
     }
 
@@ -89,10 +106,19 @@ final class ClientPreferences {
     static boolean upgrades() { return values.upgrades(); }
     static boolean collectFirst() { return values.collectFirst(); }
     static boolean fullCraft() { return values.fullCraft(); }
-    static boolean setSounds(boolean on) { return save(new Values(on, upgrades(), collectFirst(), fullCraft())); }
-    static boolean setUpgrades(boolean on) { return save(new Values(sounds(), on, collectFirst(), fullCraft())); }
-    static boolean setCollectFirst(boolean on) { return save(new Values(sounds(), upgrades(), on, fullCraft())); }
-    static boolean setFullCraft(boolean on) { return save(new Values(sounds(), upgrades(), collectFirst(), on)); }
+    static int nearbyLimit() { return values.nearbyLimit(); }
+    static int arrowSize() { return values.arrowSize(); }
+    static int dotSize() { return values.dotSize(); }
+    static int outlineWidth() { return values.outlineWidth(); }
+    static boolean setSounds(boolean on) { return save(values.tasks(on, upgrades(), collectFirst(), fullCraft())); }
+    static boolean setUpgrades(boolean on) { return save(values.tasks(sounds(), on, collectFirst(), fullCraft())); }
+    static boolean setCollectFirst(boolean on) { return save(values.tasks(sounds(), upgrades(), on, fullCraft())); }
+    static boolean setFullCraft(boolean on) { return save(values.tasks(sounds(), upgrades(), collectFirst(), on)); }
+    static boolean setNearbyLimit(int n) { return save(values.highlights(n, arrowSize(), dotSize(), outlineWidth())); }
+    static boolean setArrowSize(int n) { return save(values.highlights(nearbyLimit(), n, dotSize(), outlineWidth())); }
+    static boolean setDotSize(int n) { return save(values.highlights(nearbyLimit(), arrowSize(), n, outlineWidth())); }
+    static boolean setOutlineWidth(int n) { return save(values.highlights(nearbyLimit(), arrowSize(), dotSize(), n)); }
+    static boolean resetHighlights() { return save(DEFAULTS.tasks(sounds(), upgrades(), collectFirst(), fullCraft())); }
 
     static boolean connected() {
         var mc = Minecraft.getInstance();

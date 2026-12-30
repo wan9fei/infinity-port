@@ -41,10 +41,34 @@ public final class SpeedWire {
     }
     public record Need(String key, int wanted, int held) {}
     /** One card's ingredient requirement. The path runs from the stack towards its objective. */
-    public record Reason(int slot, String title, String icon, int count, List<String> path) {
-        public Reason { path = List.copyOf(path); }
+    public record Reason(int slot, String title, String icon, int count, List<String> path, List<Integer> counts) {
+        public Reason {
+            path = List.copyOf(path);
+            if (counts == null || counts.size() != path.size()) {
+                // v2 servers only provided the quantity of the hovered input.
+                var steps = new java.util.ArrayList<Integer>(path.size());
+                for (int i = 0; i < path.size(); i++) steps.add(i == 0 ? count : 0);
+                counts = List.copyOf(steps);
+            } else counts = List.copyOf(counts);
+        }
+        public Reason(int slot, String title, String icon, int count, List<String> path) {
+            this(slot, title, icon, count, path, null);
+        }
     }
-    public record Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs) {}
+    /** Use the original objective kind. A some_of with one pick left is still a grid. */
+    public enum Preview { ITEM, STACK, GRID }
+    public record Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs,
+                       Preview preview) {
+        public Tile {
+            if (preview == null) { // Old snapshots have only the number of picks left.
+                preview = needs == null || needs.size() <= 1 ? Preview.ITEM
+                        : remaining == 1 ? Preview.STACK : Preview.GRID;
+            }
+        }
+        public Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs) {
+            this(slot, title, icon, remaining, steps, needs, null);
+        }
+    }
     public record Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
                         Map<String, Integer> useful, int disabled, boolean restricted, int completed,
                         boolean reuseUseful, int version, int relatedSlots, String icon,
@@ -143,6 +167,30 @@ public final class SpeedWire {
         @Override public Type<Pick> type() { return TYPE; }
     }
 
+    /** Read-only query. A usage index always refers to the server's own inventory snapshot. */
+    public record Inspect(int serial, String key, int count, int index, int reasonHash, int choice)
+            implements CustomPacketPayload {
+        public static final Type<Inspect> TYPE = new Type<>(id("inspect_v1"));
+        static final StreamCodec<ByteBuf, Inspect> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Inspect::serial, ByteBufCodecs.stringUtf8(256), Inspect::key,
+                ByteBufCodecs.VAR_INT, Inspect::count, ByteBufCodecs.VAR_INT, Inspect::index,
+                ByteBufCodecs.INT, Inspect::reasonHash, ByteBufCodecs.VAR_INT, Inspect::choice, Inspect::new);
+        @Override public Type<Inspect> type() { return TYPE; }
+    }
+
+    public record TreeReply(int serial, String json) implements CustomPacketPayload {
+        public static final Type<TreeReply> TYPE = new Type<>(id("tree_v1"));
+        static final StreamCodec<ByteBuf, TreeReply> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, TreeReply::serial, ByteBufCodecs.stringUtf8(65000), TreeReply::json, TreeReply::new);
+        @Override public Type<TreeReply> type() { return TYPE; }
+        public RecipeTree tree() { return GSON.fromJson(json, RecipeTree.class); }
+    }
+
+    static void reply(ServerPlayer player, Inspect request, @Nullable RecipeTree tree) {
+        String data = tree == null ? "" : GSON.toJson(tree);
+        ServerPlayNetworking.send(player, new TreeReply(request.serial(), data.length() > 65000 ? "" : data));
+    }
+
     /** Client controls for route planning. Sound settings never leave the client. */
     public record UpgradePreference(boolean enabled) implements CustomPacketPayload {
         public static final Type<UpgradePreference> TYPE = new Type<>(id("guide_upgrades_v1"));
@@ -168,6 +216,10 @@ public final class SpeedWire {
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(State.TYPE, State.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Enhanced.TYPE, Enhanced.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(TreeReply.TYPE, TreeReply.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Inspect.TYPE, Inspect.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Inspect.TYPE,
+                (request, ctx) -> Speedrun.inspect(ctx.player(), request));
         PayloadTypeRegistry.serverboundPlay().register(Pick.TYPE, Pick.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(UpgradePreference.TYPE, UpgradePreference.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CollectPreference.TYPE, CollectPreference.CODEC);

@@ -54,8 +54,29 @@ class ClientPreferencesTest {
         }
     }
 
+    @Test void highlightsMigrateWithoutLosingTaskPreferences(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("client.json");
+        Files.writeString(file, "{\"sounds\":true,\"upgrades\":true,\"collectFirst\":false,\"fullCraft\":false,\"nearbyLimit\":null}");
+        var previous = ClientPreferences.read(file);
+        assertEquals(new Values(true, true, false, false, 3, 100, 100, 100), previous);
+        var edited = previous.highlights(0, 200, 75, 150);
+        ClientPreferences.write(file, edited);
+        assertEquals(edited, ClientPreferences.read(file));
+        var withTasks = edited.tasks(false, true, true, true);
+        ClientPreferences.write(file, withTasks);
+        assertEquals(new Values(false, true, true, true, 0, 200, 75, 150), ClientPreferences.read(file));
+    }
+
+    @Test void clampEditedHighlightSettingsAndKeepExplicitZero(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("client.json");
+        Files.writeString(file, "{\"nearbyLimit\":99,\"arrowSize\":0,\"dotSize\":900,\"outlineWidth\":-5}");
+        assertEquals(new Values(false, false, true, true, 3, 50, 200, 50), ClientPreferences.read(file));
+        Files.writeString(file, "{\"nearbyLimit\":0,\"arrowSize\":125}");
+        assertEquals(new Values(false, false, true, true, 0, 125, 100, 100), ClientPreferences.read(file));
+    }
+
     @Test void fourSettingRowsFitAboveTheFooterAtSmallGuiSizes() {
-        for (int height : new int[]{200, 240, 241, 270, 360, 1080}) {
+        for (int height : new int[]{180, 200, 240, 241, 270, 360, 1080}) {
             var layout = SpeedSettingsScreen.Layout.fit(height, 4);
             assertTrue(layout.top() >= 5);
             assertTrue(layout.bottom() + 4 <= height);

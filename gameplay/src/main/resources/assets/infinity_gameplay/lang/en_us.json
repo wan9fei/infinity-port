@@ -1,6 +1,7 @@
 {
   "key.category.infinity_gameplay.speedrun": "Infinity · Speedrun",
   "key.infinity_gameplay.speedrun": "Open speedrun tasks",
+  "key.infinity_gameplay.item_details": "Inspect hovered item and recipe tree",
   "infinity.bingo.targets": "Targets (%s)",
   "infinity.bingo.scroll": "   Scroll  %s–%s",
   "infinity.bingo.unknown": "Unknown objective"

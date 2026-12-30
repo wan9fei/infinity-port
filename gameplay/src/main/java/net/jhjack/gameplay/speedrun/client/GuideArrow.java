@@ -20,11 +20,26 @@ final class GuideArrow {
     private GuideArrow() {}
 
     /** The same anchor is the centre of the dot and the tip of the arrow. */
-    record Marker(float x, float y, float angle, float arrow) {
-        float scale() { return DOT_SCALE + arrow * (SCALE - DOT_SCALE); }
+    record Marker(float x, float y, float angle, float arrow, float scale) {}
+
+    private static float arrowScale(int percent) { return SCALE * percent / 100f; }
+    private static float dotScale(int percent) { return DOT_SCALE * percent / 100f; }
+
+    // The outer corners of the arrow sit eight units behind the tip.
+    // Reserve extra space only where a large wing would actually clip.
+    private static double inset(double along, double across, float scale) {
+        double rim = SCALE + 1.0 / GRID;
+        double tip = across * scale;
+        double wing = (5 * across - 8 * along) * scale;
+        return Math.max(INSET, Math.max(tip, wing) + (along + across) * rim);
     }
 
     static @Nullable Marker project(int width, int height, float clipX, float clipY, float w) {
+        return project(width, height, clipX, clipY, w, ClientPreferences.arrowSize(), ClientPreferences.dotSize());
+    }
+
+    static @Nullable Marker project(int width, int height, float clipX, float clipY, float w,
+                                    int arrowSize, int dotSize) {
         if (width <= 2 * INSET || height <= 2 * INSET || !Float.isFinite(clipX)
                 || !Float.isFinite(clipY) || !Float.isFinite(w)) return null;
         double cx = width * 0.5, cy = height * 0.5;
@@ -35,13 +50,25 @@ final class GuideArrow {
         }
         // Clamp along the projection ray. The positive border divisor also
         // preserves left/right when the target crosses behind the camera.
-        double border = Math.max(Math.abs(dx) / (cx - INSET), Math.abs(dy) / (cy - INSET));
+        float arrowScale = arrowScale(arrowSize);
+        double insetX = INSET, insetY = INSET;
+        if (arrowScale > SCALE && (dx != 0 || dy != 0)) {
+            double length = Math.hypot(dx, dy);
+            double cos = Math.abs(dx) / length, sin = Math.abs(dy) / length;
+            insetX = inset(cos, sin, arrowScale);
+            insetY = inset(sin, cos, arrowScale);
+            if (cx <= insetX || cy <= insetY) return null;
+        }
+        double border = Math.max(Math.abs(dx) / (cx - insetX), Math.abs(dy) / (cy - insetY));
         double divisor = Math.max(w, border);
         double x = dx / divisor, y = dy / divisor;
-        double margin = Math.min(cx - Math.abs(x), cy - Math.abs(y)) - INSET;
+        double margin = Math.min(cx - Math.abs(x) - insetX, cy - Math.abs(y) - insetY);
         // Smoothstep in GUI units, independent of frame rate, zoom and HUD scale.
         float t = Math.clamp(1f - (float) margin / TRANSITION, 0f, 1f);
-        return new Marker((float) (cx + x), (float) (cy + y), (float) Math.atan2(dy, dx), t * t * (3 - 2 * t));
+        float blend = t * t * (3 - 2 * t);
+        float dotScale = dotScale(dotSize);
+        return new Marker((float) (cx + x), (float) (cy + y), (float) Math.atan2(dy, dx),
+                blend, dotScale + blend * (arrowScale - dotScale));
     }
 
     static void draw(GuiGraphicsExtractor g, Vec3 target) {
@@ -53,6 +80,15 @@ final class GuideArrow {
         if (marker == null) return;
 
         g.nextStratum();
+        render(g, marker);
+    }
+
+    static void preview(GuiGraphicsExtractor g, int x, int y, boolean arrow) {
+        float scale = arrow ? arrowScale(ClientPreferences.arrowSize()) : dotScale(ClientPreferences.dotSize());
+        render(g, new Marker(arrow ? x + 5 * scale : x, y, 0, arrow ? 1 : 0, scale));
+    }
+
+    private static void render(GuiGraphicsExtractor g, Marker marker) {
         var pose = g.pose();
         pose.pushMatrix();
         try {

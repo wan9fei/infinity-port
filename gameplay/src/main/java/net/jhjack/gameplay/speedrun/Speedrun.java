@@ -45,6 +45,7 @@ public final class Speedrun {
     private static final Map<UUID, Session> ACTIVE = new HashMap<>();
     private record Mirror(ServerPlayer watcher, ServerPlayer runner, Frame frame) {}
     private static final Map<UUID, Mirror> WATCHING = new HashMap<>();
+    private static final Map<ServerPlayer, SpeedWire.Inspect> INSPECTIONS = new java.util.LinkedHashMap<>();
     private static final Map<String, Focus> FOCUS = new HashMap<>();
     private static final Map<String, Integer> DISABLED = new HashMap<>();
     private static SpeedrunOptions options = new SpeedrunOptions(false, false);
@@ -80,6 +81,7 @@ public final class Speedrun {
             CRAFT_FIRST.remove(handler);
             PARTIAL_CRAFT.remove(handler);
             WATCHING.values().removeIf(mirror -> mirror.watcher.connection == handler);
+            INSPECTIONS.keySet().removeIf(p -> p.connection == handler);
         });
         PlacedBlocks.register();
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
@@ -143,6 +145,7 @@ public final class Speedrun {
             if (ACTIVE.containsKey(p.getUUID()) || WATCHING.containsKey(p.getUUID()))
                 SpeedWire.send(p, Frame.EMPTY, false);
         WATCHING.clear();
+        INSPECTIONS.clear();
         ACTIVE.clear();
         recipes = null;
         drops = null;
@@ -189,6 +192,7 @@ public final class Speedrun {
             }
             if (!ACTIVE.isEmpty() && tick % 20 == 0)
                 ACTIVE.keySet().removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+            if (!INSPECTIONS.isEmpty()) inspectNext();
             // Stagger runners. Stop after the current bounded unit if a tick hits the time budget.
             for (int i = 0; i < players.size(); i++) {
                 var player = players.get(Math.floorMod(cursor++, players.size()));
@@ -233,6 +237,61 @@ public final class Speedrun {
                 processed++;
             }
         }
+    }
+
+    static void inspect(ServerPlayer player, SpeedWire.Inspect request) {
+        if (!net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, SpeedWire.TreeReply.TYPE)) return;
+        if (recipes == null || options.restricted() || request.count() < 1 || request.count() > 65536
+                || request.choice() < 0 || request.index() < -1 || request.key().isBlank()) {
+            SpeedWire.reply(player, request, null);
+            return;
+        }
+        // Only the most recent tab matters. Bound the extra work to one
+        // tree per server tick across all connections, even while scrolling.
+        INSPECTIONS.put(player, request);
+    }
+
+    private static void inspectNext() {
+        var it = INSPECTIONS.entrySet().iterator();
+        var entry = it.next();
+        ServerPlayer player = entry.getKey();
+        var request = entry.getValue();
+        it.remove();
+        if (player.hasDisconnected()) return;
+        RecipeTree tree = null;
+        try {
+            ServerPlayer runner = player.isSpectator() ? RelayView.runner(player) : player;
+            var session = runner == null ? null : ACTIVE.get(runner.getUUID());
+            if (!options.restricted() && session != null && session.runner == runner
+                    && session.level == player.level() && !runner.isSpectator() && runner.isAlive()
+                    && !runner.hasDisconnected() && TeamAdvancementSync.canEarnTask(runner)
+                    && (!options.soloOnly() || runner == player) && session.display != Frame.EMPTY) {
+                tree = expand(request, recipes.book(), session.bag, session.display);
+            }
+        } catch (RuntimeException invalid) {
+            GameplayMod.LOGGER.debug("[speedrun] 物品详情暂不可用", invalid);
+        }
+        SpeedWire.reply(player, request, tree);
+    }
+
+    static @Nullable RecipeTree expand(SpeedWire.Inspect request, Routes book, Map<String, Integer> bag, Frame frame) {
+        if (frame.restricted()) return null;
+        if (request.index() >= 0) {
+            var reasons = frame.reasons().getOrDefault(request.key(), List.of());
+            if (request.index() >= reasons.size()) return null;
+            var reason = reasons.get(request.index());
+            if (reason.hashCode() != request.reasonHash() || reason.path().isEmpty()) return null;
+            return RecipeTree.build(book, bag, reason.path(), reason.counts(), request.choice());
+        }
+        // Item browsing is read-only. It never changes focus or supplies an
+        // arbitrary recipe, objective list or ingredient counts for the planner.
+        String key = request.key();
+        if (key.startsWith("^") || key.startsWith("!")) {
+            boolean visible = frame.tiles().stream().flatMap(tile -> tile.needs().stream())
+                    .anyMatch(need -> need.key().equals(key));
+            if (!visible) return null;
+        }
+        return RecipeTree.build(book, bag, List.of(key), List.of(request.count()), request.choice());
     }
 
     // Read-only. No second planner or menu, no cross-team or cross-level observations.
@@ -425,7 +484,7 @@ public final class Speedrun {
                     needs.add(new Need(target.item(), target.count(), bag.getOrDefault(target.item(), 0)));
                 }
                 rows.add(new Tile(goal.slot(), goal.title(), goal.icon(), goal.remaining(),
-                        candidates.stream().map(this::asStep).toList(), List.copyOf(needs)));
+                        candidates.stream().map(this::asStep).toList(), List.copyOf(needs), goal.preview()));
             }
             if (focus.slot() == 0 && upgrade != null) {
                 best = upgrade;

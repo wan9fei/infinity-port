@@ -104,6 +104,35 @@ class GuideArrowTest {
         }
     }
 
+    @Test void independentlySizedMarkersKeepOneContinuousProjection() {
+        for (int arrow : new int[]{50, 100, 200}) for (int dot : new int[]{50, 100, 200}) {
+            var mid = GuideArrow.project(320, 180, 0, 0, 1, arrow, dot);
+            var right = GuideArrow.project(320, 180, 2, 0, 1, arrow, dot);
+            assertEquals(.35f * dot / 100, mid.scale(), .0001f);
+            assertEquals(.65f * arrow / 100, right.scale(), .0001f);
+            var blend = GuideArrow.project(320, 180, 148f / 160f, 0, 1, arrow, dot);
+            assertEquals(.5f, blend.arrow(), .0001f);
+            assertEquals((mid.scale() + right.scale()) / 2, blend.scale(), .0001f);
+        }
+    }
+
+    @Test void maximumArrowFitsOnScreenAtAllAnglesAndAspectRatios() {
+        for (int width : new int[]{320, 720, 1600}) for (int degree = 0; degree < 360; degree++) {
+            double angle = Math.toRadians(degree);
+            var p = GuideArrow.project(width, 180, (float) Math.cos(angle), (float) Math.sin(angle), -1, 200, 50);
+            double cos = Math.cos(p.angle()), sin = Math.sin(p.angle());
+            // Check both ends of each arrow pixel row, including its projected shadow.
+            for (int row = 0; row < 5; row++) {
+                for (int x : new int[]{-8 - row / 2, -2 * row}) for (int y : new int[]{-1 - row, 1 + row}) {
+                    double px = p.x() + p.scale() * (x * cos - y * sin);
+                    double py = p.y() + p.scale() * (x * sin + y * cos);
+                    double rim = GuideArrow.SCALE * (Math.abs(cos) + Math.abs(sin));
+                    assertTrue(px >= rim && px <= width - rim && py >= rim && py <= 180 - rim);
+                }
+            }
+        }
+    }
+
     @Test void realBlockInteractionsAndMobInteractionsAreDistinct() {
         for (Action a : new Action[]{Action.STRIP, Action.SCRAPE, Action.WAX, Action.GROW, Action.USE, Action.SHEAR, Action.FILL}) {
             assertTrue(CollectionHighlight.isBlock(step(a, "oak_log", true)));

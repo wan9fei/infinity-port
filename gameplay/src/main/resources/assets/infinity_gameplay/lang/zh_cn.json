@@ -1,6 +1,7 @@
 {
   "key.category.infinity_gameplay.speedrun": "Infinity · 速通",
   "key.infinity_gameplay.speedrun": "打开速通任务",
+  "key.infinity_gameplay.item_details": "查看悬停物品详情与合成树",
   "infinity.bingo.targets": "包含目标（%s 项）",
   "infinity.bingo.scroll": "   滚轮浏览  %s–%s",
   "infinity.bingo.unknown": "未知目标"

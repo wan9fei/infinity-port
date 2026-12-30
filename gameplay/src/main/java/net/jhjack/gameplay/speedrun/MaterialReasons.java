@@ -24,6 +24,7 @@ final class MaterialReasons {
     private final Map<String, Integer> usedStock = new HashMap<>();
     private final Map<String, List<Reason>> byKey = new LinkedHashMap<>();
     private final List<String> path = new ArrayList<>();
+    private final List<Integer> pathCounts = new ArrayList<>();
     private final Map<String, Integer> spent = new HashMap<>();
     private final Map<String, Integer> allocated = new HashMap<>();
     private Map<String, Integer> needs;
@@ -51,7 +52,7 @@ final class MaterialReasons {
         var goal = new Goal(0, title, key, List.of(new Target(key, 1)), 1);
         for (var entry : inputs.entrySet()) {
             String item = entry.getKey();
-            if (stock.has(item)) add(goal, item, entry.getValue(), shortcut(item, step));
+            if (stock.has(item)) shortcut(goal, item, entry.getValue(), step);
         }
     }
 
@@ -67,10 +68,10 @@ final class MaterialReasons {
                 if (item.startsWith("^")) {
                     var activity = routes.activity(item, stock);
                     if (activity != null) {
-                        path.add(item);
+                        push(item, target.count());
                         for (var ingredient : activity.items()) input(ingredient, 1);
-                        if (!activity.brew().isEmpty()) trace(activity.brew(), stock.count(activity.brew()) + 1);
-                        path.removeLast();
+                        if (!activity.brew().isEmpty()) trace(activity.brew(), stock.count(activity.brew()) + 1, 1);
+                        pop();
                     }
                 } else if (!item.startsWith("!")) trace(item, target.count());
             }
@@ -90,18 +91,39 @@ final class MaterialReasons {
     private void fallback(String key, int amount, Hint h) {
         if (key.isEmpty() || !stock.has(key) || !needs.containsKey(key)
                 || byKey.getOrDefault(key, List.of()).stream().anyMatch(r -> r.slot() == row.goal.slot())) return;
-        add(row.goal, key, amount, shortcut(key, h));
+        shortcut(row.goal, key, amount, h);
     }
 
-    private static List<String> shortcut(String key, Hint step) {
-        var chain = new ArrayList<String>();
+    private void shortcut(Goal goal, String key, int amount, Hint step) {
+        var chain = new ArrayList<String>(3);
+        var counts = new ArrayList<Integer>(3);
         chain.add(key);
-        if (!step.product().isEmpty() && !key.equals(step.product())) chain.add(step.product());
-        if (!step.target().isEmpty() && !chain.contains(step.target())) chain.add(step.target());
-        return List.copyOf(chain);
+        counts.add(amount);
+        if (!step.product().isEmpty() && !key.equals(step.product())) {
+            chain.add(step.product());
+            // A harvest count can refer to attempts, and enchanting can
+            // report levels. Only actual recipe outputs have a known size.
+            counts.add(switch (step.action()) {
+                case CRAFT, CUT, COOK, SMITH, BREW, STRIP, SCRAPE, WAX, FILL, USE -> step.count();
+                default -> 0;
+            });
+        }
+        if (!step.target().isEmpty() && !chain.contains(step.target())) {
+            chain.add(step.target());
+            counts.add(0);
+        }
+        if (chain.size() > 1) {
+            for (Target target : goal.targets()) {
+                if (chain.getLast().equals(target.item())) {
+                    counts.set(counts.size() - 1, target.count());
+                    break;
+                }
+            }
+        }
+        add(goal, key, amount, chain, counts);
     }
 
-    private void add(Goal goal, String key, int amount, List<String> chain) {
+    private void add(Goal goal, String key, int amount, List<String> chain, List<Integer> counts) {
         var reasons = byKey.computeIfAbsent(key, ignored -> new ArrayList<>());
         for (int i = 0; i < reasons.size(); ++i) {
             var old = reasons.get(i);
@@ -112,13 +134,13 @@ final class MaterialReasons {
                 // separate consumables or losing the other tiles.
                 if (!reusablePath(key, old.path(), chain)) continue;
                 if (chain.size() < old.path().size())
-                    reasons.set(i, new Reason(goal.slot(), goal.title(), goal.icon(), amount, chain));
+                    reasons.set(i, new Reason(goal.slot(), goal.title(), goal.icon(), amount, chain, counts));
                 return;
             }
-            if (old.count() < amount) reasons.set(i, new Reason(goal.slot(), goal.title(), goal.icon(), amount, chain));
+            if (old.count() < amount) reasons.set(i, new Reason(goal.slot(), goal.title(), goal.icon(), amount, chain, counts));
             return;
         }
-        reasons.add(new Reason(goal.slot(), goal.title(), goal.icon(), amount, chain));
+        reasons.add(new Reason(goal.slot(), goal.title(), goal.icon(), amount, chain, counts));
     }
 
     private static boolean reusablePath(String key, List<String> first, List<String> other) {
@@ -128,18 +150,38 @@ final class MaterialReasons {
         return false;
     }
 
+    private void push(String key, int quantity) {
+        path.add(key);
+        pathCounts.add(quantity);
+    }
+
+    private void pop() {
+        path.removeLast();
+        pathCounts.removeLast();
+    }
+
     private void record(String key, int amount) {
         if (key.isEmpty() || !stock.has(key) || !needs.containsKey(key)) return;
         var chain = new ArrayList<String>(path.size() + 1);
+        var counts = new ArrayList<Integer>(path.size() + 1);
         chain.add(key);
+        counts.add(Math.min(amount, needs.get(key)));
         for (int i = path.size() - 1; i >= 0; i--) {
             String item = path.get(i);
-            if (!chain.getLast().equals(item)) chain.add(item);
+            if (chain.getLast().equals(item)) continue;
+            chain.add(item);
+            counts.add(pathCounts.get(i));
         }
-        add(row.goal, key, Math.min(amount, needs.get(key)), chain);
+        add(row.goal, key, counts.getFirst(), chain, counts);
     }
 
     private void trace(String key, int wanted) {
+        trace(key, wanted, wanted);
+    }
+
+    // Keep the amount required at this node. Deduct held items and round
+    // up to whole recipe batches only when expanding its ingredients.
+    private void trace(String key, int wanted, int quantity) {
         if (wanted <= 0 || key.isEmpty() || path.contains(key) || path.size() > MAX_DEPTH || ++visits > MAX_VISITS) return;
         record(key, wanted);
         boolean reserve = !key.startsWith("$") && (!STATIONS.contains(key)
@@ -156,7 +198,7 @@ final class MaterialReasons {
         if (reserve && held > 0) spent.merge(key, Math.min(wanted, held), Integer::sum);
         int missing = wanted - held;
         if (missing <= 0) return;
-        path.add(key);
+        push(key, quantity);
         Rule rule = pooled != null ? pooled : row.selected.get(key);
         String tool = routes.harvestTool(key);
         if (rule == null && !tool.isEmpty()) {
@@ -197,7 +239,7 @@ final class MaterialReasons {
                 supply.inputs().forEach(this::record);
             }
         }
-        path.removeLast();
+        pop();
     }
 
     private @Nullable Rule conversion(String key, int quota) {
@@ -239,12 +281,12 @@ final class MaterialReasons {
         if (in.reusable() || keys.size() > 24) return;
         for (var supply : IngredientChoice.conversions(routes, stock, keys, spent, left)) {
             if (supply.inputs().keySet().stream().noneMatch(needs::containsKey)) continue;
-            path.add(supply.rule().result());
+            push(supply.rule().result(), supply.quantity());
             for (var input : supply.inputs().entrySet()) {
                 record(input.getKey(), input.getValue());
                 spent.merge(input.getKey(), input.getValue(), Integer::sum);
             }
-            path.removeLast();
+            pop();
             if ((left -= supply.quantity()) <= 0) return;
         }
         for (String key : keys) {
@@ -256,7 +298,7 @@ final class MaterialReasons {
         }
         for (String key : keys) {
             if (!needs.containsKey(key) || !row.selected.containsKey(key) || path.contains(key)) continue;
-            trace(key, left + stock.count(key));
+            trace(key, left + stock.count(key), left);
             return;
         }
     }

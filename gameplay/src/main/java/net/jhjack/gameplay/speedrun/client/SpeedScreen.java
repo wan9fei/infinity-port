@@ -2,6 +2,7 @@ package net.jhjack.gameplay.speedrun.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.jhjack.gameplay.speedrun.SpeedWire;
@@ -24,6 +25,7 @@ public final class SpeedScreen extends Screen {
     private Button lock;
     private final Tile[] tiles = new Tile[26];
     private final Map<String, ItemStack> icons = new HashMap<>();
+    private final Map<Integer, List<CompositeIcons>> previews = new HashMap<>();
     private int selected, scroll, needScroll;
     private int columns, needRows;
     private static final int ICON_CELL = 20, SETTINGS_WIDTH = 48;
@@ -37,7 +39,13 @@ public final class SpeedScreen extends Screen {
     void refresh(Frame frame) {
         this.frame = frame;
         java.util.Arrays.fill(tiles, null);
-        for (var tile : frame.tiles()) if (tile.slot() > 0 && tile.slot() <= 25) tiles[tile.slot()] = tile;
+        previews.clear();
+        for (var tile : frame.tiles()) if (tile.slot() > 0 && tile.slot() <= 25) {
+            tiles[tile.slot()] = tile;
+            if (tile.preview() != SpeedWire.Preview.ITEM)
+                previews.put(tile.slot(), CompositeIcons.layout(tile,
+                        key -> !icons.computeIfAbsent(key, SpeedText::stack).isEmpty()));
+        }
         if (tiles[selected] == null) {
             int current = frame.focus() == 0 && frame.current() != null ? frame.current().slot() : frame.focus();
             selected = current > 0 && current <= 25 && tiles[current] != null ? current
@@ -186,6 +194,26 @@ public final class SpeedScreen extends Screen {
         else g.text(font, "?", x + 5, y + 4, MUTED, true);
     }
 
+    private void cardIcon(GuiGraphicsExtractor g, Tile tile, int x, int y) {
+        var preview = previews.get(tile.slot());
+        if (preview == null || preview.size() < 2) {
+            String key = preview == null || preview.isEmpty() ? tile.icon() : preview.getFirst().key();
+            icon(g, key, x + (cell - 18) / 2, y + (cell - 18) / 2);
+            return;
+        }
+        int side = Math.clamp(cell - 6, 16, 26);
+        int pad = (cell - 2 - side) / 2;
+        float unit = side / 16f;
+        for (var part : preview) {
+            var pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(x + pad + part.x() * unit, y + pad + part.y() * unit);
+            pose.scale(unit * part.size() / 16f);
+            g.fakeItem(icons.get(part.key()), 0, 0);
+            pose.popMatrix();
+        }
+    }
+
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         int right = left + span;
         g.fill(left - 8, top - 5, right + 8, top + body + 4, 0xF5101823);
@@ -211,7 +239,7 @@ public final class SpeedScreen extends Screen {
             }
             if (active || frame.focus() == slot) g.outline(x, y, cell - 2, cell - 2, active ? AQUA : GOLD);
             if (SpeedClient.highlightsSlot(slot)) CardCorners.draw(g, x, y, cell - 2, cell - 2, false);
-            icon(g, tile.icon(), x + (cell - 18) / 2, y + (cell - 18) / 2);
+            cardIcon(g, tile, x, y);
             if (muted) {
                 g.fill(x + 1, y + 1, x + cell - 3, y + cell - 3, 0xA31A1422);
                 g.fill(x + cell - 14, y + 4, x + cell - 5, y + 6, 0xFFFF9292);
@@ -276,9 +304,12 @@ public final class SpeedScreen extends Screen {
         if (frame.enhanced()) guide = "右键停用或恢复此格 · " + guide;
         g.text(font, fit(guide, span), left, top + body - 35, MUTED, false);
         super.extractRenderState(g, mouseX, mouseY, partialTick);
+        if (ItemDetails.open()) return;
         if (hovered > 0) {
             String text = tiles[hovered] == null ? "已完成" : SpeedText.label(tiles[hovered]);
             var hoveredTile = tiles[hovered];
+            if (hoveredTile != null)
+                ItemDetails.hoverCard(hovered, SpeedText.label(hoveredTile), hoveredTile.needs());
             if (hoveredTile != null && hoveredTile.needs().size() == 1) {
                 var n = hoveredTile.needs().getFirst();
                 if (!n.key().startsWith("^") && !n.key().startsWith("!"))
@@ -288,6 +319,7 @@ public final class SpeedScreen extends Screen {
             g.setTooltipForNextFrame(Component.literal("#" + hovered + "  " + text), mouseX, mouseY);
         } else if (hoverNeed >= 0) {
             var need = tile.needs().get(hoverNeed);
+            ItemDetails.hoverCard(selected, SpeedText.label(tile), java.util.List.of(need));
             g.setComponentTooltipForNextFrame(font, java.util.List.of(
                     Component.literal(SpeedText.name(need.key()) + "   " + need.held() + " / " + need.wanted()),
                     Component.literal("点击锁定此项，达成后继续本格")), mouseX, mouseY);

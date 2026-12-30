@@ -1,6 +1,6 @@
 # Relay × Bingo × Infinity 游玩指南
 
-适用于 Minecraft 26.3、整合包 0.1.45 和 Gameplay 0.9.72。输入 `/guide`，用左右方向键或下方按钮翻页。单击图片放大，再点一次或按 Esc 返回。七页读完约三到五分钟。
+适用于 Minecraft 26.3、整合包 0.1.46 和 Gameplay 0.9.73。输入 `/guide`，用左右方向键或下方按钮翻页。单击图片放大，再点一次或按 Esc 返回。七页读完约三到五分钟。
 
 ![开局界面中的卡片与连线条件](images/guide-start.png)
 

@@ -1,6 +1,7 @@
 package net.jhjack.gameplay.mixin.storage;
 
 import java.util.List;
+import net.jhjack.gameplay.speedrun.client.ItemDetails;
 import net.jhjack.gameplay.speedrun.client.StorageHighlight;
 import net.jhjack.gameplay.speedrun.client.StorageTooltip;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -30,6 +31,11 @@ abstract class StorageScreenMixin implements StorageHighlight.Hover {
     @Inject(method = "extractSlot", at = @At("HEAD"))
     private void gameplay$markStorageSlot(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
         StorageHighlight.slot(graphics, ((AbstractContainerScreen<?>) (Object) this).getMenu(), slot);
+    }
+
+    @Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
+    private void gameplay$hideBehindDetails(GuiGraphicsExtractor graphics, int x, int y, CallbackInfo ci) {
+        if (ItemDetails.open()) ci.cancel();
     }
 
     // Keep the screen's own tooltip text, image, style and carried-item visibility checks.

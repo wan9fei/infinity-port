@@ -24,8 +24,13 @@ public final class RunPlanner {
     static final int SAMPLE_LIMIT = 8;
     private static final int FURNACE_PRIORITY = 700, SEARCH_PRIORITY = 1300;
     public record Target(String item, int count) {}
-    public record Goal(int slot, String title, String icon, List<Target> targets, int remaining) {
+    public record Goal(int slot, String title, String icon, List<Target> targets, int remaining,
+                       SpeedWire.Preview preview) {
         public Goal { targets = List.copyOf(targets); }
+        public Goal(int slot, String title, String icon, List<Target> targets, int remaining) {
+            this(slot, title, icon, targets, remaining, targets.size() <= 1 ? SpeedWire.Preview.ITEM
+                    : remaining == 1 ? SpeedWire.Preview.STACK : SpeedWire.Preview.GRID);
+        }
 
         /** When one component is complete, resume the remaining choices on the same tile. */
         Goal child(String item) {

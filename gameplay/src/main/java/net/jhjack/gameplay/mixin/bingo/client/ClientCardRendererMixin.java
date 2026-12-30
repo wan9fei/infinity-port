@@ -17,10 +17,13 @@ import me.jfenn.bingo.client.platform.renderer.IDrawService;
 import me.jfenn.bingo.common.map.CardTile;
 import net.jhjack.gameplay.bingo.CompositeCardLore;
 import net.jhjack.gameplay.bingo.CompositeTooltipPaginator;
+import net.jhjack.gameplay.bingo.client.BingoHoverTargets;
 import net.jhjack.gameplay.bingo.client.CompositeTooltip;
 import net.jhjack.gameplay.speedrun.client.CardCorners;
+import net.jhjack.gameplay.speedrun.client.ItemDetails;
 import net.jhjack.gameplay.speedrun.client.SpeedClient;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Vector2f;
@@ -28,6 +31,7 @@ import org.joml.Vector2ic;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -35,6 +39,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = ClientCardRenderer.class, remap = false)
 public class ClientCardRendererMixin {
     @Shadow @Final private BingoHudState state;
+    @Unique private final BingoHoverTargets infinityGameplay$hover = new BingoHoverTargets();
 
     // The first pop belongs to the optional winner banner. The second releases
     // the card transform, before tooltips. Paint here on every frame so both
@@ -44,7 +49,21 @@ public class ClientCardRendererMixin {
     private void infinityGameplay$taskTiles(IDrawService draw, ClientCard card, float x, float y, int z,
             float scale, int mouseX, int mouseY, boolean focused, boolean hovered, boolean winner,
             boolean transition, CallbackInfo ci) {
-        if (transition || winner || SpeedClient.frame().current() == null) return;
+        if (transition || state.getNow().isBefore(card.getShuffledAt()
+                .plus(ClientCardBufferRenderer.Companion.getSHUFFLE_DURATION()))) return;
+        // YAMB passes hover for its full screen and chat HUD only. Its
+        // inventory HUD still passes the real mouse position and scale.
+        if (!ItemDetails.open() && SpeedClient.frame().enhanced() && scale > 0
+                && (hovered || Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?>)) {
+            var cell = ((ClientCardRenderer) (Object) this).getItem((int) x, (int) y, scale, mouseX, mouseY);
+            if (cell != null) {
+                int column = cell.getFirst(), row = cell.getSecond();
+                var tile = card.getView().tile(column, row);
+                if (tile != null && !tile.isHidden() && !tile.isLocked())
+                    infinityGameplay$hover.publish(1 + 5 * row + column, tile);
+            }
+        }
+        if (winner || SpeedClient.frame().current() == null) return;
         var player = Minecraft.getInstance().player;
         if (player == null) return;
         boolean ownCard = false;
@@ -54,8 +73,7 @@ public class ClientCardRendererMixin {
                 break;
             }
         }
-        if (!ownCard || state.getNow().isBefore(card.getShuffledAt()
-                .plus(ClientCardBufferRenderer.Companion.getSHUFFLE_DURATION()))) return;
+        if (!ownCard) return;
         // YAMB's getItem uses (11,21) and a 20px pitch on its 122x132 card.
         var tiles = card.getTiles();
         for (int i = 0; i < Math.min(25, tiles.size()); i++) {
@@ -65,6 +83,14 @@ public class ClientCardRendererMixin {
             var icon = tile.getImage().getItem();
             CardCorners.draw(draw.getContext(), 11 + i % 5 * 20, 21 + i / 5 * 20,
                     20, 20, !tile.getTeamKeys().isEmpty(), icon != null && icon.getStack().getCount() > 1);
+        }
+    }
+
+    @Inject(method = "drawTooltip", at = @At("HEAD"), cancellable = true)
+    private void infinityGameplay$hideCoveredTooltip(CallbackInfo ci) {
+        if (ItemDetails.open()) {
+            CompositeTooltipPaginator.clearHover();
+            ci.cancel();
         }
     }
 

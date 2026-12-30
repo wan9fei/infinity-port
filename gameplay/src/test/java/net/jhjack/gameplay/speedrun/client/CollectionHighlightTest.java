@@ -19,6 +19,8 @@ class CollectionHighlightTest {
         var first = new Step(2, "breed", Action.PROGRESS, "$pair_cow", "", 1, "", true, 3, 66, 7, 51);
         var second = new Step(2, "breed", Action.PROGRESS, "!cow", "", 1, "", true, 3, 66, 7, 52);
         var pair = frame(first, false, false, second);
+        assertSame(first, CollectionHighlight.entityStep(pair, 51, 0));
+        assertSame(second, CollectionHighlight.entityStep(pair, 52, 0));
         assertSame(first, CollectionHighlight.entityStep(pair, 51));
         assertSame(second, CollectionHighlight.entityStep(pair, 52));
         assertNull(CollectionHighlight.entityStep(pair, 53));
@@ -39,6 +41,18 @@ class CollectionHighlightTest {
         assertFalse(CollectionHighlight.visible(frame(craft, false, false, drop), true));
         assertFalse(CollectionHighlight.visible(frame(craft, true, true, drop), true));
         assertFalse(CollectionHighlight.visible(Frame.EMPTY, false));
+    }
+
+    @Test void nearbyLimitIsSharedAcrossBlocksAndEntitiesAndExcludesTheBreedingPartner() {
+        var cow = new Step(2, "breed", Action.PROGRESS, "$pair_cow", "", 1, "", true, 3, 66, 7, 51);
+        var partner = new Step(2, "breed", Action.PROGRESS, "!cow", "", 1, "", true, 3, 66, 7, 52);
+        var block = new Step(6, "stick", Action.COLLECT, "oak_log", "oak_log", 1, "", true, 0, 65, 5);
+        var drop = new Step(5, "glass", Action.PICK_UP, "sand", "sand", 4, "", true, 2, 64, 3, 17);
+        var frame = frame(cow, false, true, partner, block, drop);
+        assertSame(partner, CollectionHighlight.entityStep(frame, 52, 0));
+        assertNull(CollectionHighlight.entityStep(frame, 17, 0));
+        assertNull(CollectionHighlight.entityStep(frame, 17, 1));
+        assertSame(drop, CollectionHighlight.entityStep(frame, 17, 2));
     }
 
     @Test void onlyLocatedBlockCollectionCounts() {

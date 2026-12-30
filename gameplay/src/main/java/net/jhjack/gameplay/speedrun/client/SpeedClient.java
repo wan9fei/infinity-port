@@ -25,6 +25,10 @@ import net.minecraft.resources.Identifier;
 public final class SpeedClient implements ClientModInitializer {
     private static Frame state = Frame.EMPTY;
     private static int revision;
+    private static KeyMapping details;
+    public static String detailsKey() {
+        return details == null || details.isUnbound() ? "" : details.getTranslatedKeyMessage().getString();
+    }
     private static boolean openSettings;
     private static SpeedPanel standalonePanel;
     private static net.minecraft.client.gui.Font standaloneFont;
@@ -33,6 +37,7 @@ public final class SpeedClient implements ClientModInitializer {
     public static boolean highlightsSlot(int slot) { return state.highlightsSlot(slot); }
     public static int revision() { return revision; }
     static void accept(Frame frame) {
+        if (!frame.enhanced() || frame.watching() != state.watching()) ItemDetails.reset();
         GuideSounds.changed(state, frame);
         state = frame;
         standalonePanel = null;
@@ -54,6 +59,11 @@ public final class SpeedClient implements ClientModInitializer {
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("infinity_gameplay", "speedrun"));
         var key = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.infinity_gameplay.speedrun",
                 InputConstants.UNKNOWN.getValue(), category));
+        details = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.infinity_gameplay.item_details",
+                InputConstants.UNKNOWN.getValue(), category));
+        ItemDetails.register(details);
+        ClientPlayNetworking.registerGlobalReceiver(SpeedWire.TreeReply.TYPE,
+                (packet, ctx) -> ItemDetails.receive(packet));
         ClientPlayNetworking.registerGlobalReceiver(SpeedWire.State.TYPE,
                 (packet, ctx) -> receive(ctx.client(), packet));
         ClientPlayNetworking.registerGlobalReceiver(SpeedWire.Enhanced.TYPE,
@@ -86,6 +96,7 @@ public final class SpeedClient implements ClientModInitializer {
     }
 
     private static void clear() {
+        ItemDetails.reset();
         accept(Frame.EMPTY);
         StorageHighlight.clear();
     }

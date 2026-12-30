@@ -29,10 +29,16 @@ import org.jspecify.annotations.Nullable;
 /** The current source owns the HUD indicator. Nearby sources only get outlines. */
 public final class CollectionHighlight {
     public static final int GOLD = 0xFFFFDF49;
-    private static final GizmoStyle VISIBLE = GizmoStyle.strokeAndFill(GOLD, 4.0F, 0x4AFFE255);
-    private static final GizmoStyle OCCLUDED = GizmoStyle.stroke(0xBBFFE36A, 2.5F);
-    private static final GizmoStyle NEARBY = GizmoStyle.stroke(GOLD, 2.0F);
-    private static final GizmoStyle NEARBY_OCCLUDED = GizmoStyle.stroke(0xBBFFE36A, 1.25F);
+    private record Outlines(int percent, GizmoStyle visible, GizmoStyle occluded,
+                            GizmoStyle nearby, GizmoStyle nearbyOccluded) {
+        static Outlines of(int percent) {
+            float scale = percent / 100f;
+            return new Outlines(percent, GizmoStyle.strokeAndFill(GOLD, 4f * scale, 0x4AFFE255),
+                    GizmoStyle.stroke(0xBBFFE36A, 2.5f * scale), GizmoStyle.stroke(GOLD, 2f * scale),
+                    GizmoStyle.stroke(0xBBFFE36A, 1.25f * scale));
+        }
+    }
+    private static Outlines outlines = Outlines.of(100);
     private static @Nullable Step fallbackStep;
     private static int fallbackId;
 
@@ -95,8 +101,15 @@ public final class CollectionHighlight {
         var frame = SpeedClient.frame();
         var mc = Minecraft.getInstance();
         if (!enabled(mc) || mc.level != level) return;
-        for (var step : frame.nearby()) drawBlock(level, step, NEARBY, NEARBY_OCCLUDED);
-        drawBlock(level, frame.current(), VISIBLE, OCCLUDED);
+        int width = ClientPreferences.outlineWidth();
+        if (outlines.percent() != width) outlines = Outlines.of(width);
+        int left = ClientPreferences.nearbyLimit();
+        for (var step : frame.nearby()) {
+            if (step.action() == Action.PROGRESS) continue; // Partner of the primary breeding target.
+            if (left-- <= 0) break;
+            drawBlock(level, step, outlines.nearby(), outlines.nearbyOccluded());
+        }
+        drawBlock(level, frame.current(), outlines.visible(), outlines.occluded());
     }
 
     private static void drawBlock(ClientLevel level, Step step, GizmoStyle visible, GizmoStyle occluded) {
@@ -143,10 +156,17 @@ public final class CollectionHighlight {
     }
 
     static @Nullable Step entityStep(Frame frame, int entityId) {
+        return entityStep(frame, entityId, ClientPreferences.nearbyLimit());
+    }
+
+    static @Nullable Step entityStep(Frame frame, int entityId, int limit) {
         var step = frame.current();
         if (step == null || entityId == 0) return null;
         if (id(step) == entityId && isEntity(step)) return step;
         for (var nearby : frame.nearby()) {
+            // Both render passes spend the same quota in server order. A
+            // breeding partner is part of the main task even at limit zero.
+            if (nearby.action() != Action.PROGRESS && limit-- <= 0) continue;
             if (nearby.entityId() == entityId && isEntity(nearby)) return nearby;
         }
         return null;

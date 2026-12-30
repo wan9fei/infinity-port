@@ -11,6 +11,7 @@ import net.jhjack.gameplay.relay.RelayBridge;
 import net.jhjack.gameplay.speedrun.RunItems;
 import net.jhjack.gameplay.speedrun.RunPlanner.Goal;
 import net.jhjack.gameplay.speedrun.RunPlanner.Target;
+import net.jhjack.gameplay.speedrun.SpeedWire.Preview;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import org.jspecify.annotations.Nullable;
@@ -42,8 +43,11 @@ public final class SpeedrunCard {
             if (objective == null) continue;
             int number = 1 + y * BingoCardProbe.SIZE + x;
             int remaining = 1;
+            Preview preview = Preview.ITEM;
             List<Target> targets = new ArrayList<>();
             if (objective instanceof BingoObjective.SomeOfEntry group) {
+                preview = CompositeGoalRandomizer.KIND_ONE_OF.equals(CompositeGoalRandomizer.kindOf(group.getData()))
+                        ? Preview.STACK : Preview.GRID;
                 int completed = 0;
                 for (String id : group.getSomeOfObjectives()) {
                     var child = card.getObjectives().get(id);
@@ -70,7 +74,7 @@ public final class SpeedrunCard {
             if (objective instanceof BingoObjective.SomeOfEntry && title.isBlank()) title = "复合目标";
             if (title.length() > 96) title = title.substring(0, 96);
             if (targets.isEmpty()) targets.add(new Target("^" + objective.getId(), 1));
-            goals.add(new Goal(number, title, icon, targets, remaining));
+            goals.add(new Goal(number, title, icon, targets, remaining, preview));
         }
         return new Board(card.getId(), team, List.copyOf(goals));
     }
