@@ -77,7 +77,7 @@ public final class SpeedClient implements ClientModInitializer {
             if (state.current() != null && state.current().located() && mc.player != null
                     && mc.player.tickCount % 5 == 0) revision++;
             while (key.consumeClick()) {
-                if (!state.restricted() && mc.gui.screen() == null && mc.getConnection() != null && mc.player != null)
+                if (!state.watching() && !state.restricted() && mc.gui.screen() == null && mc.getConnection() != null && mc.player != null)
                     mc.getConnection().sendCommand("speedrun");
             }
         });
@@ -93,13 +93,14 @@ public final class SpeedClient implements ClientModInitializer {
     private static void receive(Minecraft mc, SpeedWire.State packet) {
         try {
             var frame = packet.frame().restored(state);
-            if (frame.tiles() == null || frame.tiles().size() > 25 || frame.useful().size() > 512) {
+            if (frame.tiles() == null || frame.tiles().size() > 25 || frame.useful().size() > 512
+                    || frame.nearby().size() > 8 || frame.reasons().size() > 512) {
                 clear();
                 return;
             }
             accept(frame);
             if (mc.gui.screen() instanceof SpeedScreen screen) {
-                if (frame.restricted() || frame.current() == null && frame.tiles().isEmpty() && frame.disabled() == 0)
+                if (frame.watching() || frame.restricted() || frame.current() == null && frame.tiles().isEmpty() && frame.disabled() == 0)
                     mc.gui.setScreen(null);
                 else if (!frame.tiles().isEmpty()) screen.refresh(frame);
             } else if (packet.open() && !frame.tiles().isEmpty()) mc.gui.setScreen(new SpeedScreen(frame));

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.jhjack.gameplay.speedrun.RunItems;
@@ -14,17 +15,24 @@ import net.minecraft.world.item.ItemStack;
 /** The same stack can be useful in our backpack but redundant in a loot chest. */
 final class StorageTargets {
     private final Map<String, Integer> needs;
+    final String external;
     private final List<String> groups;
     private final Map<String, Integer> held = new HashMap<>();
     private final ItemStack[] inventory;
     private final ItemStack cursor;
     // Associate a chosen tool with its actual slot or outer container. Two
     // identical axes in different slots should not both be marked.
-    private final Map<ItemStack, List<ItemStack>> selected = new IdentityHashMap<>();
+    private final Map<ItemStack, List<Choice>> selected = new IdentityHashMap<>();
     private final Map<ItemStack, Mark> marks = new IdentityHashMap<>();
     private record Candidate(ItemStack root, ItemStack stack, String id, boolean loose) {}
+    private record Choice(ItemStack stack, String group) {}
 
     StorageTargets(Container bag, ItemStack carried, Map<String, Integer> needs) {
+        this(bag, carried, needs, "");
+    }
+
+    StorageTargets(Container bag, ItemStack carried, Map<String, Integer> needs, String external) {
+        this.external = external;
         this.needs = needs;
         groups = needs.keySet().stream().filter(k -> k.startsWith("$")).sorted().toList();
         var candidates = new HashMap<String, List<Candidate>>();
@@ -46,8 +54,8 @@ final class StorageTargets {
         // their paths here so drawing previews never has to scan them again.
         if (!parents.isEmpty()) for (var choices : selected.values()) {
             for (int i = 0; i < choices.size(); i++) {
-                var parent = parents.get(choices.get(i));
-                if (parent != null && !choices.contains(parent)) choices.add(parent);
+                var parent = parents.get(choices.get(i).stack);
+                if (parent != null && !chosen(choices, parent)) choices.add(new Choice(parent, ""));
             }
         }
     }
@@ -63,6 +71,11 @@ final class StorageTargets {
 
     private boolean known(ItemStack stack) {
         return groups.isEmpty() || stack.isEmpty() || selected.containsKey(stack);
+    }
+
+    private static boolean chosen(List<Choice> choices, ItemStack stack) {
+        for (var choice : choices) if (choice.stack == stack) return true;
+        return false;
     }
 
     private static boolean matches(ItemStack item, String group) {
@@ -98,10 +111,10 @@ final class StorageTargets {
         if (!group.equals("$planks") && !group.equals("$log") && !group.equals("$fuel")) {
             Candidate tool = options.stream().min(Comparator
                     .comparing((Candidate c) -> group.equals("$axe") && StoredItems.matches(c.stack, "$silk"))
-                    .thenComparing(c -> !selected.get(c.root).contains(c.stack) && !needs.containsKey(c.id))
+                    .thenComparing(c -> !chosen(selected.get(c.root), c.stack) && !needs.containsKey(c.id))
                     .thenComparing(c -> !c.loose)
                     .thenComparing(c -> c.stack.getDamageValue())).orElseThrow();
-            selected.get(tool.root).add(tool.stack);
+            selected.get(tool.root).add(new Choice(tool.stack, group));
             return;
         }
         // Choose by total per species, not by slot size. A split stack of one
@@ -117,7 +130,7 @@ final class StorageTargets {
         for (Candidate c : options) {
             int used = Math.min(amounts.get(c.id), c.stack.getCount());
             if (used <= 0) continue;
-            selected.get(c.root).add(c.stack);
+            selected.get(c.root).add(new Choice(c.stack, group));
             amounts.put(c.id, amounts.get(c.id) - used);
             if ((need -= used) <= 0) break;
         }
@@ -144,8 +157,37 @@ final class StorageTargets {
         // Bundle and shulker previews are copies. Match their full components
         // within the hovered container, not against tools in another slot.
         for (var choice : choices)
-            if (ItemStack.isSameItemSameComponents(item, choice)) return true;
+            if (ItemStack.isSameItemSameComponents(item, choice.stack)) return true;
         return false;
+    }
+
+    /** Only the hovered slot needs a full list. Keep the exact stack chosen for each tool or tag. */
+    Map<String, String> materials(ItemStack root, boolean owned) {
+        var result = new LinkedHashMap<String, String>();
+        StoredItems.each(root, item -> {
+            String id = RunItems.id(item.getItem());
+            String key = RunItems.key(item);
+            if (needed(id, owned)) addGroup(result, id, key);
+            if (!id.equals(key) && needed(key, owned)) result.put(key, key);
+            if (!owned) for (String group : groups) {
+                if (needed(group, false) && matches(item, group)) addGroup(result, group, key);
+            }
+        });
+        if (owned) for (var choice : selected.getOrDefault(root, List.of())) {
+            if (!choice.group.isEmpty()) addGroup(result, choice.group, RunItems.key(choice.stack));
+        }
+        return result;
+    }
+
+    private static void addGroup(Map<String, String> result, String group, String item) {
+        // Mixed species in one box satisfy a shared quota. Don't credit it all to the first species.
+        result.merge(group, item, (first, next) -> first.equals(next) ? first : group);
+    }
+
+    private boolean needed(String key, boolean owned) {
+        if (!owned && !external.isEmpty() && external.equals(key)) return true;
+        int amount = needs.getOrDefault(key, 0);
+        return amount > 0 && (owned || held.getOrDefault(key, 0) < amount);
     }
 
     private final class Mark {
@@ -155,14 +197,17 @@ final class StorageTargets {
         Mark(ItemStack sample) {
             this.sample = sample;
             StoredItems.each(sample, item -> {
-                if (missing) return;
-                check(RunItems.id(item.getItem()));
-                check(RunItems.key(item));
+                if (missing && useful) return;
+                String id = RunItems.id(item.getItem());
+                String key = RunItems.key(item);
+                check(id);
+                if (!key.equals(id)) check(key);
                 for (String group : groups) if (matches(item, group)) check(group);
             });
         }
 
         private void check(String key) {
+            if (!external.isEmpty() && external.equals(key)) missing = true;
             int amount = needs.getOrDefault(key, 0);
             if (amount <= 0) return;
             if (!key.startsWith("$")) useful = true;

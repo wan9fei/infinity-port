@@ -88,7 +88,7 @@ final class SharedDyes {
         return true;
     }
 
-    void resolve(Map<String, Integer> result, Consumer<Hint> accept) {
+    void resolve(Map<String, Integer> result, Consumer<Hint> accept, boolean inventoryMode) {
         dyes.forEach((key, dye) -> {
             if (!handles(key)) return;
             int total = 0, largest = 0, slots = 0;
@@ -114,6 +114,15 @@ final class SharedDyes {
             Hint next = nearest(owner, key, 1, missing, null);
             for (var rule : routes.forItem(key))
                 next = nearest(owner, rule.inputs().getFirst().options().getFirst(), rule.yield(), missing, next);
+            if (inventoryMode && next == null && dye.charged.size() == 1) {
+                String held = dye.charged.keySet().iterator().next();
+                if (view.has(held)) for (Rule rule : routes.forItem(key)) {
+                    if (rule.inputs().getFirst().options().contains(held)) {
+                        result.merge(held, Math.ceilDiv(missing, rule.yield()), Integer::sum);
+                        break;
+                    }
+                }
+            }
             if (next != null && !key.equals(next.product())) {
                 link(next.product(), slots);
                 result.merge(next.product(), next.count(), Integer::sum);

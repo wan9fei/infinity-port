@@ -24,12 +24,12 @@ final class SharedRecipes {
         final String key;
         final List<Stock> inputs = new ArrayList<>();
         final List<Root> owners = new ArrayList<>();
-        int target, spent, produced;
+        int target, spent, produced, tools;
         boolean contested, expanding, blocked, station;
         @Nullable Rule recipe;
 
         Stock(String key) { this.key = key; }
-        int need() { return Math.max(station ? 1 : 0, Math.max(target, spent)); }
+        int need() { return Math.max(Math.max(tools, station ? 1 : 0), Math.max(target, spent)); }
     }
     private static final class Group {
         final List<Stock> consumers = new ArrayList<>();
@@ -54,7 +54,24 @@ final class SharedRecipes {
 
     void goal(int slot, Target target) {
         String key = target.item();
-        if (key.startsWith("!") || key.startsWith("^") || key.startsWith("$")) return;
+        if (key.startsWith("^")) {
+            Activity activity = routes.activity(key, view);
+            if (activity == null) return;
+            // Multiple advancements can share one rod. Its ingredients still
+            // have to be paid alongside string spent on other card recipes.
+            for (Input input : activity.items()) {
+                if (!input.reusable() || input.options().size() != 1) continue;
+                String item = input.options().getFirst();
+                if (item.startsWith("$") || routes.forItem(item).isEmpty()) continue;
+                var root = stock.computeIfAbsent(key, Stock::new);
+                if (root.inputs.isEmpty()) goals.add(new Root(slot, key));
+                var tool = stock.computeIfAbsent(item, Stock::new);
+                tool.tools = Math.max(tool.tools, input.count());
+                root.inputs.add(tool);
+            }
+            return;
+        }
+        if (key.startsWith("!") || key.startsWith("$")) return;
         goals.add(new Root(slot, key));
         var node = stock.computeIfAbsent(key, Stock::new);
         node.target = Math.min(65536, node.target + target.count());
@@ -153,7 +170,24 @@ final class SharedRecipes {
         for (Input input : rule.inputs()) {
             if (input.reusable() || input.options().size() > MAX_TAG) continue;
             int n = Math.min(65536, input.count() * batches);
-            if (input.options().size() == 1) {
+            String plain = plainContainer(rule, input);
+            if (!plain.isEmpty()) {
+                // A future red bundle cannot be the prerequisite for a
+                // future blue one and vice versa. A completed colour can
+                // be dyed again, so share the largest outstanding batch.
+                for (String key : input.options()) {
+                    if (plain.equals(key)) continue;
+                    n -= view.count(key);
+                    Point point = nearest(key);
+                    if (point != null) n -= point.yield();
+                    if (n <= 0) break;
+                }
+                if (n <= 0) continue;
+                Stock base = stock.computeIfAbsent(plain, Stock::new);
+                if (!node.inputs.contains(base)) node.inputs.add(base);
+                base.spent = Math.max(base.spent, n);
+                expand(base, depth + 1);
+            } else if (input.options().size() == 1) {
                 spend(node, input.options().getFirst(), n, depth + 1);
             } else {
                 Group group = tags.computeIfAbsent(input.options(), ignored -> new Group());
@@ -303,10 +337,33 @@ final class SharedRecipes {
         return node != null && (node.owners.size() > 1 || node.contested) && !dyes.handles(node.key);
     }
 
+    // Only expose allocations that actually replaced an independent tile's
+    // estimate. Optional goals and manual focus retain their own decisions.
+    int pooledOwners(String key, int amount) {
+        var node = stock.get(key);
+        if (!prepared || budget < 0 || !shared(node) || amount != node.need()) return 0;
+        int mask = 0;
+        for (var root : node.owners) mask |= slotBit(root.slot);
+        return mask;
+    }
+
+    @Nullable Rule pooledConversion(String key, int amount) {
+        if (amount <= view.count(key) || !view.has(key) || pooledOwners(key, amount) == 0) return null;
+        Rule rule = stock.get(key).recipe;
+        if (rule == null || rule.inputs().size() != 1 || rule.inputs().getFirst().reusable()
+                || rule.inputs().getFirst().options().size() != 1) return null;
+        return rule;
+    }
+
     void prepare() {
         if (prepared || goals.isEmpty() || goals.size() > LIMIT) return;
         prepared = true;
-        for (Root root : goals) expand(stock.get(root.key), 0);
+        for (Root root : goals) {
+            Stock node = stock.get(root.key);
+            if (root.key.startsWith("^")) {
+                for (Stock tool : node.inputs) expand(tool, 0);
+            } else expand(node, 0);
+        }
         while (!tags.isEmpty() && --budget >= 0) {
             // Narrow groups (e.g. oak logs) have fewer substitutes than
             // arbitrary wood. Finish them before spending flexible materials.

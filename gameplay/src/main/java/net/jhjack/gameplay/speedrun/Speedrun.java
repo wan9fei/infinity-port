@@ -43,6 +43,8 @@ public final class Speedrun {
     private Speedrun() {}
     private static final long BUDGET = 1_500_000;
     private static final Map<UUID, Session> ACTIVE = new HashMap<>();
+    private record Mirror(ServerPlayer watcher, ServerPlayer runner, Frame frame) {}
+    private static final Map<UUID, Mirror> WATCHING = new HashMap<>();
     private static final Map<String, Focus> FOCUS = new HashMap<>();
     private static final Map<String, Integer> DISABLED = new HashMap<>();
     private static SpeedrunOptions options = new SpeedrunOptions(false, false);
@@ -61,7 +63,7 @@ public final class Speedrun {
     private static long elapsed, processed, maxCost, completed, visited;
     private static boolean ready, hasBingo;
 
-    private record Focus(int slot, @Nullable Step action, String child) {
+    record Focus(int slot, @Nullable Step action, String child) {
         static final Focus AUTO = new Focus(0, null, "");
         Goal restrict(Goal goal) { return goal.slot() == slot ? goal.child(child) : goal; }
         boolean matches(Step step) {
@@ -77,6 +79,7 @@ public final class Speedrun {
             UPGRADE_CONNECTIONS.remove(handler);
             CRAFT_FIRST.remove(handler);
             PARTIAL_CRAFT.remove(handler);
+            WATCHING.values().removeIf(mirror -> mirror.watcher.connection == handler);
         });
         PlacedBlocks.register();
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
@@ -137,7 +140,9 @@ public final class Speedrun {
 
     private static void reset(MinecraftServer server, boolean forgetFocus) {
         for (var p : server.getPlayerList().getPlayers())
-            if (ACTIVE.containsKey(p.getUUID())) SpeedWire.send(p, Frame.EMPTY, false);
+            if (ACTIVE.containsKey(p.getUUID()) || WATCHING.containsKey(p.getUUID()))
+                SpeedWire.send(p, Frame.EMPTY, false);
+        WATCHING.clear();
         ACTIVE.clear();
         recipes = null;
         drops = null;
@@ -157,7 +162,9 @@ public final class Speedrun {
         if (!currentOptions.equals(options)) {
             // A settings change must not keep an old menu or any stale positioning data alive.
             for (var p : server.getPlayerList().getPlayers())
-                if (ACTIVE.containsKey(p.getUUID())) SpeedWire.send(p, Frame.EMPTY, false);
+                if (ACTIVE.containsKey(p.getUUID()) || WATCHING.containsKey(p.getUUID()))
+                    SpeedWire.send(p, Frame.EMPTY, false);
+            WATCHING.clear();
             ACTIVE.clear();
             options = currentOptions;
             if (options.restricted()) FOCUS.clear();
@@ -167,7 +174,7 @@ public final class Speedrun {
         long start = System.nanoTime();
         try {
             var players = server.getPlayerList().getPlayers();
-            if (players.isEmpty()) { ACTIVE.clear(); return; }
+            if (players.isEmpty()) { ACTIVE.clear(); WATCHING.clear(); return; }
             if (loading == null) loading = HarvestIndex.read(server.getResourceManager());
             if (recipes == null || !recipes.current()) {
                 recipes = new RecipeRoutes(server);
@@ -191,6 +198,7 @@ public final class Speedrun {
                     if (ACTIVE.remove(id) != null) SpeedWire.send(player, Frame.EMPTY, false);
                     continue;
                 }
+                if (WATCHING.remove(id) != null) SpeedWire.send(player, Frame.EMPTY, false);
                 if (session == null || session.runner != player || tick >= session.check || session.level != player.level()) {
                     Board board = SpeedrunCard.read(player);
                     if (board == null || board.goals().isEmpty()) {
@@ -212,6 +220,7 @@ public final class Speedrun {
                 session.work(player, tick, start + BUDGET);
                 if (System.nanoTime() >= start + BUDGET) break;
             }
+            if (tick % 4 == 0) mirror(players);
         } catch (RuntimeException | LinkageError failure) {
             GameplayMod.LOGGER.warn("[speedrun] 暂停提示并重试，保留正常 Bingo 计分", failure);
             reset(server, false);
@@ -226,6 +235,39 @@ public final class Speedrun {
         }
     }
 
+    // Read-only. No second planner or menu, no cross-team or cross-level observations.
+    private static void mirror(List<ServerPlayer> players) {
+        if (ACTIVE.isEmpty() && WATCHING.isEmpty()) return;
+        for (var watcher : players) {
+            var id = watcher.getUUID();
+            var prior = WATCHING.get(id);
+            var runner = watcher.isSpectator() && !options.soloOnly() ? RelayView.runner(watcher) : null;
+            var session = runner == null ? null : ACTIVE.get(runner.getUUID());
+            if (session == null || session.runner != runner || !runner.isAlive() || runner.isSpectator()
+                    || watcher.level() != runner.level() || session.level != runner.level()
+                    || !TeamAdvancementSync.canEarnTask(runner) || session.display == Frame.EMPTY) {
+                if (WATCHING.remove(id) != null) SpeedWire.send(watcher, Frame.EMPTY, false);
+                continue;
+            }
+            if (ACTIVE.containsKey(id)) continue;
+            var view = session.display.spectator();
+            boolean same = prior != null && prior.watcher == watcher && prior.runner == runner;
+            var before = same ? prior.frame : Frame.EMPTY;
+            boolean reuse = same && before.useful().equals(view.useful()) && before.reasons().equals(view.reasons());
+            if (reuse && sameSummary(view, before)) continue;
+            if (SpeedWire.send(watcher, view.summary(reuse), false))
+                WATCHING.put(id, new Mirror(watcher, runner, view));
+        }
+    }
+
+    static boolean sameSummary(Frame a, Frame b) {
+        return java.util.Objects.equals(a.current(), b.current()) && a.focus() == b.focus()
+                && a.title().equals(b.title()) && a.disabled() == b.disabled()
+                && a.completed() == b.completed() && a.restricted() == b.restricted()
+                && a.relatedSlots() == b.relatedSlots() && a.icon().equals(b.icon())
+                && a.watching() == b.watching() && a.nearby().equals(b.nearby());
+    }
+
     private static final class Session {
         private Board board;
         private final ServerPlayer runner;
@@ -238,6 +280,8 @@ public final class Speedrun {
         private RunItems.Bag carried;
         private RunPlanner.View scene;
         private Map<net.minecraft.core.BlockPos, Integer> entityIds = Map.of();
+        private BreedingPairs breedingPairs;
+        private InventoryGuide inventory;
         private RunPlanner planner;
         private Hint upgrade;
         private Map<String, Integer> useful = Map.of();
@@ -293,6 +337,14 @@ public final class Speedrun {
                 scene = scan.finish(player, bag,
                         board.goals().stream().anyMatch(g -> g.targets().stream().anyMatch(t -> t.item().contains("/structure/"))), survey);
                 entityIds = scan.entityIds;
+                breedingPairs = scan.breedingPairs;
+                if (!options.restricted()) {
+                    var key = new InventoryGuide.Key(board.goals(), bag, scan.boxContents, disabled(),
+                            FOCUS.getOrDefault(board.team(), Focus.AUTO), collectFirst(player), fullCraft(player),
+                            prefersUpgrades(player));
+                    if (inventory == null || !inventory.matches(recipes.book(), key))
+                        inventory = new InventoryGuide(recipes.book(), key);
+                }
                 scan = null;
                 planner = new RunPlanner(recipes.book(), scene, collectFirst(player), fullCraft(player));
                 remaining = board.goals().iterator();
@@ -315,6 +367,7 @@ public final class Speedrun {
                 }
             }
             if (remaining.hasNext() || System.nanoTime() >= deadline) return;
+            if (inventory != null && !inventory.work(deadline)) return;
             remaining = null;
             var fresh = RunItems.inspect(player);
             if (!fresh.all().equals(bag) || !fresh.loose().equals(carried.loose())) { forget(); return; }
@@ -415,15 +468,29 @@ public final class Speedrun {
             }
             Step top = best == null ? null : asStep(best);
             String label = owner != null ? owner.title() : best != null && upgrade != null ? "装备升级" : "";
-            boolean sameItems = display != Frame.EMPTY && display.useful().equals(marked);
+            var nearby = new ArrayList<Step>(4);
+            if (!options.restricted() && best != null) {
+                var partner = breedingPairs == null ? null : breedingPairs.partner(best);
+                if (partner != null && entityIds.containsKey(partner.pos())) nearby.add(asStep(partner));
+                for (var secondary : AlongTheWay.select(scene, best, actions, marked)) {
+                    if ((secondary.action() == Routes.Action.PICK_UP || secondary.subject().startsWith("!"))
+                            && !entityIds.containsKey(secondary.pos())) continue;
+                    nearby.add(asStep(secondary));
+                }
+            }
+            Map<String, List<SpeedWire.Reason>> reasons = Map.of();
+            if (inventory != null && !options.restricted()) {
+                marked = inventory.apply(marked);
+                reasons = inventory.details();
+            }
+            boolean sameItems = display != Frame.EMPTY && display.useful().equals(marked)
+                    && display.reasons().equals(reasons);
             int related = best == null || best.slot() <= 0 || options.restricted() ? 0
                     : planner.relatedSlots(best, actions);
             var next = new Frame(++revision, focus.slot(), top, label, List.copyOf(rows), marked, disabled(),
-                    options.restricted(), 25 - board.goals().size(), false, 2, related, owner == null ? "" : owner.icon());
-            boolean changed = !java.util.Objects.equals(top, display.current()) || focus.slot() != display.focus()
-                    || !label.equals(display.title()) || !sameItems || display.disabled() != next.disabled()
-                    || display.completed() != next.completed() || display.restricted() != next.restricted()
-                    || display.relatedSlots() != next.relatedSlots() || !display.icon().equals(next.icon());
+                    options.restricted(), 25 - board.goals().size(), false, 3, related, owner == null ? "" : owner.icon(),
+                    reasons, nearby, false);
+            boolean changed = !sameItems || !sameSummary(next, display);
             display = next;
             if (openSoon) open(player);
             else if (menu != Frame.EMPTY && level.getServer().getTickCount() >= menuTick
@@ -489,7 +556,7 @@ public final class Speedrun {
             }
             // An explicit recipe changes the supplies even when the goal is
             // unchanged. Do not pair its new HUD step with the previous list.
-            if (option != -1 || before.action() != null || !before.child().isEmpty()) forget();
+            if (option != -1 || before.action() != null || !before.child().isEmpty() || before.slot() != slot) forget();
             else if (planner != null && remaining == null && !actions.isEmpty()) update(player);
             refresh = 0;
             return true;

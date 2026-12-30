@@ -1,12 +1,46 @@
 package net.jhjack.gameplay.speedrun.client;
 
+import java.util.List;
+import java.util.Map;
 import net.jhjack.gameplay.speedrun.Routes.Action;
+import net.jhjack.gameplay.speedrun.SpeedWire.Frame;
 import net.jhjack.gameplay.speedrun.SpeedWire.Step;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CollectionHighlightTest {
+    private static Frame frame(Step current, boolean restricted, boolean watching, Step... nearby) {
+        return new Frame(1, 0, current, "", List.of(), Map.of(), 0, restricted, 0,
+                false, 2, 0, "", Map.of(), List.of(nearby), watching);
+    }
+
+    @Test void aBreedingPairSharingOneBlockStillHasTwoDistinctOutlines() {
+        var first = new Step(2, "breed", Action.PROGRESS, "$pair_cow", "", 1, "", true, 3, 66, 7, 51);
+        var second = new Step(2, "breed", Action.PROGRESS, "!cow", "", 1, "", true, 3, 66, 7, 52);
+        var pair = frame(first, false, false, second);
+        assertSame(first, CollectionHighlight.entityStep(pair, 51));
+        assertSame(second, CollectionHighlight.entityStep(pair, 52));
+        assertNull(CollectionHighlight.entityStep(pair, 53));
+        assertFalse(CollectionHighlight.isBlock(first));
+        assertFalse(CollectionHighlight.isEntity(
+                new Step(2, "breed", Action.PROGRESS, "$pair_cow", "", 1, "", false, 0, 0, 0)));
+    }
+
+    @Test void relayWatchersSeeNearbyDropsAndBlocksOnlyWhenUnrestricted() {
+        var craft = new Step(3, "bread", Action.CRAFT, "crafting_table", "bread", 1, "", false, 0, 0, 0);
+        var drop = new Step(5, "glass", Action.PICK_UP, "sand", "sand", 4, "", true, 2, 64, 3, 17);
+        var block = new Step(6, "stick", Action.COLLECT, "oak_log", "oak_log", 1, "", true, 0, 65, 5);
+        var watching = frame(craft, false, true, block, drop);
+        assertTrue(CollectionHighlight.visible(watching, true));
+        assertTrue(CollectionHighlight.isBlock(block));
+        assertSame(drop, CollectionHighlight.entityStep(watching, 17));
+        assertNull(CollectionHighlight.entityStep(watching, 0));
+        assertFalse(CollectionHighlight.visible(frame(craft, false, false, drop), true));
+        assertFalse(CollectionHighlight.visible(frame(craft, true, true, drop), true));
+        assertFalse(CollectionHighlight.visible(Frame.EMPTY, false));
+    }
+
     @Test void onlyLocatedBlockCollectionCounts() {
         assertFalse(CollectionHighlight.isCollection(null));
         for (var action : Action.values()) {

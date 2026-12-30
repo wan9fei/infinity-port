@@ -97,6 +97,7 @@ public final class SpeedText {
     static String label(Tile tile) { return tile.title().isBlank() ? name(tile.icon()) : tile.title(); }
 
     public static String heading(Frame frame) {
+        if (frame.watching()) return "速通 · 接力者";
         return frame.focus() == 0 ? "速通 · 自动" : "速通 · 锁定";
     }
 

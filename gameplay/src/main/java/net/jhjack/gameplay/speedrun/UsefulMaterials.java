@@ -32,6 +32,7 @@ final class UsefulMaterials {
     private final Set<String> traced = new HashSet<>();
     private final Map<String, Integer> tile = new LinkedHashMap<>();
     private final Map<String, Integer> direct = new LinkedHashMap<>();
+    private final Map<String, Integer> dyeContainers = new LinkedHashMap<>();
     private final Map<String, Integer> supplies = new LinkedHashMap<>();
     private final Map<Rule, Integer> demand = new IdentityHashMap<>();
     private final Map<List<String>, Integer> alternatives = new LinkedHashMap<>();
@@ -39,6 +40,7 @@ final class UsefulMaterials {
     private boolean needsFuel;
     private boolean silkRequired;
     private boolean brewingFuel;
+    boolean inventoryMode;
     // Several targets can share one enchanted pick. Remember the products
     // charged to its book across tiles, but not across inventory snapshots.
     private final Set<String> silkProducts = new HashSet<>();
@@ -65,6 +67,10 @@ final class UsefulMaterials {
 
     void requireSilk() { silkRequired = true; }
 
+    void recordRecipes(Map<String, Rule> selected) {
+        choices.forEach((key, choice) -> selected.put(key, choice.rule));
+    }
+
     // One plant and one application at a time. Keep the first seed,
     // but don't add it again to the recipe's total potato requirement.
     void keep(String key) {
@@ -76,6 +82,15 @@ final class UsefulMaterials {
     void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local) {
         int score = (ready ? 256 : 0) + (material ? 128 : 0) + (local ? 64 : 0)
                 + (view.station(rule.station()) ? 16 : 0) - rule.penalty();
+        // A player carrying poppies already owns part of a pink dye recipe.
+        // Credit one direct conversion, even when the other colour is missing.
+        if (inventoryMode && !ready && !material && rule.result().endsWith("_dye")) {
+            for (var input : rule.inputs()) {
+                if (input.options().size() != 1 || !input.options().getFirst().endsWith("_dye")) continue;
+                if (!IngredientChoice.conversions(routes, view, input.options(), Map.of(), input.count()).isEmpty())
+                    score += 40;
+            }
+        }
         if (!ready && rule.action() == Action.BREW && rule.inputs().size() >= 2) {
             // A single blaze powder reserved for fuel cannot also be the
             // reagent. Keep a matching potion ahead of starting a new base.
@@ -199,6 +214,7 @@ final class UsefulMaterials {
 
     Map<String, Integer> totals(java.util.function.Consumer<Hint> supplement) {
         var result = new LinkedHashMap<>(direct);
+        dyeContainers.forEach((key, n) -> add(result, key, n, true));
         supplies.forEach((key, n) -> add(result, key, n, reusable.contains(key)));
         // Share one stand charge, separately from powder spent as reagent.
         if (brewingFuel) add(result, "blaze_powder", 1, false);
@@ -212,7 +228,7 @@ final class UsefulMaterials {
             int total = Math.max(0, result.getOrDefault(key, 0) - view.count(key));
             if (total > entry.getValue()) allocateShared(result, pending, key, total, entry.getValue());
         }
-        dyes.resolve(result, supplement);
+        dyes.resolve(result, supplement, inventoryMode);
         // If an alternative is itself a named demand (oak planks for
         // doors), reserve its ingredients before the flexible planks slot.
         // The relative sizes of the two tags do not imply dependency order.
@@ -327,7 +343,10 @@ final class UsefulMaterials {
         dyes.trace(rule, batches);
         String variant = preparedVariants.get(rule);
         for (Input in : rule.inputs()) {
-            if (rule.action() == Action.BREW && in.reusable() && in.options().contains("blaze_powder")) {
+            String plain = plainContainer(rule, in);
+            if (!plain.isEmpty()) {
+                container(plain, in, batches, depth);
+            } else if (rule.action() == Action.BREW && in.reusable() && in.options().contains("blaze_powder")) {
                 brewingFuel = true;
             } else if (in == rule.inputs().getFirst() && MudSoil.applies(rule)) {
                 // Keep the chosen allocation after the last gravel pickup,
@@ -347,6 +366,23 @@ final class UsefulMaterials {
             } else input(in, batches, depth);
         }
         path.remove(key);
+    }
+
+    // After a colour scores, the very same container can be dyed again.
+    // Merge per-colour quotas by maximum, while paying each dye separately.
+    private void container(String plain, Input input, int batches, int depth) {
+        int left = input.count() * batches;
+        for (String key : IngredientChoice.ordered(input.options(), view, Map.of())) {
+            int used = Math.min(left, view.count(key));
+            add(dyeContainers, key, used, true);
+            if ((left -= used) == 0) return;
+        }
+        Choice base = choices.get(plain);
+        boolean ready = base != null && view.station(base.rule.station()) && stocked(view, base.rule, left);
+        for (String key : input.options()) {
+            if (!ready || key.equals(plain)) add(dyeContainers, key, view.count(key) + left, true);
+        }
+        trace(plain, view.count(plain) + left, depth + 1);
     }
 
     private void input(Input input, int batches, int depth) {

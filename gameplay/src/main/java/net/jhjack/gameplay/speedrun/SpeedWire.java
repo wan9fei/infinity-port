@@ -40,19 +40,32 @@ public final class SpeedWire {
         }
     }
     public record Need(String key, int wanted, int held) {}
+    /** One card's ingredient requirement. The path runs from the stack towards its objective. */
+    public record Reason(int slot, String title, String icon, int count, List<String> path) {
+        public Reason { path = List.copyOf(path); }
+    }
     public record Tile(int slot, String title, String icon, int remaining, List<Step> steps, List<Need> needs) {}
     public record Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
                         Map<String, Integer> useful, int disabled, boolean restricted, int completed,
-                        boolean reuseUseful, int version, int relatedSlots, String icon) {
+                        boolean reuseUseful, int version, int relatedSlots, String icon,
+                        Map<String, List<Reason>> reasons, List<Step> nearby, boolean watching) {
         private static final int ALL_SLOTS = (1 << 25) - 1;
         public Frame {
             useful = useful == null || restricted ? Map.of() : Map.copyOf(useful);
+            reasons = reasons == null || restricted ? Map.of() : Map.copyOf(reasons);
+            nearby = nearby == null || restricted || current == null ? List.of() : List.copyOf(nearby);
             if (restricted) { tiles = List.of(); disabled = 0; }
             icon = icon == null || current == null || restricted ? "" : icon;
             // Old summaries only identify the owner. Never inherit the previous
             // hint's associations when the inventory itself can be reused.
             relatedSlots = restricted || current == null || current.slot() < 1 || current.slot() > 25
                     ? 0 : (relatedSlots | 1 << (current.slot() - 1)) & ALL_SLOTS & ~disabled;
+        }
+        public Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
+                     Map<String, Integer> useful, int disabled, boolean restricted, int completed,
+                     boolean reuseUseful, int version, int relatedSlots, String icon) {
+            this(revision, focus, current, title, tiles, useful, disabled, restricted, completed,
+                    reuseUseful, version, relatedSlots, icon, Map.of(), List.of(), false);
         }
         public Frame(int revision, int focus, @Nullable Step current, String title, List<Tile> tiles,
                      Map<String, Integer> useful, int disabled, boolean restricted, int completed,
@@ -70,13 +83,27 @@ public final class SpeedWire {
             return slot > 0 && slot <= 25 && (relatedSlots & (1 << (slot - 1))) != 0;
         }
 
+        // Outside stock can fill a live shortage without making a carried
+        // alternative blink as the runner crosses a block-scan boundary.
+        public String externalRequest() {
+            if (restricted || current == null || !current.located()) return "";
+            return switch (current.action()) {
+                case MINE, COLLECT, TAKE, PICK_UP -> current.product();
+                default -> "";
+            };
+        }
+
         Frame summary(boolean reuse) {
             return new Frame(revision, focus, current, title, List.of(), reuse ? Map.of() : useful, disabled,
-                    restricted, completed, reuse, version, relatedSlots, icon);
+                    restricted, completed, reuse, version, relatedSlots, icon, reuse ? Map.of() : reasons, nearby, watching);
+        }
+        Frame spectator() {
+            return new Frame(revision, focus, current, title, List.of(), useful, disabled,
+                    restricted, completed, false, version, relatedSlots, icon, reasons, nearby, true);
         }
         public Frame restored(Frame previous) {
             return !reuseUseful ? this : new Frame(revision, focus, current, title, tiles, previous.useful,
-                    disabled, restricted, completed, false, version, relatedSlots, icon);
+                    disabled, restricted, completed, false, version, relatedSlots, icon, previous.reasons, nearby, watching);
         }
         Frame legacy() {
             // The 0.1.25 client highlights any located block and has no restricted-mode switch.
@@ -157,12 +184,32 @@ public final class SpeedWire {
 
     private static Identifier id(String name) { return Identifier.fromNamespaceAndPath(GameplayMod.MOD_ID, name); }
 
+    static List<String> payloads(Frame frame) {
+        String json = GSON.toJson(frame);
+        if (json.length() <= 119000) return List.of(json);
+        if (frame.reasons.isEmpty()) return List.of();
+        // Large composite boards can fit the menu and the Shift explanations
+        // separately. Deliver the latter first, then reuse them in the menu.
+        var inventory = GSON.toJson(frame.summary(false));
+        boolean separate = inventory.length() <= 119000;
+        var menu = new Frame(frame.revision, frame.focus, frame.current, frame.title, frame.tiles,
+                separate ? Map.of() : frame.useful, frame.disabled, frame.restricted, frame.completed,
+                separate, frame.version, frame.relatedSlots, frame.icon, Map.of(), frame.nearby, frame.watching);
+        json = GSON.toJson(menu);
+        if (json.length() > 119000) return List.of();
+        // Never lose the task itself if the explanations alone exceed the limit.
+        return separate ? List.of(inventory, json) : List.of(json);
+    }
+
     static boolean send(ServerPlayer player, Frame frame, boolean open) {
         boolean enhanced = ServerPlayNetworking.canSend(player, Enhanced.TYPE);
         if (!enhanced && !ServerPlayNetworking.canSend(player, State.TYPE)) return false;
-        String json = GSON.toJson(enhanced ? frame : frame.legacy());
-        if (json.length() > 119000) return false;
-        ServerPlayNetworking.send(player, enhanced ? new Enhanced(open, json) : new State(open, json));
-        return true;
+        var packets = payloads(enhanced ? frame : frame.legacy());
+        for (int i = 0; i < packets.size(); i++) {
+            boolean show = open && i == packets.size() - 1;
+            String json = packets.get(i);
+            ServerPlayNetworking.send(player, enhanced ? new Enhanced(show, json) : new State(show, json));
+        }
+        return !packets.isEmpty();
     }
 }

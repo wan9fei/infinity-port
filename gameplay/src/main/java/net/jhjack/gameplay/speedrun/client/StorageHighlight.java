@@ -1,5 +1,6 @@
 package net.jhjack.gameplay.speedrun.client;
 
+import net.jhjack.gameplay.speedrun.SpeedWire.Frame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
@@ -25,26 +26,34 @@ public final class StorageHighlight {
 
     public static void clear() { active = null; }
 
+    static boolean visible(Frame frame, boolean spectator) {
+        return !frame.restricted() && !frame.useful().isEmpty() && (!spectator || frame.watching());
+    }
+
     public static void tick(Minecraft mc) {
         var frame = SpeedClient.frame();
-        if (frame.current() == null || frame.restricted() || frame.useful() == null || frame.useful().isEmpty()
-                || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator()) {
+        if (mc.player == null || !mc.player.isAlive() || !visible(frame, mc.player.isSpectator())) {
             clear();
             return;
         }
         var bag = mc.player.getInventory();
         var carried = mc.player.containerMenu.getCarried();
-        if (active == null || !active.current(bag, carried, frame.useful()))
-            active = new StorageTargets(bag, carried, frame.useful());
+        String external = frame.externalRequest();
+        if (active == null || !active.external.equals(external) || !active.current(bag, carried, frame.useful()))
+            active = new StorageTargets(bag, carried, frame.useful(), external);
+    }
+
+    static @Nullable StorageTargets targets(AbstractContainerMenu menu, Slot slot) {
+        if (active == null || slot.isFake()) return null;
+        // Skip recipe displays, creative item catalogs, trade offers and output ghosts.
+        return slot.container instanceof Inventory || menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu
+                || menu instanceof HopperMenu || menu instanceof DispenserMenu || menu instanceof AbstractMountInventoryMenu
+                ? active : null;
     }
 
     public static void slot(GuiGraphicsExtractor graphics, AbstractContainerMenu menu, Slot slot) {
-        if (active == null || slot.isFake()) return;
-        boolean owned = slot.container instanceof Inventory;
-        // Skip recipe displays, creative item catalogs, trade offers and output ghosts.
-        if (owned || menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu
-                || menu instanceof HopperMenu || menu instanceof DispenserMenu || menu instanceof AbstractMountInventoryMenu)
-            draw(graphics, slot.getItem(), slot.x, slot.y, owned);
+        if (targets(menu, slot) != null)
+            draw(graphics, slot.getItem(), slot.x, slot.y, slot.container instanceof Inventory);
     }
 
     public static void preview(GuiGraphicsExtractor graphics, ItemStack stack, int x, int y) {
@@ -61,7 +70,7 @@ public final class StorageHighlight {
     }
 
     private static void draw(GuiGraphicsExtractor graphics, ItemStack item, int x, int y, boolean owned, ItemStack outer) {
-        if (active == null || SpeedClient.frame().current() == null || SpeedClient.frame().restricted()) return;
+        if (active == null || SpeedClient.frame().restricted() || SpeedClient.frame().useful().isEmpty()) return;
         if (active.highlights(item, owned, outer)) graphics.fill(x, y, x + 16, y + 16, 0xBBFFDB36);
     }
 }

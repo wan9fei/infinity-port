@@ -11,8 +11,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -83,6 +85,19 @@ public final class RelayBridge {
     public static boolean isActiveBingoRunner(net.minecraft.server.level.ServerPlayer player) {
         RelayRuntime team = RelayGame.get().runtimeOf(player);
         return team != null && team.phase() == RelayRuntime.Phase.RUNNING && team.isRunner(player);
+    }
+
+    /** Resolve the actual turn owner. RelayRuntime.currentRunner() can fall through to another online member. */
+    public static @Nullable ServerPlayer bingoRunnerFor(ServerPlayer member) {
+        RelayGame game = RelayGame.get();
+        if (game == null || !game.isBingo() || game.server() != member.level().getServer()) return null;
+        RelayRuntime team = game.runtimeOf(member);
+        if (team == null || team.phase() != RelayRuntime.Phase.RUNNING
+                || Boolean.TRUE.equals(dimensionWaiting(team))) return null;
+        UUID id = team.currentRunnerId();
+        if (id == null || id.equals(member.getUUID())) return null;
+        ServerPlayer runner = game.server().getPlayerList().getPlayer(id);
+        return runner != null && game.runtimeOf(runner) == team ? runner : null;
     }
 
     /** 本轮剩余秒数（relay 自己的计时）。 */

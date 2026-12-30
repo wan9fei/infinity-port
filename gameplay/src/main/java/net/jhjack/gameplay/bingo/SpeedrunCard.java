@@ -23,7 +23,8 @@ public final class SpeedrunCard {
     public static @Nullable Board read(ServerPlayer runner) {
         if (runner.isSpectator() || !runner.isAlive()) return null;
         var api = BingoApi.getINSTANCE();
-        if (api == null || api.getGame() == null || api.getGame().getState() != GameState.PLAYING) return null;
+        // YAMB restores a new GameState instance when resuming a saved game.
+        if (api == null || api.getGame() == null || !GameState.PLAYING.equals(api.getGame().getState())) return null;
         if (RelayBridge.isAvailable() && RelayBridge.isRunning() && (!RelayBridge.isBingo()
                 || !RelayBridge.isActiveBingoRunner(runner))) return null;
         if (!(api.getCards().getActiveCard() instanceof BingoCard card) || card.getOptions().isHiddenItemsMode())

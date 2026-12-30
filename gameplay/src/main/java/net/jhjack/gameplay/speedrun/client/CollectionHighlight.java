@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.jhjack.gameplay.GameplayMod;
 import net.jhjack.gameplay.speedrun.Routes.Action;
 import net.jhjack.gameplay.speedrun.RunItems;
+import net.jhjack.gameplay.speedrun.SpeedWire.Frame;
 import net.jhjack.gameplay.speedrun.SpeedWire.Step;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -22,13 +23,16 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Highlight only the source selected by the server for the current HUD step. */
+/** The current source owns the HUD indicator. Nearby sources only get outlines. */
 public final class CollectionHighlight {
     public static final int GOLD = 0xFFFFDF49;
     private static final GizmoStyle VISIBLE = GizmoStyle.strokeAndFill(GOLD, 4.0F, 0x4AFFE255);
     private static final GizmoStyle OCCLUDED = GizmoStyle.stroke(0xBBFFE36A, 2.5F);
+    private static final GizmoStyle NEARBY = GizmoStyle.stroke(GOLD, 2.0F);
+    private static final GizmoStyle NEARBY_OCCLUDED = GizmoStyle.stroke(0xBBFFE36A, 1.25F);
     private static @Nullable Step fallbackStep;
     private static int fallbackId;
 
@@ -56,15 +60,20 @@ public final class CollectionHighlight {
 
     static boolean isEntity(Step step) {
         if (!step.located()) return false;
+        if (step.action() == Action.PROGRESS && step.subject().startsWith("$pair_")) return true;
         return step.action() == Action.PICK_UP || step.subject().startsWith("!") && switch (step.action()) {
             case KILL, HUNT, SHEAR, FILL, PROGRESS -> true;
             default -> false;
         };
     }
 
+    static boolean visible(Frame frame, boolean spectator) {
+        return !frame.restricted() && frame.current() != null && (!spectator || frame.watching());
+    }
+
     private static boolean enabled(Minecraft mc) {
-        return !SpeedClient.frame().restricted() && mc.level != null && !mc.gui.hud.isHidden()
-                && mc.player != null && mc.player.isAlive() && !mc.player.isSpectator();
+        return mc.level != null && !mc.gui.hud.isHidden() && mc.player != null && mc.player.isAlive()
+                && visible(SpeedClient.frame(), mc.player.isSpectator());
     }
 
     static @Nullable AABB blockBox(ClientLevel level, Step step) {
@@ -83,14 +92,19 @@ public final class CollectionHighlight {
     }
 
     private static void draw(ClientLevel level) {
-        var step = SpeedClient.frame().current();
-        if (step == null || !isBlock(step)) return;
+        var frame = SpeedClient.frame();
         var mc = Minecraft.getInstance();
         if (!enabled(mc) || mc.level != level) return;
+        for (var step : frame.nearby()) drawBlock(level, step, NEARBY, NEARBY_OCCLUDED);
+        drawBlock(level, frame.current(), VISIBLE, OCCLUDED);
+    }
+
+    private static void drawBlock(ClientLevel level, Step step, GizmoStyle visible, GizmoStyle occluded) {
+        if (!isBlock(step)) return;
         var box = blockBox(level, step);
         if (box != null) {
-            Gizmos.cuboid(box, VISIBLE);
-            Gizmos.cuboid(box, OCCLUDED).setAlwaysOnTop();
+            Gizmos.cuboid(box, visible);
+            Gizmos.cuboid(box, occluded).setAlwaysOnTop();
         }
     }
 
@@ -99,8 +113,10 @@ public final class CollectionHighlight {
         if (step.action() == Action.PICK_UP)
             return entity instanceof ItemEntity drop && !drop.getItem().isEmpty()
                     && step.subject().equals(RunItems.key(drop.getItem()));
-        return entity instanceof LivingEntity
-                && step.subject().equals("!" + RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())));
+        if (!(entity instanceof LivingEntity mob)) return false;
+        String type = RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+        if (step.subject().startsWith("$pair_")) return !mob.isBaby() && step.subject().equals("$pair_" + type);
+        return step.subject().equals("!" + type);
     }
 
     // Older servers only send a block position. Search a small area once per tick, never
@@ -126,27 +142,40 @@ public final class CollectionHighlight {
         return step.entityId() != 0 ? step.entityId() : step == fallbackStep ? fallbackId : 0;
     }
 
+    static @Nullable Step entityStep(Frame frame, int entityId) {
+        var step = frame.current();
+        if (step == null || entityId == 0) return null;
+        if (id(step) == entityId && isEntity(step)) return step;
+        for (var nearby : frame.nearby()) {
+            if (nearby.entityId() == entityId && isEntity(nearby)) return nearby;
+        }
+        return null;
+    }
+
     /** Only changes an extracted render state, never entity flags or a scoreboard team. */
     public static boolean glow(Entity entity) {
-        var step = SpeedClient.frame().current();
-        if (step == null || entity.getId() != id(step) || !isEntity(step)) return false;
+        var step = entityStep(SpeedClient.frame(), entity.getId());
+        if (step == null) return false;
         var mc = Minecraft.getInstance();
         return enabled(mc) && mc.level == entity.level() && matches(step, entity);
     }
 
-    private static void indicator(GuiGraphicsExtractor graphics, DeltaTracker ticks) {
-        var step = SpeedClient.frame().current();
-        var mc = Minecraft.getInstance();
-        if (step == null || !enabled(mc) || mc.gui.screen() != null) return;
+    static @Nullable Vec3 position(ClientLevel level, Step step, float partialTick) {
         if (isBlock(step)) {
-            var box = blockBox(mc.level, step);
-            if (box != null) GuideArrow.draw(graphics, box.getCenter());
-        } else if (isEntity(step)) {
-            int target = id(step);
-            var entity = target == 0 ? null : mc.level.getEntity(target);
-            if (entity != null && matches(step, entity))
-                GuideArrow.draw(graphics, entity.getPosition(ticks.getGameTimeDeltaPartialTick(false))
-                        .add(0, entity.getBbHeight() * 0.5, 0));
+            var box = blockBox(level, step);
+            return box == null ? null : box.getCenter();
         }
+        if (!isEntity(step)) return null;
+        int target = id(step);
+        var entity = target == 0 ? null : level.getEntity(target);
+        return entity != null && matches(step, entity)
+                ? entity.getPosition(partialTick).add(0, entity.getBbHeight() * 0.5, 0) : null;
+    }
+
+    private static void indicator(GuiGraphicsExtractor graphics, DeltaTracker ticks) {
+        var mc = Minecraft.getInstance();
+        if (!enabled(mc) || mc.gui.screen() != null) return;
+        var target = position(mc.level, SpeedClient.frame().current(), ticks.getGameTimeDeltaPartialTick(false));
+        if (target != null) GuideArrow.draw(graphics, target);
     }
 }

@@ -40,6 +40,19 @@ class StorageTargetsTest {
         return bag;
     }
 
+    @Test void externalRequestDoesNotMakeAnUnusedOwnedStackBlink() {
+        var gravel = new ItemStack(Items.GRAVEL, 2);
+        var bag = new SimpleContainer(gravel);
+        var loot = gravel.copy();
+        var inventoryOnly = Map.of("dirt", 4);
+        var first = new StorageTargets(bag, ItemStack.EMPTY, inventoryOnly, "gravel");
+        assertFalse(first.highlights(gravel, true));
+        assertTrue(first.highlights(loot, false));
+        var after = new StorageTargets(bag, ItemStack.EMPTY, inventoryOnly, "");
+        assertFalse(after.highlights(gravel, true));
+        assertFalse(after.highlights(loot, false));
+    }
+
     @Test void gravelAlreadyOwnedStaysYellowWhileExternalSourcesStopAtQuota() {
         var gravel = new ItemStack(Items.GRAVEL, 2);
         var loot = new ItemStack(Items.GRAVEL);
@@ -190,5 +203,29 @@ class StorageTargetsTest {
         assertTrue(targets.highlights(inner.copy(), true, cursor));
         assertTrue(targets.highlights(coal.copy(), true, cursor));
         assertFalse(targets.highlights(coal.copy(), false));
+    }
+
+    @Test void tooltipOnlyListsTheKeysThatExplainThisSlot() {
+        var shears = new ItemStack(Items.SHEARS);
+        var inside = box(bundle(shears), bundle(1), bundle(2));
+        var spare = box(bundle(shears), new ItemStack(Items.DIAMOND));
+        var bag = new SimpleContainer(inside, spare);
+        var needs = Map.of("$shear_or_silk", 1, "white_wool", 3, "diamond", 2);
+        var targets = new StorageTargets(bag, ItemStack.EMPTY, needs);
+        assertEquals(Map.of("$shear_or_silk", "shears", "white_wool", "white_wool"),
+                targets.materials(inside, true));
+        assertEquals(Map.of("diamond", "diamond"), targets.materials(spare, true));
+        assertTrue(targets.materials(inside.copy(), false).isEmpty());
+        assertEquals(Map.of("diamond", "diamond"), targets.materials(spare.copy(), false));
+    }
+
+    @Test void reservedCoalDoesNotInheritAnotherStacksFuelRoute() {
+        var coal = new ItemStack(Items.COAL, 4);
+        var fuel = new ItemStack(Items.CHARCOAL, 2);
+        var targets = new StorageTargets(new SimpleContainer(coal, fuel), ItemStack.EMPTY,
+                Map.of("coal", 4, "$fuel", 2));
+        assertEquals(Map.of("coal", "coal"), targets.materials(coal, true));
+        assertEquals(Map.of("$fuel", "charcoal"), targets.materials(fuel, true));
+        assertTrue(targets.materials(coal.copy(), false).isEmpty());
     }
 }

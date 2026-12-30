@@ -82,7 +82,7 @@ final class ActivityContext {
                 if (view.blocks().containsKey("anvil")) yield at("anvil", one("name_tag"), tool("$xp"));
                 yield at("anvil", one("name_tag"), tool("anvil"), tool("$xp"));
             }
-            default -> base;
+            default -> BreedingPairs.remainingFood(base, view);
         };
     }
 
@@ -124,6 +124,10 @@ final class ActivityContext {
         return at("$free_allay", of(selected, required));
     }
 
+    static boolean breedingSpecies(String animal) {
+        return PAIRS.containsKey(animal) || MORE_PAIRS.containsKey(animal);
+    }
+
     private static Activity breed(Activity base, View view, Routes routes) {
         var known = new java.util.ArrayList<Activity>();
         for (String key : view.blocks().keySet()) {
@@ -132,10 +136,10 @@ final class ActivityContext {
             String id = PAIRS.get(animal);
             if (id != null) {
                 var specific = routes.activity(BAC + "animal/" + id);
-                if (specific != null) known.add(specific);
+                if (specific != null) known.add(BreedingPairs.remainingFood(specific, view));
             } else {
                 Input food = MORE_PAIRS.get(animal);
-                if (food != null) known.add(at(key, food));
+                if (food != null) known.add(BreedingPairs.remainingFood(at(key, food), view));
             }
         }
         return choose(known, base, view, false);

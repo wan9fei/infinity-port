@@ -60,6 +60,8 @@ final class SceneScan {
     // A point keeps the same immutable BlockPos instance through planning. Identity
     // distinguishes two entities even when they stand in the same block.
     final Map<BlockPos, Integer> entityIds = new IdentityHashMap<>();
+    final Map<String, Integer> boxContents = new HashMap<>();
+    final BreedingPairs breedingPairs = new BreedingPairs();
     private final Map<String, BlockPos> blocks = new HashMap<>();
     private final Map<BlockState, BlockPos> closest = new IdentityHashMap<>();
     // Only inspect duplicates of a known, exposed source. Give up rather than
@@ -310,7 +312,10 @@ final class SceneScan {
             if (entry.tick != level.getServer().getTickCount() && (accessibleBox(pos) != entry.box
                     || !entry.stock.current(entry.box))) continue;
             String source = RunItems.block(entry.box.getBlockState().getBlock());
-            entry.stock.offer((key, item, count) -> point(key, pos, source, Action.TAKE, "", count, item));
+            entry.stock.offer((key, item, count) -> {
+                boxContents.merge(key, count, Integer::sum);
+                point(key, pos, source, Action.TAKE, "", count, item);
+            });
         }
     }
 
@@ -356,8 +361,7 @@ final class SceneScan {
             // be locked briefly. Only point at items a runner can actually pick up now.
             if (item.isRemoved() || item.hasPickUpDelay() || item.getItem().isEmpty()) continue;
             var id = RunItems.key(item.getItem());
-            var pos = item.blockPosition();
-            entityIds.put(pos, item.getId());
+            var pos = entityPosition(entityIds, item.blockPosition(), item.getId());
             point(id, pos, id, Action.PICK_UP, "", item.getItem().getCount());
             if (id.startsWith("tipped_arrow#"))
                 point("tipped_arrow", pos, id, Action.PICK_UP, "", item.getItem().getCount(), id);
@@ -367,16 +371,16 @@ final class SceneScan {
             if (item.getItem().is(net.minecraft.tags.ItemTags.PLANKS))
                 point("$planks", pos, id, Action.PICK_UP, "", item.getItem().getCount());
         }
-        Set<String> adults = new java.util.HashSet<>();
+        boolean seenPhantom = false;
         AbstractVillager trader = null;
+        BlockPos traderPos = null;
         RunPlanner.Point xpTarget = null;
         double xpDistance = Double.POSITIVE_INFINITY;
         boolean mobDrops = level.getGameRules().get(GameRules.MOB_DROPS);
         for (var entity : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(32))) {
             if (!entity.isAlive() || entity instanceof ServerPlayer) continue;
             String mob = "!" + RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
-            var pos = entity.blockPosition();
-            entityIds.put(pos, entity.getId());
+            var pos = entityPosition(entityIds, entity.blockPosition(), entity.getId());
             point(mob, pos, mob, Action.KILL, "", 1);
             if (mobDrops && player.distanceToSqr(entity) < xpDistance && experienceTarget(entity, player)) {
                 xpDistance = player.distanceToSqr(entity);
@@ -384,8 +388,10 @@ final class SceneScan {
             }
             remember(mob, pos);
             if (entity instanceof AbstractVillager candidate && tradable(candidate, player)
-                    && (trader == null || now.distSqr(pos) < now.distSqr(trader.blockPosition())))
+                    && (traderPos == null || now.distSqr(pos) < now.distSqr(traderPos))) {
                 trader = candidate;
+                traderPos = pos;
+            }
             if (mob.equals("!enderman") && entity.hasCustomName() && entity.getName().getString().equals("Slenderman"))
                 remember("$named_enderman", pos);
             if (mob.equals("!piglin") && !entity.isBaby()) remember("$adult_piglin", pos);
@@ -402,20 +408,21 @@ final class SceneScan {
             }
             if (entity instanceof SulfurCube cube && !cube.isBaby() && !cube.hasBodyItem() && !cube.isPrimed())
                 remember("$adult_sulfur_cube", pos);
-            if (mob.equals("!phantom") && !adults.add(mob)) remember("$pair_phantom", blocks.get(mob));
+            if (mob.equals("!phantom")) {
+                if (seenPhantom) remember("$pair_phantom", blocks.get(mob));
+                seenPhantom = true;
+            }
             if (entity instanceof Zombie zombie && zombie.isBaby()) remember("$baby_zombie", pos);
             if (entity instanceof Animal animal) {
                 if (animal.isBaby()) remember("$baby_animal", pos);
                 boolean wild = animal instanceof AbstractHorse horse && !horse.isTamed()
                         || animal instanceof TamableAnimal tame && !tame.isTame();
                 if (wild && !animal.isBaby()) remember("$tame_" + mob.substring(1), pos);
-                if (!wild && animal.getAge() == 0 && animal.canFallInLove()) {
-                    String pair = "$pair_" + mob.substring(1);
-                    if (adults.add(mob)) remember("$adult_" + mob.substring(1), pos);
-                    else {
-                        remember(pair, blocks.get("$adult_" + mob.substring(1)));
-                        remember(pair, pos);
-                    }
+                // AbstractHorse.canParent also requires full health and no riders.
+                if (!wild && (!(animal instanceof AbstractHorse) || !animal.isVehicle()
+                        && !animal.isPassenger() && animal.getHealth() >= animal.getMaxHealth())) {
+                    breedingPairs.observe(mob, pos, animal.getId(), player.distanceToSqr(animal), animal.getAge(),
+                            animal.canFallInLove(), animal.isInLove() && animal.getLoveCause() == player);
                 }
             }
             if (mob.equals("!spider")
@@ -428,19 +435,29 @@ final class SceneScan {
                 point(wool, pos, mob, Action.SHEAR, "shears", 1);
             }
         }
+        breedingPairs.finish(blocks);
         if (xpTarget != null) points.put("$xp", List.of(xpTarget));
         if (trader != null) {
             String type = RunItems.key(BuiltInRegistries.ENTITY_TYPE.getKey(trader.getType()));
-            remember("$merchant_" + type, trader.blockPosition());
+            remember("$merchant_" + type, traderPos);
             if (trader instanceof VillagerOffersAccess access) {
                 var offers = access.infinityGameplay$existingOffers();
                 if (offers != null && !offers.isEmpty())
-                    points.put(ActivityContext.QUOTE, ActivityContext.quote(trader.blockPosition(), "!" + type, offers, bag));
+                    points.put(ActivityContext.QUOTE, ActivityContext.quote(traderPos, "!" + type, offers, bag));
             }
         }
         if (needsStructures) structures();
         return new RunPlanner.View(bag, points, blocks, now, survey == null ? Map.of() : survey.terrain(loot),
                 mobDrops, player.position(), shearSites);
+    }
+
+    static BlockPos entityPosition(Map<BlockPos, Integer> ids, BlockPos pos, int id) {
+        // Even a shared position object (e.g. BlockPos.ZERO) must have one identity per entity.
+        if (ids.putIfAbsent(pos, id) != null) {
+            pos = new BlockPos(pos.getX(), pos.getY(), pos.getZ());
+            ids.put(pos, id);
+        }
+        return pos;
     }
 
     private static boolean tradable(AbstractVillager trader, ServerPlayer player) {
@@ -489,6 +506,7 @@ final class SceneScan {
             case "!creeper" -> List.of("gunpowder");
             case "!enderman" -> List.of("ender_pearl");
             case "!blaze" -> List.of("blaze_rod");
+            case "!shulker" -> List.of("shulker_shell");
             case "!slime" -> List.of("slime_ball");
             case "!magma_cube" -> List.of("magma_cream");
             case "!breeze" -> List.of("breeze_rod");

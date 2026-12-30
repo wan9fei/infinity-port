@@ -180,6 +180,12 @@ public final class RunPlanner {
     /** Total useful counts for this snapshot, accumulated across the goals passed to plan. */
     public Map<String, Integer> useful() { return materials.totals(); }
 
+    void inventoryMode() { materials.inventoryMode = true; }
+
+    void recordRecipes(Map<String, Rule> selected) { materials.recordRecipes(selected); }
+
+    MaterialReasons explanations() { return new MaterialReasons(routes, view, materials.board); }
+
     Map<String, Integer> inputsFor(Hint step, Map<String, Integer> needs) {
         Rule rule = emitted.get(step);
         if (rule == null || rule.action() != step.action()) return Map.of();
@@ -843,6 +849,10 @@ public final class RunPlanner {
     }
 
     private boolean stocked(Rule rule, int missing) {
+        return stocked(view, rule, missing);
+    }
+
+    static boolean stocked(View view, Rule rule, int missing) {
         int batches = Math.ceilDiv(missing, rule.yield());
         for (Input input : rule.inputs()) {
             int needed = input.count() * (input.reusable() ? 1 : batches);
@@ -1024,7 +1034,8 @@ public final class RunPlanner {
     // Don't spend four logs on three wood blocks just to turn them back
     // into planks. The consuming slot already accepts the original logs.
     private static boolean redundantInput(Demand d, Rule rule) {
-        if (d.parent == null || rule.action() != Action.CRAFT || rule.inputs().size() != 1) return false;
+        if (d.parent == null || (rule.action() != Action.STRIP
+                && (rule.action() != Action.CRAFT || rule.inputs().size() != 1))) return false;
         Input source = rule.inputs().getFirst();
         if (source.reusable() || source.count() < rule.yield()) return false;
         for (Input slot : d.parent.inputs()) {
@@ -1298,6 +1309,14 @@ public final class RunPlanner {
             else enqueue(key, missing + view.count(key), d, edge, d.dyed, parent, batches);
             return;
         }
+        // Every other colour is a usable container, but only the plain
+        // container can be built from raw materials. Trace that one recipe
+        // even when the dye wins the next step or only a log is in reach.
+        String plain = parent == null ? "" : plainContainer(parent, input);
+        if (!plain.isEmpty() && options.stream().allMatch(key -> view.sources(key).isEmpty())) {
+            enqueue(plain, missing + view.count(plain), d, edge, true, parent, batches);
+            return;
+        }
         List<IngredientChoice.Supply> supplies = List.of();
         if (parent != null && parent.action() == Action.CRAFT) {
             supplies = IngredientChoice.conversions(routes, view, options, Map.of(), missing);
@@ -1362,6 +1381,13 @@ public final class RunPlanner {
             if (ready) return true;
         }
         return false;
+    }
+
+    static String plainContainer(Rule rule, Input input) {
+        if (input.options().size() < 2) return "";
+        String plain = rule.result().endsWith("_bundle") ? "bundle"
+                : rule.result().endsWith("_shulker_box") ? "shulker_box" : "";
+        return !plain.isEmpty() && input.options().contains(plain) && recolour(rule) ? plain : "";
     }
 
     static boolean recolour(Rule rule) {
