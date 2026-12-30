@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The guide plans one move, but players also need to know what to keep for other tiles.
@@ -72,6 +73,17 @@ final class UsefulMaterials {
     void recipe(Rule rule, int missing, boolean ready, boolean material, boolean local) {
         int score = (ready ? 256 : 0) + (material ? 128 : 0) + (local ? 64 : 0)
                 + (view.station(rule.station()) ? 16 : 0) - rule.penalty();
+        // A different ingredient may now be the next step of a nested
+        // recipe. Prefer recolouring a complete set of finished items over
+        // rebuilding them from scratch just because raw materials are nearby.
+        if (!ready && material && recolour(rule)) {
+            for (Input input : rule.inputs()) {
+                if (input.options().size() < 2) continue;
+                int left = Math.ceilDiv(missing, rule.yield()) * input.count();
+                for (String item : input.options()) left -= view.count(item);
+                if (left <= 0) score += 96;
+            }
+        }
         // A full batch from a single accessible ingredient beats a partial
         // alternative. E.g. 8 logs can make all 64 sticks, two bamboo cannot.
         if (rule.action() == Action.CRAFT && rule.inputs().size() == 1) {
@@ -99,20 +111,7 @@ final class UsefulMaterials {
         if (selected != null) choices.put(rule.result(), selected);
     }
 
-    private void prefer(Hint hint) {
-        for (var rule : routes.forItem(hint.product())) {
-            if (rule.action() != hint.action() || !rule.station().equals(hint.station())
-                    || !rule.inputs().getFirst().options().contains(hint.subject())) continue;
-            var choice = explored.get(rule);
-            if (choice != null) {
-                choices.put(rule.result(), choice);
-                break;
-            }
-        }
-    }
-
-    void finish(Goal goal, List<Hint> hints) {
-        if (!hints.isEmpty()) prefer(hints.getFirst());
+    void finish(Goal goal, @Nullable Hint hint) {
         if (goal.slot() > 0 && goal.remaining() >= goal.targets().size()) {
             for (Target target : goal.targets()) board.goal(goal.slot(), target);
             for (var choice : choices.values()) board.selected(choice.rule, choice.score);
@@ -127,9 +126,9 @@ final class UsefulMaterials {
                         // a specific recipe (e.g. 4 arrows, flint + stick + feather).
                         // Trace its materials instead of marking all alternatives.
                         if (input.options().size() > 1 && input.options().stream().noneMatch(view::has)
-                                && !hints.isEmpty() && hints.getFirst().action() == Action.CRAFT
-                                && input.options().contains(hints.getFirst().product()))
-                            input(Input.one(hints.getFirst().product()), 1, 0);
+                                && hint != null && hint.action() == Action.CRAFT
+                                && input.options().contains(hint.product()))
+                            input(Input.one(hint.product()), 1, 0);
                         else input(input, 1, 0);
                     }
                     if (!task.brew().isEmpty()) {
@@ -152,8 +151,7 @@ final class UsefulMaterials {
         }
         // The menu includes mutually exclusive actions. Only the next action
         // may supplement the chosen tree (e.g. building a missing stonecutter).
-        if (!hints.isEmpty()) {
-            Hint hint = hints.getFirst();
+        if (hint != null) {
             if (!hint.station().isEmpty() && !view.blocks().containsKey(hint.station()))
                 tool(hint.station());
             if (!pooled.contains(hint.product()) && !(silkRequired && silkProducts.contains(hint.product()))

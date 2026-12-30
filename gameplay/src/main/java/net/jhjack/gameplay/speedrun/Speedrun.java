@@ -303,7 +303,8 @@ public final class Speedrun {
                 Goal goal = remaining.next();
                 if (skipped(goal.slot())) continue;
                 var chosen = focus.restrict(goal);
-                var plan = planner.plan(chosen);
+                var plan = focus.slot() == goal.slot() && focus.action() != null
+                        ? planner.plan(chosen, h -> focus.matches(Step.of(h))) : planner.plan(chosen);
                 visited += plan.visits();
                 var packed = PackedSteps.objective(chosen, carried);
                 if (packed == null) actions.put(goal.slot(), plan.choices());
@@ -483,7 +484,9 @@ public final class Speedrun {
                 String child = option < -1 ? tile.needs().get(-2 - option).key() : "";
                 FOCUS.put(board.team(), new Focus(slot, option < 0 ? null : tile.steps().get(option), child));
             }
-            if (option < -1 || !before.child().isEmpty()) forget();
+            // An explicit recipe changes the supplies even when the goal is
+            // unchanged. Do not pair its new HUD step with the previous list.
+            if (option != -1 || before.action() != null || !before.child().isEmpty()) forget();
             else if (planner != null && remaining == null && !actions.isEmpty()) update(player);
             refresh = 0;
             return true;

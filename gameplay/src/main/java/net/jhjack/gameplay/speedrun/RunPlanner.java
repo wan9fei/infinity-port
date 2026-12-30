@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -99,14 +100,16 @@ public final class RunPlanner {
             return recipe == null ? delay : Math.min(60, delay + recipe.seconds(batches));
         }
     }
-    private record Move(Action action, String subject, String product) {}
+    private record Move(Action action, String subject, String product) {
+        Move(Hint hint) { this(hint.action, hint.subject, hint.product); }
+    }
+    private record Candidate(Hint hint, @Nullable Rule recipe, @Nullable Rule parent) {}
 
     private final Routes routes;
     private final View view;
     private final UsefulMaterials materials;
     private final Comparator<Hint> order;
-    private final Map<Move, Hint> hints = new LinkedHashMap<>();
-    private final Map<Hint, Rule> parents = new java.util.IdentityHashMap<>();
+    private final Map<Move, Candidate> hints = new LinkedHashMap<>();
     private final PriorityQueue<Demand> queue = new PriorityQueue<>(Comparator.comparingInt(Demand::cost)
             .thenComparingInt(Demand::depth).thenComparing(Demand::key));
     private final Map<String, Demand> costs = new HashMap<>();
@@ -175,17 +178,19 @@ public final class RunPlanner {
     public Map<String, Integer> useful() { return materials.totals(); }
 
     /** A board merge or a manually selected step may differ from the
-     * per-tile winner. Fill only missing keys, keeping exact batch quotas
+     * per-tile winner. Cover at least the requested pickup, keeping larger quotas
      * and the distinction between a source block and its actual drop. */
     Map<String, Integer> markCollection(Hint step, Map<String, Integer> needs) {
         if (step.slot <= 0 || step.action != Action.COLLECT && step.action != Action.MINE
                 && step.action != Action.PICK_UP) return needs;
         String item = material(step);
-        if (item.isEmpty() || needs.containsKey(item)) return needs;
+        if (item.isEmpty()) return needs;
         // Mining hints count operations. Without a recipe quota, use the
         // guaranteed minimum (one per operation), never a Fortune estimate.
+        int required = Math.min(65536, view.count(item) + step.count);
+        if (needs.getOrDefault(item, 0) >= required) return needs;
         var marked = new HashMap<>(needs);
-        marked.put(item, Math.min(65536, view.count(item) + step.count));
+        marked.put(item, required);
         return Map.copyOf(marked);
     }
 
@@ -248,9 +253,12 @@ public final class RunPlanner {
     }
 
     public Plan plan(Goal goal) {
+        return plan(goal, null);
+    }
+
+    Plan plan(Goal goal, @Nullable Predicate<Hint> preferred) {
         materials.begin();
         hints.clear();
-        parents.clear();
         costs.clear();
         queue.clear();
         visits = 0;
@@ -266,7 +274,7 @@ public final class RunPlanner {
             visits++;
             visit(next, goal);
         }
-        var sorted = hints.values().stream().sorted(order).toList();
+        var sorted = hints.values().stream().map(Candidate::hint).sorted(order).toList();
         // If a particular goal can be performed now, hide its detours. Keep alternatives
         // for different unfinished children of a composite, even when one child is ready.
         if (sorted.size() > 1) {
@@ -280,9 +288,12 @@ public final class RunPlanner {
             }
             sorted = List.copyOf(keep);
         }
-        if (!sorted.isEmpty()) {
-            Hint first = sorted.getFirst();
-            Rule via = parents.get(first);
+        Hint first = sorted.isEmpty() ? null : sorted.getFirst();
+        if (preferred != null)
+            for (var hint : sorted) if (preferred.test(hint)) { first = hint; break; }
+        if (first != null) {
+            var selected = hints.get(new Move(first));
+            Rule via = selected.parent;
             // A gathering hint may be several steps below the choice of
             // route. Pin that chain before computing stock for this tile.
             // Never cross a cheaper visit from another composite child.
@@ -292,8 +303,11 @@ public final class RunPlanner {
                 if (output == null || output.depth != depth - 1 || !output.target.equals(first.target)) break;
                 via = output.parent;
             }
+            // PREPARE names the missing ingredient, which need not be the
+            // first input. Keep the exact winning recipe through deduplication.
+            if (selected.recipe != null) materials.prefer(selected.recipe);
         }
-        materials.finish(goal, sorted);
+        materials.finish(goal, first);
         return new Plan(sorted, visits);
     }
 
@@ -332,12 +346,19 @@ public final class RunPlanner {
     }
 
     private void offer(Demand d, Hint hint) {
-        var move = new Move(hint.action, hint.subject, hint.product);
-        Hint old = hints.get(move);
-        if (old == null || order.compare(hint, old) < 0) {
-            hints.put(move, hint);
-            if (d.parent != null) parents.put(hint, d.parent);
-        }
+        offer(d, hint, null);
+    }
+
+    private void offer(Demand d, Hint hint, @Nullable Rule recipe) {
+        var move = new Move(hint);
+        var old = hints.get(move);
+        if (old == null || order.compare(hint, old.hint) < 0)
+            hints.put(move, new Candidate(hint, recipe, d.parent));
+    }
+
+    private void preparation(Demand d, Rule rule, String subject, int count, int cost) {
+        offer(d, new Hint(slot, d.target, Action.PREPARE, subject, d.key, Math.max(1, count),
+                rule.station(), null, d.delay + cost, d.depth), rule);
     }
 
     private int spare(Demand d, String source) {
@@ -376,8 +397,8 @@ public final class RunPlanner {
         int output = Math.ceilDiv(amount, best.yield()) * best.yield();
         if (!canUseExchange(d, output, total) || !recommend(d, best, output / best.yield(),
                 best.inputs().getFirst().options().getFirst())) return 0;
-        suggest(d, Action.CRAFT, best.inputs().getFirst().options().getFirst(), d.key, output,
-                best.station(), view.blocks.get(best.station()), 3 + best.penalty());
+        offer(d, new Hint(slot, d.target, Action.CRAFT, best.inputs().getFirst().options().getFirst(), d.key, output,
+                best.station(), view.blocks.get(best.station()), d.delay + 3 + best.penalty(), d.depth), best);
         return 0;
     }
 
@@ -653,8 +674,8 @@ public final class RunPlanner {
             if (!distinctStock(rule, batches)) continue;
             String subject = IngredientChoice.first(routes, rule, rule.inputs().getFirst(), view);
             materials.recipe(rule, missing, true, true, false);
-            suggest(d, Action.CRAFT, subject, d.key, batches * rule.yield(), rule.station(),
-                    view.stationPos(rule.station()), -100 + rule.penalty());
+            offer(d, new Hint(slot, d.target, Action.CRAFT, subject, d.key, batches * rule.yield(), rule.station(),
+                    view.stationPos(rule.station()), d.delay - 100 + rule.penalty(), d.depth), rule);
             return true;
         }
         return false;
@@ -1099,14 +1120,14 @@ public final class RunPlanner {
                 && rule.inputs().get(1).options().contains("blaze_powder") && view.count("blaze_powder") < 2) {
             // One powder is the reagent and a different one powers an empty stand.
             enqueue("blaze_powder", 2, d, 12);
-            if (ready) suggest(d, Action.PREPARE, "blaze_powder", d.key, 2, station, null, 65);
+            if (ready) preparation(d, rule, "blaze_powder", 2, 65);
             ready = false;
         }
         if (rule.action() == Action.COOK && !station.equals("campfire")
                 && view.count("$fuel") <= Math.min(canMake, view.count("$fuel/" + subject))) {
             if (ready) {
                 prepare(d, "$fuel", 15);
-                suggest(d, Action.PREPARE, subject, d.key, canMake, station, null, 42 + penalty);
+                preparation(d, rule, subject, canMake, 42 + penalty);
             }
             ready = false;
         }
@@ -1114,7 +1135,7 @@ public final class RunPlanner {
             if (ready || anyMaterial) enqueue(station, 1, d.target, d.cost + penalty + 18, d.depth + 1,
                     false, null, 0, d.through(rule), d.after(rule, batches));
             if (anyMaterial && rule.action() == Action.COOK)
-                suggest(d, Action.PREPARE, subject, d.key, Math.max(1, canMake), station, null, 42 + penalty);
+                preparation(d, rule, subject, canMake, 42 + penalty);
             if (firstShort.isEmpty()) firstShort = station;
             ready = false;
         }
@@ -1138,11 +1159,10 @@ public final class RunPlanner {
                 }
             }
             int actionCost = 3 + penalty + partial + d.after(rule, canMake);
-            offer(d, new Hint(slot, d.target, rule.action(), subject, d.key, output, station, poi, actionCost, d.depth));
+            offer(d, new Hint(slot, d.target, rule.action(), subject, d.key, output, station, poi, actionCost, d.depth), rule);
         } else if (!singleSource && rule.action() == Action.CRAFT && (d.key.equals("diamond_pickaxe") && view.count("diamond") >= 3
                 || d.depth == 0 && anyMaterial && !firstShort.startsWith("$"))) {
-            suggest(d, Action.PREPARE, firstShort, d.key, missing, station, null,
-                    d.key.equals("diamond_pickaxe") ? 85 : 160 + penalty);
+            preparation(d, rule, firstShort, missing, d.key.equals("diamond_pickaxe") ? 85 : 160 + penalty);
         } else if (d.key.equals("diamond_pickaxe") && view.has("$pick2") && view.count("diamond") < 3
                 && view.sources("diamond").isEmpty()) {
             suggest(d, Action.FIND, "diamond", d.key, 3 - view.count("diamond"), "", null, 360);
@@ -1263,7 +1283,7 @@ public final class RunPlanner {
         return false;
     }
 
-    private static boolean recolour(Rule rule) {
+    static boolean recolour(Rule rule) {
         if (rule.action() != Action.CRAFT || rule.inputs().size() != 2 || rule.result().endsWith("_dye")) return false;
         var a = rule.inputs().get(0).options();
         var b = rule.inputs().get(1).options();
