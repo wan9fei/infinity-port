@@ -198,8 +198,14 @@ final class MaterialReasons {
         if (reserve && held > 0) spent.merge(key, Math.min(wanted, held), Integer::sum);
         int missing = wanted - held;
         if (missing <= 0) return;
-        push(key, quantity);
         Rule rule = pooled != null ? pooled : row.selected.get(key);
+        var tail = path.isEmpty() && rule != null && rule.inputs().size() == 1
+                ? board.tail(row.goal.slot(), key, missing) : null;
+        if (tail != null) {
+            // Both paths end at this tile, but only their own share is crafted.
+            missing = quantity = tail.bulk();
+        }
+        push(key, quantity);
         String tool = routes.harvestTool(key);
         if (rule == null && !tool.isEmpty()) {
             record(tool, 1);
@@ -240,6 +246,11 @@ final class MaterialReasons {
             }
         }
         pop();
+        if (tail != null) {
+            push(key, tail.count());
+            for (var ingredient : tail.finish().inputs()) input(ingredient, tail.count());
+            pop();
+        }
     }
 
     private @Nullable Rule conversion(String key, int quota) {

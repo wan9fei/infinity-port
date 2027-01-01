@@ -567,6 +567,17 @@ public final class RunPlanner {
         // Try the final recipe before a nearby source short-circuits the search.
         // Never promote a partial batch, prerequisite, starter or unfinished group.
         if (finishFirst && lastTarget && d.depth == 0 && finishCraft(d, missing)) return;
+        // A stocked shaping step selected by the dye route is a conversion, not
+        // a request to mine another copy of that same intermediate nearby.
+        if (d.dyed && d.parent != null && recolour(d.parent) && !d.key.endsWith("_dye")
+                && !view.sources(d.key).isEmpty() && suppliedVariant(d)) {
+            for (Rule rule : routes.forItem(d.key)) {
+                if (rule.inputs().size() == 1 && rule.action() == Action.CRAFT && canFinish(d, rule, missing)) {
+                    expand(d, rule, missing);
+                    return;
+                }
+            }
+        }
         // Account for held storage forms once. Only recommend a conversion
         // when our stock can cover the step, never to manufacture its own input.
         missing = creditExchanges(d, missing);
@@ -675,6 +686,27 @@ public final class RunPlanner {
                 }
             }
             if (immediate) return;
+            if (!supplied && !d.dyed) {
+                var tint = DyeOrder.choose(routes, view, options, missing);
+                if (tint != null) {
+                    var tail = tint.tail();
+                    if (tail != null && d.depth == 0) {
+                        // Both stages are paid for. Recommend the full batches first
+                        // and plan the remainder normally on the next observation.
+                        int bulk = view.count(d.key) + tail.bulk();
+                        var head = new Demand(d.key, bulk, d.target, d.cost, d.depth, false, null, 0,
+                                new Target(d.key, bulk), d.delay);
+                        materials.split(slot, tint.recipe(), tail);
+                        expand(head, tint.recipe(), tail.bulk());
+                        return;
+                    }
+                    expand(d, tint.recipe(), missing);
+                    int dyes = tint.dyes() - view.count(tint.pigment());
+                    if (dyes > 0 && d.depth == 0)
+                        suggest(d, Action.FIND, tint.pigment(), tint.pigment(), dyes, "", null, 350);
+                    return;
+                }
+            }
             if (supplied) {
                 // One nearby storage block can replace a whole furnace batch. Keep
                 // that direct shortcut without exploring unrelated crafting trees.
@@ -1197,12 +1229,23 @@ public final class RunPlanner {
             }
             int edge = 14 + penalty + (input.reusable() ? 6 : 0);
             if (rule.action() == Action.COOK && rule.result().endsWith("_nugget")) continue;
-            if (input == variants) {
-                for (String option : input.options()) {
-                    if (availableVariant(option))
-                        enqueue(option, quantity + view.count(option), d, edge, true, rule, batches);
-                }
-            } else expandInput(d, input, quantity, edge, rule, batches);
+            if (input != variants) {
+                expandInput(d, input, quantity, edge, rule, batches);
+                continue;
+            }
+            var supplies = IngredientChoice.conversions(routes, view, input.options(), Map.of(), quantity);
+            if (queueConversions(d, supplies, quantity, edge, rule, batches)) {
+                singleSource = true;
+                continue;
+            }
+            for (String option : input.options()) {
+                if (!availableVariant(option)) continue;
+                int left = quantity;
+                for (var supply : supplies)
+                    if (!supply.rule().result().equals(option) || !view.sources(option).isEmpty())
+                        left -= supply.quantity();
+                enqueue(option, left + view.count(option), d, edge, true, rule, batches);
+            }
         }
         // Mixing compatible cuts saves stock, but a single action can only
         // process the selected source. The next refresh will use the next stack.
@@ -1266,6 +1309,17 @@ public final class RunPlanner {
         }
     }
 
+    private boolean queueConversions(Demand d, List<IngredientChoice.Supply> supplies, int missing, int edge,
+                                     Rule parent, int batches) {
+        for (var supply : supplies) missing -= supply.quantity();
+        if (missing != 0) return false;
+        for (var supply : supplies) {
+            String key = supply.rule().result();
+            enqueue(key, view.count(key) + supply.quantity(), d, edge++, d.dyed, parent, batches);
+        }
+        return true;
+    }
+
     private void expandInput(Demand d, Input input, int missing, int edge, @Nullable Rule parent, int batches) {
         List<String> options = input.options();
         if (parent == null && input.equals(ProgressRoutes.ARROWS)) {
@@ -1325,16 +1379,7 @@ public final class RunPlanner {
         List<IngredientChoice.Supply> supplies = List.of();
         if (parent != null && parent.action() == Action.CRAFT) {
             supplies = IngredientChoice.conversions(routes, view, options, Map.of(), missing);
-            int left = missing;
-            for (var supply : supplies) left -= supply.quantity();
-            if (left == 0) {
-                int rank = 0;
-                for (var supply : supplies) {
-                    String key = supply.rule().result();
-                    enqueue(key, view.count(key) + supply.quantity(), d, edge + rank++, d.dyed, parent, batches);
-                }
-                return;
-            }
+            if (queueConversions(d, supplies, missing, edge, parent, batches)) return;
         }
         // Tags can contain hundreds of interchangeable inputs. Expand only alternatives with
         // a local source or a short conversion from something the runner can already reach.
@@ -1384,6 +1429,19 @@ public final class RunPlanner {
                 if (needed > 0) { ready = false; break; }
             }
             if (ready) return true;
+        }
+        return false;
+    }
+
+    private boolean suppliedVariant(Demand d) {
+        for (Input in : d.parent.inputs()) {
+            if (!in.options().contains(d.key)) continue;
+            int missing = d.parentBatches * in.count();
+            for (String key : in.options()) missing -= view.count(key);
+            if (missing <= 0) return true;
+            for (var supply : IngredientChoice.conversions(routes, view, in.options(), Map.of(), missing))
+                missing -= supply.quantity();
+            return missing == 0;
         }
         return false;
     }

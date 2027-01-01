@@ -176,7 +176,7 @@ final class RunPlannerTest {
         assertTrue(route("lime_wool_stairs").choices().stream().anyMatch(h ->
                 h.action() == CRAFT && h.product().equals("blue_wool_stairs")));
         near("orange_wool_stairs", 2);
-        first("lime_wool_stairs", COLLECT, "orange_wool_stairs");
+        first("lime_wool_stairs", CRAFT, "blue_wool_stairs");
         assertFalse(route("lime_wool_stairs").choices().stream().anyMatch(h -> h.product().equals("gray_wool")));
         bag.put("orange_wool_stairs", 1);
         first("lime_wool_stairs", CRAFT, "lime_wool_stairs");

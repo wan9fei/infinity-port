@@ -27,6 +27,7 @@ final class UsefulMaterials {
     private final Map<String, Choice> choices = new HashMap<>();
     private final Map<Rule, Choice> explored = new IdentityHashMap<>();
     private final Map<Rule, String> preparedVariants = new IdentityHashMap<>();
+    private final Map<Rule, DyeOrder.Tail> tails = new IdentityHashMap<>();
     private final Set<String> pooled = new HashSet<>();
     private final Set<String> path = new HashSet<>();
     private final Set<String> traced = new HashSet<>();
@@ -57,6 +58,7 @@ final class UsefulMaterials {
     void begin() {
         silkRequired = false;
         preparedVariants.clear();
+        tails.clear();
         choices.clear();
         explored.clear();
         pooled.clear();
@@ -66,6 +68,11 @@ final class UsefulMaterials {
     }
 
     void requireSilk() { silkRequired = true; }
+
+    void split(int slot, Rule shape, DyeOrder.Tail tail) {
+        tails.put(shape, tail);
+        board.split(slot, shape.result(), tail);
+    }
 
     void recordRecipes(Map<String, Rule> selected) {
         choices.forEach((key, choice) -> selected.put(key, choice.rule));
@@ -341,6 +348,11 @@ final class UsefulMaterials {
         if (key.equals(SILK_BOOK) || path.contains(SILK_BOOK)) silkProducts.add(key);
         path.add(key);
         dyes.trace(rule, batches);
+        var tail = tails.get(rule);
+        if (tail != null && missing == tail.bulk()) {
+            dyes.trace(tail.finish(), tail.count());
+            for (var in : tail.finish().inputs()) input(in, tail.count(), depth);
+        }
         String variant = preparedVariants.get(rule);
         for (Input in : rule.inputs()) {
             String plain = plainContainer(rule, in);

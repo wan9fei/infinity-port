@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A read-only recipe illustration built on demand from the active card's index.
@@ -65,16 +66,36 @@ public record RecipeTree(String root, int quantity, int choice, int choices, Lis
         }
 
         void visit(Part part, int parent, int selected) {
+            visit(part, parent, selected, null);
+        }
+
+        private void visit(Part part, int parent, int selected, @Nullable Rule fixed) {
             if (nodes.size() >= LIMIT || !ancestors.add(part.key)) { truncated = true; return; }
             int here = nodes.size();
             int previous = part.pathIndex - 1;
             String via = previous >= 0 ? path.get(previous) : "";
-            var candidates = recipes(part.key, part.count, via, parent < 0);
+            var candidates = fixed == null ? recipes(part.key, part.count, via, parent < 0)
+                    : List.of(new Candidate(fixed, 0));
+            int index = 0;
             if (parent < 0 && via.isEmpty() && !candidates.isEmpty()) {
+                var dye = candidates.size() > 1 ? DyeOrder.choose(book, view, book.forItem(part.key), part.count) : null;
+                var tail = dye == null ? null : dye.tail();
                 choices = candidates.size();
+                if (tail != null) choices++;
                 choice = Math.floorMod(selected, choices);
+                if (tail != null && choice == 0) {
+                    // Group two real batches without presenting a fictitious crafting recipe.
+                    nodes.add(new Node(part.key, part.count, view.count(part.key), -1,
+                            Action.PREPARE, "", 0, 0, false, 0));
+                    ancestors.remove(part.key);
+                    visit(new Part(part.key, tail.bulk(), false, 0, -1), here, 0, dye.recipe());
+                    visit(new Part(part.key, tail.count(), false, 0, -1), here, 0, tail.finish());
+                    return;
+                }
+                index = tail == null ? choice : choice - 1;
+                if (dye != null) candidates.sort(Comparator.comparing(c -> c.rule != dye.recipe()));
             }
-            Rule rule = candidates.isEmpty() ? null : candidates.get(parent < 0 ? choice : 0).rule;
+            Rule rule = candidates.isEmpty() ? null : candidates.get(index).rule;
             int batches = rule == null ? 0 : batches(rule, part.count);
             // A tool used to mine a block or an indirect prerequisite is not
             // a crafting recipe. Retain the reason without inventing a yield.
@@ -203,6 +224,10 @@ public record RecipeTree(String root, int quantity, int choice, int choices, Lis
                 candidates.add(new Candidate(rule, cost));
             }
             candidates.sort(Comparator.comparingInt(Candidate::cost));
+            if (!root && via.isEmpty() && candidates.size() > 1) {
+                var order = DyeOrder.choose(book, view, rules, wanted);
+                if (order != null) candidates.sort(Comparator.comparing(c -> c.rule != order.recipe()));
+            }
             return candidates;
         }
 

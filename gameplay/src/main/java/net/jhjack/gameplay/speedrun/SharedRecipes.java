@@ -39,6 +39,7 @@ final class SharedRecipes {
     private final View view;
     private final SharedDyes dyes;
     private final List<Root> goals = new ArrayList<>();
+    private final Map<Root, DyeOrder.Tail> tails = new HashMap<>();
     private final Map<String, Choice> choices = new HashMap<>();
     private final Map<String, Stock> stock = new LinkedHashMap<>();
     private final Map<List<String>, Group> tags = new LinkedHashMap<>();
@@ -75,6 +76,16 @@ final class SharedRecipes {
         goals.add(new Root(slot, key));
         var node = stock.computeIfAbsent(key, Stock::new);
         node.target = Math.min(65536, node.target + target.count());
+    }
+
+    void split(int slot, String key, DyeOrder.Tail tail) {
+        tails.put(new Root(slot, key), tail);
+    }
+
+    DyeOrder.@Nullable Tail tail(int slot, String key, int missing) {
+        if (tails.isEmpty()) return null;
+        var tail = tails.get(new Root(slot, key));
+        return tail != null && tail.bulk() + tail.count() == missing ? tail : null;
     }
 
     void selected(Rule rule, int score) {
@@ -163,9 +174,23 @@ final class SharedRecipes {
         if (node.recipe == null) node.recipe = recipe(node.key);
         Rule rule = node.recipe;
         if (rule == null) return;
-        int batches = Math.ceilDiv(missing, rule.yield());
-        node.produced += batches * rule.yield();
         node.expanding = true;
+        if (!tails.isEmpty() && node.produced == 0 && rule.inputs().size() == 1) {
+            for (var entry : tails.entrySet()) {
+                var tail = entry.getValue();
+                if (entry.getKey().key.equals(node.key) && tail.bulk() + tail.count() == missing) {
+                    charge(node, tail.finish(), tail.count(), depth);
+                    missing -= tail.count();
+                    break;
+                }
+            }
+        }
+        charge(node, rule, Math.ceilDiv(missing, rule.yield()), depth);
+        node.expanding = false;
+    }
+
+    private void charge(Stock node, Rule rule, int batches, int depth) {
+        node.produced += batches * rule.yield();
         if (rule.station().equals("crafting_table")) workbench(node, depth);
         for (Input input : rule.inputs()) {
             if (input.reusable() || input.options().size() > MAX_TAG) continue;
@@ -195,7 +220,6 @@ final class SharedRecipes {
                 group.amount = Math.min(65536, group.amount + n);
             }
         }
-        node.expanding = false;
     }
 
     private int free(String key) {
