@@ -220,6 +220,9 @@ final class SceneScan {
         for (int i = 0; i < list.size(); i++) {
             var old = list.get(i);
             if (!old.tool().equals(tool) || old.action() != action) continue;
+            // Box contents are stock, not a sample of nearby drops. Keep the
+            // exact quantity and position of each accessible box separately.
+            if (action == Action.TAKE && !old.pos().equals(pos)) continue;
             // Same product and harvest capability, but potentially a different
             // block state or yield. Do not count two loot pools at one position twice.
             int total = old.pos().equals(pos) ? Math.max(old.visible(), supply) : old.visible() + supply;

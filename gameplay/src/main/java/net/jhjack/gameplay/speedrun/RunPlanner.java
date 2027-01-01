@@ -49,6 +49,10 @@ public final class RunPlanner {
             this(pos, source, action, tool, yield, "");
         }
         String product(String requested) { return contents.isEmpty() ? requested : contents; }
+        boolean boxed(String key) {
+            return action == Action.TAKE && tool.isEmpty() && source.endsWith("shulker_box")
+                    && !key.startsWith("$") && product(key).equals(key);
+        }
     }
     public record Material(String source, String tool) {}
     public record View(Map<String, Integer> bag, Map<String, List<Point>> nearby,
@@ -112,6 +116,9 @@ public final class RunPlanner {
 
     private final Routes routes;
     private final View view;
+    private final View available;
+    private final Map<Demand, CraftStock.Part> covered = new java.util.IdentityHashMap<>();
+    private int stockBudget;
     private final UsefulMaterials materials;
     private final Comparator<Hint> order;
     private final Map<Move, Candidate> hints = new LinkedHashMap<>();
@@ -142,6 +149,7 @@ public final class RunPlanner {
         this.fullCraft = fullCraft;
         this.routes = routes;
         this.view = view;
+        this.available = withBoxes(view);
         this.materials = new UsefulMaterials(routes, view);
         this.order = Comparator.comparingDouble(this::priority)
                 .thenComparingDouble(h -> view.distance(h.pos()))
@@ -149,6 +157,22 @@ public final class RunPlanner {
                 // For equally good conversions of mixed stock, use the larger stack first.
                 .thenComparingInt(h -> h.action() == Action.CRAFT ? -h.count() : 0)
                 .thenComparing(Hint::subject);
+    }
+
+    // Only for deciding which branch to pursue. All executable actions
+    // (including partial batches) still check the real carried inventory.
+    private static View withBoxes(View view) {
+        Map<String, Integer> stock = null;
+        for (var entry : view.nearby.entrySet()) {
+            String key = entry.getKey();
+            for (Point point : entry.getValue()) {
+                if (!point.boxed(key)) continue;
+                if (stock == null) stock = new HashMap<>(view.bag);
+                stock.merge(key, point.yield, Integer::sum);
+            }
+        }
+        return stock == null ? view : new View(stock, view.nearby, view.blocks, view.origin, view.terrain,
+                view.mobDrops, view.position, view.shearSites);
     }
 
     // Search edges bound the backwards walk, not the time to click through
@@ -308,6 +332,8 @@ public final class RunPlanner {
         materials.begin();
         hints.clear();
         costs.clear();
+        covered.clear();
+        stockBudget = MAX_VISITS;
         queue.clear();
         visits = 0;
         slot = goal.slot();
@@ -567,21 +593,38 @@ public final class RunPlanner {
         // Try the final recipe before a nearby source short-circuits the search.
         // Never promote a partial batch, prerequisite, starter or unfinished group.
         if (finishFirst && lastTarget && d.depth == 0 && finishCraft(d, missing)) return;
-        // A stocked shaping step selected by the dye route is a conversion, not
-        // a request to mine another copy of that same intermediate nearby.
-        if (d.dyed && d.parent != null && recolour(d.parent) && !d.key.endsWith("_dye")
-                && !view.sources(d.key).isEmpty() && suppliedVariant(d)) {
-            for (Rule rule : routes.forItem(d.key)) {
-                if (rule.inputs().size() == 1 && rule.action() == Action.CRAFT && canFinish(d, rule, missing)) {
-                    expand(d, rule, missing);
-                    return;
-                }
+        var part = covered.get(d);
+        if (part != null && part.recipe() == null) {
+            Point box = nearestBox(view, d.key, missing);
+            if (box != null) {
+                suggest(d, Action.TAKE, box.source, d.key, Math.min(missing, box.yield), "", box.pos, 0);
+                return;
             }
         }
         // Account for held storage forms once. Only recommend a conversion
         // when our stock can cover the step, never to manufacture its own input.
         missing = creditExchanges(d, missing);
         if (missing == 0) return;
+        if (part != null && part.recipe() != null && !redundantInput(d, part.recipe())) {
+            Rule via = part.recipe();
+            if (!routes.exchange(via)) {
+                expand(d, via, missing);
+                return;
+            }
+            // Reversible conversions must still pass creditExchanges after
+            // withdrawal. Do not split the same stack back and forth.
+            Input input = via.inputs().getFirst();
+            String item = input.options().getFirst();
+            int need = Math.ceilDiv(missing, via.yield()) * input.count();
+            var box = nearestBox(view, item, need);
+            if (box != null) {
+                materials.recipe(via, missing, false, true, true);
+                enqueue(item, view.count(item) + need, d, 14, d.dyed, via, Math.ceilDiv(missing, via.yield()));
+                var next = costs.get(item);
+                if (next != null && next.parent == via) covered.put(next, new CraftStock.Part(item, need, null));
+                return;
+            }
+        }
         Rule growing = routes.growth(d.key);
         var plant = growing == null ? Cultivation.farm(view, d.key) : Cultivation.fromRule(view, growing);
         boolean canGrow = plant != null && canFertilize();
@@ -666,6 +709,7 @@ public final class RunPlanner {
             return;
         }
         var options = routes.forItem(d.key);
+        Map<Rule, CraftStock.Coverage> checked = null;
         // Once a whole batch is feasible, don't ask for inputs for a second,
         // unrelated way of making the same product. Especially important for
         // smelting: a ready furnace must not trigger re-gathering the same dye.
@@ -688,8 +732,13 @@ public final class RunPlanner {
             if (immediate) return;
             if (!supplied && !d.dyed) {
                 var tint = DyeOrder.choose(routes, view, options, missing);
+                boolean projected = tint == null;
+                if (projected) tint = DyeOrder.project(routes, view, available, options, missing);
                 if (tint != null) {
-                    var tail = tint.tail();
+                    // Don't start a paid split batch until withdrawals are real.
+                    var tail = projected ? null : tint.tail();
+                    if (projected && tint.tail() != null && !view.station(tint.recipe().station()))
+                        enqueue(tint.recipe().station(), 1, d, 4);
                     if (tail != null && d.depth == 0) {
                         // Both stages are paid for. Recommend the full batches first
                         // and plan the remainder normally on the next observation.
@@ -701,7 +750,7 @@ public final class RunPlanner {
                         return;
                     }
                     expand(d, tint.recipe(), missing);
-                    int dyes = tint.dyes() - view.count(tint.pigment());
+                    int dyes = tint.dyes() - available.count(tint.pigment());
                     if (dyes > 0 && d.depth == 0)
                         suggest(d, Action.FIND, tint.pigment(), tint.pigment(), dyes, "", null, 350);
                     return;
@@ -731,6 +780,25 @@ public final class RunPlanner {
                     }
                 }
             }
+            // Different stations may accept different tags and quantities
+            // for the same product. Pick a paid route before cheaper visits
+            // from an unaffordable route can displace the real demand.
+            if (stockBudget > 0 && !available.bag.isEmpty() && options.stream().anyMatch(this::localInput)) {
+                checked = new java.util.IdentityHashMap<>();
+                for (Rule rule : options) {
+                    if (!quick(rule) || !view.station(rule.station()) || d.dyed && recolour(rule)
+                            || redundantInput(d, rule) || routes.exchange(rule)
+                            || rule.action() == Action.CRAFT && view.station("stonecutter")
+                            && routes.alternativeToCut(rule)) continue;
+                    var proof = coverage(rule, Math.ceilDiv(missing, rule.yield()), d.dyed || recolour(rule));
+                    if (proof.complete()) {
+                        expand(d, rule, missing, proof.parts());
+                        return;
+                    }
+                    checked.put(rule, proof);
+                    if (stockBudget <= 0) break;
+                }
+            }
         }
         for (var rule : options) {
             // An unavailable 1:1 shortcut must not erase the real workbench
@@ -738,7 +806,8 @@ public final class RunPlanner {
             if (rule.action() == Action.CUT && !view.station(rule.station()) && routes.alternativeToCut(rule)) continue;
             if (suppliedBases != null && rule.action() == Action.BREW
                     && suppliedBases.contains(rule.inputs().getFirst()) && !hasReagent(rule, missing)) continue;
-            expand(d, rule, missing);
+            var proof = checked == null ? null : checked.get(rule);
+            expand(d, rule, missing, proof == null ? null : proof.parts());
         }
     }
 
@@ -1095,6 +1164,10 @@ public final class RunPlanner {
     }
 
     private void expand(Demand d, Rule rule, int missing) {
+        expand(d, rule, missing, null);
+    }
+
+    private void expand(Demand d, Rule rule, int missing, @Nullable Map<Input, List<CraftStock.Part>> proof) {
         if (rule.action() == Action.GROW || redundantInput(d, rule)) return;
         Input base = rule.inputs().getFirst();
         String sourceKey = base.options().getFirst();
@@ -1156,8 +1229,13 @@ public final class RunPlanner {
             case STRIP, WAX, SCRAPE, SHEAR, FILL, USE -> true;
             default -> false;
         };
-        String subject = process || base.options().size() == 1 ? sourceKey
-                : IngredientChoice.first(routes, rule, base, view);
+        String subject = sourceKey;
+        if (!process && base.options().size() > 1) {
+            // E.g. keep the six named planks for a sign and make the stick
+            // from two other boards, even when the named stack is larger.
+            Demand demand = d;
+            subject = IngredientChoice.first(routes, rule, base, key -> spare(demand, key));
+        }
         BlockPos source = process ? view.blocks.get(subject) : null;
         int substrate = batches;
         if (MudSoil.applies(rule)) {
@@ -1197,6 +1275,9 @@ public final class RunPlanner {
             canMake = Math.min(canMake, available);
         }
         String firstShort = "";
+        var branches = proof;
+        if (branches == null && stockBudget > 0 && quick(rule) && !available.bag.isEmpty() && localInput(rule))
+            branches = coverage(rule, batches, d.dyed).parts();
         for (int i = 0; i < rule.inputs().size(); i++) {
             Input input = rule.inputs().get(i);
             int portions = i == 0 ? Math.max(1, substrate) : batches;
@@ -1214,12 +1295,23 @@ public final class RunPlanner {
             anyMaterial |= (exchange ? spare(d, sourceKey) > 0 : owned > 0) && !input.reusable();
             if (owned >= wanted) continue;
             canMake = Math.min(canMake, owned / input.count());
+            var parts = branches == null ? null : branches.get(input);
+            if (parts != null) {
+                int edge = 14 + penalty;
+                for (var part : parts) {
+                    var previous = costs.get(part.item());
+                    enqueue(part.item(), view.count(part.item()) + part.units(), d, edge++, d.dyed, rule, batches);
+                    var selected = costs.get(part.item());
+                    if (selected != previous) covered.put(selected, part);
+                }
+                continue;
+            }
             if (firstShort.isEmpty()) firstShort = input.options().getFirst();
             int quantity = wanted - owned;
             // If one conversion alone covers this slot, use it consistently
             // instead of counting an unrelated handful in the next step.
             if (owned > 0 && input.options().size() > 1 && rule.action() == Action.CRAFT) {
-                var all = IngredientChoice.conversions(routes, view, input.options(), Map.of(), wanted);
+                var all = conversions(rule, input, batches, wanted);
                 if (all.size() == 1 && all.getFirst().quantity() == wanted && all.getFirst().inputs().size() == 1
                         && !all.getFirst().inputs().containsKey(d.key)) {
                     quantity = wanted;
@@ -1233,7 +1325,7 @@ public final class RunPlanner {
                 expandInput(d, input, quantity, edge, rule, batches);
                 continue;
             }
-            var supplies = IngredientChoice.conversions(routes, view, input.options(), Map.of(), quantity);
+            var supplies = conversions(rule, input, batches, quantity);
             if (queueConversions(d, supplies, quantity, edge, rule, batches)) {
                 singleSource = true;
                 continue;
@@ -1300,7 +1392,7 @@ public final class RunPlanner {
             }
             int actionCost = 3 + penalty + partial + d.after(rule, canMake);
             offer(d, new Hint(slot, d.target, rule.action(), subject, d.key, output, station, poi, actionCost, d.depth), rule);
-        } else if (!singleSource && rule.action() == Action.CRAFT && (d.key.equals("diamond_pickaxe") && view.count("diamond") >= 3
+        } else if (!singleSource && !firstShort.isEmpty() && rule.action() == Action.CRAFT && (d.key.equals("diamond_pickaxe") && view.count("diamond") >= 3
                 || d.depth == 0 && anyMaterial && !firstShort.startsWith("$"))) {
             preparation(d, rule, firstShort, missing, d.key.equals("diamond_pickaxe") ? 85 : 160 + penalty);
         } else if (d.key.equals("diamond_pickaxe") && view.has("$pick2") && view.count("diamond") < 3
@@ -1318,6 +1410,35 @@ public final class RunPlanner {
             enqueue(key, view.count(key) + supply.quantity(), d, edge++, d.dyed, parent, batches);
         }
         return true;
+    }
+
+    private List<IngredientChoice.Supply> conversions(Rule rule, Input slot, int batches, int missing) {
+        // Credit partial batches in boxes too. A conversion here only queues
+        // the intermediate, which still needs a real withdrawal before use.
+        // Only price competing external intermediates here. At a leaf the
+        // normal search already credits carried stock before requesting a
+        // withdrawal, even when a larger stack of another species is boxed.
+        View stock = available != view && slot.options().stream().anyMatch(k -> !view.sources(k).isEmpty())
+                ? available : view;
+        var supplies = IngredientChoice.conversions(routes, stock, slot.options(), Map.of(), missing);
+        if (supplies.isEmpty() || rule.inputs().size() == 1) return supplies;
+        // The partial-stock fallback must respect the same reservations as
+        // the complete proof. Otherwise eight boards still look like enough
+        // to make both six barrel sides and a three-board batch of slabs.
+        var reserved = new HashMap<String, Integer>();
+        for (Input other : rule.inputs()) {
+            if (other == slot) continue;
+            int left = other.count() * (other.reusable() ? 1 : batches);
+            for (String item : IngredientChoice.ordered(other.options(), stock, reserved)) {
+                int n = Math.min(left, IngredientChoice.available(stock, reserved, item));
+                reserved.merge(item, n, Integer::sum);
+                if ((left -= n) == 0) break;
+            }
+        }
+        for (var supply : supplies) for (String item : supply.inputs().keySet())
+            if (reserved.containsKey(item))
+                return IngredientChoice.conversions(routes, stock, slot.options(), reserved, missing);
+        return supplies;
     }
 
     private void expandInput(Demand d, Input input, int missing, int edge, @Nullable Rule parent, int batches) {
@@ -1378,7 +1499,7 @@ public final class RunPlanner {
         }
         List<IngredientChoice.Supply> supplies = List.of();
         if (parent != null && parent.action() == Action.CRAFT) {
-            supplies = IngredientChoice.conversions(routes, view, options, Map.of(), missing);
+            supplies = conversions(parent, input, batches, missing);
             if (queueConversions(d, supplies, missing, edge, parent, batches)) return;
         }
         // Tags can contain hundreds of interchangeable inputs. Expand only alternatives with
@@ -1422,28 +1543,50 @@ public final class RunPlanner {
         if (view.has(item) || !view.sources(item).isEmpty()) return true;
         for (Rule rule : routes.forItem(item)) {
             if (rule.action() != Action.CRAFT || recolour(rule)) continue;
-            boolean ready = true;
-            for (Input input : rule.inputs()) {
-                int needed = input.count();
-                for (String option : input.options()) needed -= view.count(option);
-                if (needed > 0) { ready = false; break; }
-            }
-            if (ready) return true;
+            if (stocked(available, rule, 1)) return true;
         }
         return false;
     }
 
-    private boolean suppliedVariant(Demand d) {
-        for (Input in : d.parent.inputs()) {
-            if (!in.options().contains(d.key)) continue;
-            int missing = d.parentBatches * in.count();
-            for (String key : in.options()) missing -= view.count(key);
-            if (missing <= 0) return true;
-            for (var supply : IngredientChoice.conversions(routes, view, in.options(), Map.of(), missing))
-                missing -= supply.quantity();
-            return missing == 0;
+    static @Nullable Point nearestBox(View view, String key, int missing) {
+        Point nearest = null;
+        int count = 0;
+        for (Point point : view.sources(key)) {
+            if (!point.boxed(key)) continue;
+            count += point.yield;
+            if (nearest == null || view.distance(point.pos) < view.distance(nearest.pos)) nearest = point;
+        }
+        return count >= missing ? nearest : null;
+    }
+
+    private static boolean quick(Rule rule) {
+        return rule.action() == Action.CRAFT || rule.action() == Action.CUT;
+    }
+
+    private boolean localInput(Rule rule) {
+        for (Input input : rule.inputs()) {
+            if (input.reusable()) continue;
+            for (String item : input.options()) {
+                if (!view.sources(item).isEmpty() || view.terrain.containsKey(item)) return true;
+            }
         }
         return false;
+    }
+
+    private CraftStock.Coverage coverage(Rule rule, int batches, boolean dyed) {
+        if (available != view) {
+            var carried = coverage(rule, batches, dyed, view);
+            if (carried.complete() || stockBudget <= 0) return carried;
+        }
+        return coverage(rule, batches, dyed, available);
+    }
+
+    private CraftStock.Coverage coverage(Rule rule, int batches, boolean dyed, View stock) {
+        int budget = Math.min(64, stockBudget);
+        var ledger = new CraftStock(routes, stock);
+        var result = ledger.branches(rule, batches, view, dyed, budget);
+        stockBudget -= Math.max(1, budget - ledger.remaining());
+        return result;
     }
 
     static String plainContainer(Rule rule, Input input) {

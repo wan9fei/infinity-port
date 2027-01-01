@@ -20,11 +20,11 @@ class DyeOrderTest {
 
     DyeOrderTest() {
         routes.add(TARGET, 1, CRAFT, "", 0, Input.one(DYE),
-                new Input(List.of("red_wool_slab", "blue_wool_slab"), 1, false));
-        for (var colour : List.of("cyan", "red", "blue"))
+                new Input(List.of("red_wool_slab", "blue_wool_slab", "light_blue_wool_slab"), 1, false));
+        for (var colour : List.of("cyan", "red", "blue", "light_blue"))
             routes.add(colour + "_wool_slab", 6, CRAFT, "crafting_table", 0, Input.of(colour + "_wool", 3));
         routes.add("cyan_wool", 1, CRAFT, "", 0,
-                new Input(List.of("red_wool", "blue_wool"), 1, false), Input.one(DYE));
+                new Input(List.of("red_wool", "blue_wool", "light_blue_wool"), 1, false), Input.one(DYE));
         routes.add(DYE, 2, CRAFT, "", 0, Input.one("green_dye"), Input.one("blue_dye"));
         routes.add("blue_dye", 1, CRAFT, "", 0, Input.one("lapis_lazuli"));
         near("blue_wool_slab");
@@ -155,6 +155,53 @@ class DyeOrderTest {
         assertEquals("blue_wool_slab", planner().plan(goal(6)).best().product());
         stations.put("crafting_table", BlockPos.ZERO);
         assertEquals(DYE, planner().plan(goal(6)).best().subject());
+    }
+
+    @Test void projectedStockKeepsTheExactLightBlueFloorOutOfBothBatchOrders() {
+        points.clear();
+        near("light_blue_wool_slab");
+        for (int dyes : List.of(0, 22, 24, 43)) for (int carried : List.of(0, 9)) {
+            bag.put("red_wool", carried);
+            bag.put(DYE, dyes);
+            var pos = new BlockPos(3, 0, 0);
+            points.put("red_wool", List.of(new Point(pos, "shulker_box", TAKE, "", 24 - carried, "red_wool")));
+            var plan = planner().plan(goal(43));
+            assertTrue(plan.choices().stream().noneMatch(h -> h.action() == COLLECT), plan::toString);
+            assertEquals(TAKE, plan.best().action());
+            assertEquals(pos, plan.best().pos());
+            assertEquals(24 - carried, plan.best().count());
+        }
+    }
+
+    @Test void separateBoxesProveTheBatchButOnlyTheNearestStackCanBeTaken() {
+        bag.remove("red_wool");
+        bag.put(DYE, 22);
+        points.put("red_wool", List.of(
+                new Point(new BlockPos(4, 0, 0), "shulker_box", TAKE, "", 14, "red_wool"),
+                new Point(new BlockPos(3, 0, 0), "blue_shulker_box", TAKE, "", 10, "red_wool")));
+        var first = planner().plan(goal(43)).best();
+        assertEquals("blue_shulker_box", first.subject());
+        assertEquals(10, first.count());
+    }
+
+    @Test void projectedSplitStartsWithTheMissingTable() {
+        routes.add("crafting_table", 1, CRAFT, "", 0, Input.of("oak_planks", 4));
+        bag.remove("crafting_table");
+        bag.put("oak_planks", 4);
+        bag.put(DYE, 22);
+        assertEquals("crafting_table", planner().plan(goal(43)).best().product());
+    }
+
+    @Test void partialBoxStockCreditsOnlyWholeBatches() {
+        bag.put("red_wool", 9);
+        bag.put(DYE, 24);
+        points.clear();
+        near("light_blue_wool_slab");
+        points.put("red_wool", List.of(
+                new Point(new BlockPos(3, 0, 0), "shulker_box", TAKE, "", 14, "red_wool")));
+        var first = planner().plan(goal(43)).best();
+        assertEquals("light_blue_wool_slab", first.product());
+        assertEquals(1, first.count());
     }
 
     @Test void alreadyHeldFinishedOrTargetMaterialReducesTheCorrectDeficit() {

@@ -15,6 +15,24 @@ record DyeOrder(Rule recipe, String pigment, int dyes, @Nullable Tail tail) {
     // Keep the two real recipes separate for actions, costs and explanations.
     record Tail(Rule finish, int count, int bulk) {}
 
+    // A table in a box or craftable from loose boards can support the
+    // cheaper dye order. This view must never be used to execute a step.
+    static @Nullable DyeOrder project(Routes routes, RunPlanner.View carried, RunPlanner.View stock,
+                                      List<Rule> rules, int missing) {
+        if (rules.stream().noneMatch(RunPlanner::recolour)) return null;
+        if (!stock.station("crafting_table")) {
+            for (Rule table : routes.forItem("crafting_table")) {
+                if (table.action() != Action.CRAFT || !table.station().isEmpty()
+                        || !RunPlanner.stocked(stock, table, 1)) continue;
+                var stations = new java.util.HashMap<>(stock.blocks());
+                stations.put("crafting_table", stock.origin());
+                stock = new RunPlanner.View(stock.bag(), stock.nearby(), stations, stock.origin());
+                break;
+            }
+        }
+        return stock == carried ? null : choose(routes, stock, rules, missing);
+    }
+
     static @Nullable DyeOrder choose(Routes routes, RunPlanner.View view, List<Rule> rules, int missing) {
         if (rules.size() < 2 || missing <= 0 || missing > 65536) return null;
         for (Rule dye : rules) {

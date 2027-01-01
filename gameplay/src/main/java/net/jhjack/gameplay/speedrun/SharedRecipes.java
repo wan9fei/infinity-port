@@ -438,7 +438,8 @@ final class SharedRecipes {
                     if (shared(node) && collecting(h.action()) && node.recipe == null) {
                         int missing = node.need() - view.count(node.key);
                         if (missing <= 0) continue;
-                        Point point = nearest(node.key);
+                        Point point = RunPlanner.nearestBox(view, node.key, missing);
+                        if (point == null) point = nearest(node.key);
                         if (point != null) {
                             h = new Hint(slot, h.target(), point.action(), point.source(), node.key, amount(point, missing),
                                     point.tool(), point.pos(), h.cost(), h.depth());
@@ -459,7 +460,8 @@ final class SharedRecipes {
             var row = rows.get(root.slot);
             if (row == null || !row.isEmpty() && row.getFirst().action() == Action.TAKE) continue;
             int missing = node.need() - view.count(node.key);
-            var point = nearest(node.key);
+            var point = RunPlanner.nearestBox(view, node.key, missing);
+            if (point == null) point = nearest(node.key);
             if (point == null && (node.owners.size() < 2 || !view.sources(node.key).isEmpty())) continue;
             // An otherwise invisible shortage is a direct board collection,
             // unless a different objective must be made first (e.g. craft

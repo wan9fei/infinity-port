@@ -41,11 +41,15 @@ final class IngredientChoice {
     }
 
     static String first(Routes routes, Rule rule, Input input, View view) {
+        return first(routes, rule, input, view::count);
+    }
+
+    static String first(Routes routes, Rule rule, Input input, java.util.function.ToIntFunction<String> stock) {
         String best = input.options().getFirst();
         int largest = 0;
         boolean unpack = false;
         for (String key : input.options()) {
-            int count = view.count(key);
+            int count = stock.applyAsInt(key);
             if (count <= 0 || key.equals(rule.result())) continue;
             boolean undo = input.options().size() > 1 && routes.unpacks(rule, input, key);
             if (largest == 0 || unpack && !undo || undo == unpack &&

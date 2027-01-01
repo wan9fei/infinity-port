@@ -7,6 +7,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A small, disposable inventory for checking one proposed next step. A full
@@ -19,13 +21,79 @@ final class CraftStock {
     private final RunPlanner.View view;
     private final HashMap<String, Integer> stock = new HashMap<>();
     private final HashSet<String> producing = new HashSet<>();
-    private record Change(String key, int before) {}
+    private record Change(String key, int before, @Nullable Rule madeBy) {}
     private final ArrayList<Change> changes = new ArrayList<>();
     private int remaining = RunPlanner.MAX_VISITS;
+    private int depthLimit = RunPlanner.MAX_DEPTH;
+    private boolean avoidDye;
 
     CraftStock(Routes routes, RunPlanner.View view) {
         this.routes = routes;
         this.view = view;
+    }
+
+    // A covered slot is an AND of these actual next demands. A null recipe
+    // means that the corresponding units must first be taken from a box.
+    record Part(String item, int units, @Nullable Rule recipe) {}
+    record Coverage(Map<Input, List<Part>> parts, boolean complete) {}
+
+    int remaining() { return Math.max(remaining, 0); }
+
+    Coverage branches(Rule parent, int batches, RunPlanner.View carried, boolean dyed, int budget) {
+        remaining = budget;
+        depthLimit = 4;
+        avoidDye = dyed;
+        producing.add(parent.result());
+        stock.put(parent.result(), 0); // don't break down the goal to remake it
+        var missing = new java.util.IdentityHashMap<Input, Integer>();
+        var result = new java.util.IdentityHashMap<Input, List<Part>>();
+        var inputs = new ArrayList<>(parent.inputs());
+        inputs.sort(Comparator.comparingInt(i -> i.options().size()));
+        // Reserve all directly held siblings before attempting any conversion.
+        // In particular, the six boards of a barrel cannot also pay for its slabs.
+        for (Input input : inputs) {
+            int left = input.count() * (input.reusable() ? 1 : batches);
+            if (left < 1 || left > 65536) return new Coverage(Map.of(), false);
+            for (String key : IngredientChoice.ordered(input.options(), carried, Map.of())) {
+                int used = Math.min(left, Math.min(held(key), carried.count(key)));
+                if (used > 0) consume(key, used);
+                if ((left -= used) == 0) break;
+            }
+            if (left > 0) missing.put(input, left);
+        }
+        // A dead-end search for a sibling (e.g. sticks with no wood)
+        // should not exhaust the budget for a visible intermediate.
+        inputs.removeIf(i -> !missing.containsKey(i));
+        inputs.sort(Comparator.comparing(i -> i.options().stream().noneMatch(k -> !view.sources(k).isEmpty())));
+        for (Input input : inputs) {
+            int left = missing.get(input), mark = changes.size();
+            if (input.options().size() > 64) continue;
+            if (!supply(input.options(), left, 0)) {
+                rewind(mark);
+                continue;
+            }
+            var parts = new ArrayList<Part>();
+            for (String key : IngredientChoice.ordered(input.options(), view, Map.of())) {
+                int take = Math.min(left, Math.min(held(key), view.count(key) - carried.count(key)));
+                if (take <= 0) continue;
+                parts.add(new Part(key, take, null));
+                consume(key, take);
+                left -= take;
+            }
+            int end = changes.size();
+            for (int i = mark; i < end && left > 0; i++) {
+                Change change = changes.get(i);
+                if (change.madeBy == null || !input.options().contains(change.key)) continue;
+                int amount = Math.min(left, held(change.key));
+                if (amount <= 0) continue;
+                parts.add(new Part(change.key, amount, change.madeBy));
+                consume(change.key, amount);
+                left -= amount;
+            }
+            if (left == 0) result.put(input, parts);
+            else rewind(mark);
+        }
+        return new Coverage(result, result.size() == missing.size());
     }
 
     // Test the rest of the batch with the available substrates. This simulation
@@ -58,8 +126,12 @@ final class CraftStock {
     }
 
     private void change(String key, int amount) {
+        change(key, amount, null);
+    }
+
+    private void change(String key, int amount, @Nullable Rule madeBy) {
         int before = held(key);
-        changes.add(new Change(key, before));
+        changes.add(new Change(key, before, madeBy));
         stock.put(key, before + amount);
     }
 
@@ -119,7 +191,7 @@ final class CraftStock {
 
     private boolean supply(List<String> options, int required, int depth) {
         if (held(options) >= required) return true;
-        if (depth >= RunPlanner.MAX_DEPTH || remaining <= 0) return false;
+        if (depth >= depthLimit || remaining <= 0) return false;
         // First pool immediately available conversions across the tag, e.g.
         // two kinds of logs. Only then look for more distant prerequisites.
         for (int pass = 0; pass < 2; pass++) {
@@ -128,9 +200,13 @@ final class CraftStock {
                 if (!producing.add(key)) continue;
                 for (Rule rule : routes.forItem(key)) {
                     if (rule.action() != Action.CRAFT && rule.action() != Action.CUT) continue;
+                    if (avoidDye && RunPlanner.recolour(rule)) continue;
                     if (rule.action() == Action.CRAFT && routes.alternativeToCut(rule)
                             && (held("stonecutter") > 0 || view.blocks().containsKey("stonecutter"))) continue;
-                    if (--remaining < 0) return false;
+                    if (--remaining < 0) {
+                        producing.remove(key);
+                        return false;
+                    }
                     int before = held(options);
                     int batches = Math.ceilDiv(required - before, rule.yield());
                     int mark = changes.size();
@@ -145,7 +221,7 @@ final class CraftStock {
                             batches = Math.min(batches, held(in.options()) / in.count());
                     }
                     if (batches > 0 && pay(rule, batches, recurse, depth, "")) {
-                        change(key, rule.yield() * batches);
+                        change(key, rule.yield() * batches, rule);
                         int now = held(options);
                         // A reversible intermediate can spend credited output.
                         // Use its surplus straight away to replace that output:
@@ -155,7 +231,7 @@ final class CraftStock {
                             int extra = Math.ceilDiv(required - now, rule.yield());
                             int paid = changes.size();
                             if (pay(rule, extra, false, depth, "")) {
-                                change(key, rule.yield() * extra);
+                                change(key, rule.yield() * extra, rule);
                                 now = held(options);
                             } else rewind(paid);
                         }
